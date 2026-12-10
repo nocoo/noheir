@@ -6,6 +6,7 @@ Docs: [README](README.md) · [Runbook](docs/04-run.md) · [API](docs/api.md) · 
 ## Commands & Pitfalls
 
 - Install root + `worker/` separately (`--frozen-lockfile`); `worker` needs `better-sqlite3`.
+- Cloudflare CLI (`cf@1.0.0`, `cloudflare.config.ts`): `bun run types` (`cf workers types` -> `.cloudflare/types/index.d.ts`), `bun run build` (`cf build` -> `.cloudflare/output`), `bun run deploy:check` (`cf deploy --prebuilt --dry-run`), `cf dev`, and D1 UUID migrations (`cf d1 migrations apply 586c101d-df19-4e1f-a946-42151c1e199d --dir worker/db/migrations`).
 - Stop `:7004` before `demo:reset`; `bun run build` before HTTP/browser tests; L1 runs `test:coverage` in root + `worker`.
 
 ## Invariants
@@ -29,6 +30,6 @@ Follows `system1-quality` ([quality-slots.yml](.github/workflows/quality-slots.y
 
 ## Resources & Isolation
 
-- **Dev** (`noheir.dev.hexly.ai:7004`, Demo/temp D1): signed fixtures (`--mode e2e|prod`); `.wrangler/state` untouched.
+- **Dev** (`noheir.dev.hexly.ai:7004`, Demo/temp D1): signed fixtures (`--mode e2e|prod`); Demo state in `.cloudflare/environments/demo`.
 - **L3/L4** (`:17004`/`:27004`, temp SQLite): sequential, refuses occupied ports; `410` stale, `_test_marker` + dir marker.
 - **Prod** (`noheir.hexly.ai`, `noheir-web`/`noheir-db`): explicit `prod:login`/`--mode prod`; no test traffic.

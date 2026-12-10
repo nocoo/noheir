@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 import { build } from "esbuild";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
-import { unstable_splitSqlQuery } from "wrangler";
+import cloudflareConfig from "../cloudflare.config.ts";
 
 export const TEST_USERS = ["e2e-user-alpha", "e2e-user-beta", "e2e-user-gamma"];
 export const TEST_AUD = "noheir-local-test-audience";
@@ -24,10 +24,65 @@ export async function createTestFixture(port: number) {
   return createNativeFixture({ port });
 }
 
-export const DEMO_STATE = resolve(".wrangler/environments/demo");
+export const DEMO_STATE = resolve(".cloudflare/environments/demo");
 
 export function splitFixtureMigration(sql: string): string[] {
-  return unstable_splitSqlQuery(sql);
+  const statements: string[] = [];
+  let start = 0;
+  let depth = 0;
+  let inTrigger = false;
+  let hasCode = false;
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+    if (ch === "-" && next === "-") {
+      i += 2;
+      while (i < sql.length && sql[i] !== "\n") i++;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < sql.length && !(sql[i] === "*" && sql[i + 1] === "/")) i++;
+      i++;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === "`") {
+      hasCode = true;
+      const quote = ch;
+      i++;
+      while (i < sql.length) {
+        if (sql[i] === quote) {
+          if (sql[i + 1] === quote) i += 2;
+          else break;
+        } else {
+          i++;
+        }
+      }
+      continue;
+    }
+    if (ch && /[A-Za-z_]/.test(ch)) {
+      hasCode = true;
+      const wordStart = i;
+      while (i + 1 < sql.length && /[A-Za-z0-9_]/.test(sql[i + 1] ?? "")) i++;
+      const word = sql.slice(wordStart, i + 1).toUpperCase();
+      if (word === "TRIGGER") inTrigger = true;
+      else if ((word === "BEGIN" && inTrigger) || word === "CASE") depth++;
+      else if (word === "END" && depth > 0) depth--;
+      continue;
+    }
+    if (ch === ";" && depth === 0) {
+      const stmt = sql.slice(start, i + 1).trim();
+      if (hasCode && stmt) statements.push(stmt);
+      start = i + 1;
+      inTrigger = false;
+      hasCode = false;
+      continue;
+    }
+    if (ch && !/\s/.test(ch)) hasCode = true;
+  }
+  const tail = sql.slice(start).trim();
+  if (hasCode && tail) statements.push(tail);
+  return statements;
 }
 
 export async function createNativeFixture(
@@ -60,7 +115,8 @@ export async function createNativeFixture(
   const pair = await generateKeyPair("RS256");
   const jwk = { ...(await exportJWK(pair.publicKey)), kid: "local-test", alg: "RS256", use: "sig" };
   const origin = options.siteOrigin ?? `http://127.0.0.1:${port}`;
-  const runtime = JSON.parse(readFileSync("wrangler.jsonc", "utf8"));
+  const worker = cloudflareConfig.worker;
+  if (!worker) throw new Error("Missing worker config in cloudflare.config.ts");
   const token = (email: string, audience = TEST_AUD, issuer = TEST_ISSUER, expiry = "30m") =>
     new SignJWT({ email })
       .setProtectedHeader({ alg: "RS256", kid: "local-test" })
@@ -93,15 +149,15 @@ export async function createNativeFixture(
   });
   const script = bundle.outputFiles[0]?.text;
   if (!script) throw new Error("Worker bundle missing");
-  const assets = resolve("dist/client");
+  const assets = resolve(".cloudflare/output/v1/workers/default/assets");
   const mf = new Miniflare(
     convertV4MiniflareOptions({
       host: "127.0.0.1",
       port,
       modules: true,
       script,
-      compatibilityDate: runtime.compatibility_date,
-      compatibilityFlags: runtime.compatibility_flags,
+      compatibilityDate: worker.compatibilityDate,
+      compatibilityFlags: worker.compatibilityFlags,
       resourcePersistencePath: state,
       d1Databases: ["DB"],
       bindings: {
@@ -115,8 +171,8 @@ export async function createNativeFixture(
         directory: assets,
         binding: "ASSETS",
         routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: true },
-        run_worker_first: runtime.assets.run_worker_first,
-        assetConfig: { not_found_handling: runtime.assets.not_found_handling },
+        run_worker_first: worker.assets?.runWorkerFirst,
+        assetConfig: { not_found_handling: worker.assets?.notFoundHandling },
       },
       outboundService: async (request) =>
         new URL(request.url).href === `${TEST_ISSUER}/cdn-cgi/access/certs`

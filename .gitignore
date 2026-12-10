@@ -44,3 +44,6 @@ worker/.dev.vars
 .dev.vars*
 playwright-report/
 test-results/
+
+!.dev.vars.example
+.cloudflare/

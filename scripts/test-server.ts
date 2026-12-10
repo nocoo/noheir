@@ -30,9 +30,9 @@ server.on("request", (req, res) => {
     res.writeHead(404).end();
   });
 });
-const tokenFile = new URL("../.wrangler/browser-token.json", import.meta.url);
+const tokenFile = new URL("../.cloudflare/browser-token.json", import.meta.url);
 await fixture.assertMarker();
-mkdirSync(new URL("../.wrangler/", import.meta.url), { recursive: true });
+mkdirSync(new URL("../.cloudflare/", import.meta.url), { recursive: true });
 writeFileSync(tokenFile, JSON.stringify({ token: fixture.tokens[TEST_USERS[0] ?? ""] }), {
   mode: 0o600,
 });

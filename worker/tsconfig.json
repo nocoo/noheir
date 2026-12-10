@@ -20,6 +20,6 @@
       "@/*": ["../src/*"]
     }
   },
-  "include": ["src/**/*.ts", "db/**/*.ts", "lib/**/*.ts"],
+  "include": ["src/**/*.ts", "db/**/*.ts", "lib/**/*.ts", "../.cloudflare/types/index.d.ts"],
   "exclude": ["node_modules"]
 }

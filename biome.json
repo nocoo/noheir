@@ -36,6 +36,7 @@
       "!**/_archive",
       "!**/playwright-report",
       "!**/test-results",
+      "!**/.cloudflare",
       "!**/.wrangler",
       "!**/public",
       "!**/*.sql",

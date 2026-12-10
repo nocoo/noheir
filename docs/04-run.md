@@ -21,7 +21,7 @@ D1 API and signed identity verification against isolated native local resources.
 The local control switches Demo/E2E/Prod; automated E2E has a separate server lock.
 See [24-local-environments](24-local-environments.md) for storage ownership, exact
 commands, explicit reset, screenshots, feature coverage and current limitations.
-The original `.wrangler/state` is preserved and unused. No production data is
+No production data is
 seeded into Demo and no Google client or production credentials are needed.
 
 Production requires a verified Access email matching exactly one existing user.
@@ -33,7 +33,7 @@ not add anonymous exceptions for HTML that depends on protected assets.
 
 ## Configuration
 
-`wrangler.jsonc` owns bindings and runtime variables. Production uses:
+`cloudflare.config.ts` owns bindings and runtime variables (`cf@1.0.0` + Build Output v1 at `.cloudflare/output`). Production uses:
 
 | Setting           | Value                                                              |
 | ----------------- | ------------------------------------------------------------------ |

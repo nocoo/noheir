@@ -37,7 +37,7 @@ browser origin. API failure never selects a different environment.
 
 | Target        | Storage                                       | Identity                                      | Lifetime                                   |
 | ------------- | --------------------------------------------- | --------------------------------------------- | ------------------------------------------ |
-| Demo          | `.wrangler/environments/demo`                 | Signed synthetic Access email                 | Persistent edits, explicit reset           |
+| Demo          | `.cloudflare/environments/demo`               | Signed synthetic Access email                 | Persistent edits, explicit reset           |
 | Manual E2E    | Private `noheir-test-*` system temp directory | Fresh signing key and seeded users            | Deleted on switch out or launcher shutdown |
 | Automated E2E | Independent private directory per runner      | Signed test tokens, including invalid cases   | Runner owns cleanup; no Prod credentials   |
 | Prod          | Deployed `https://noheir.hexly.ai` APIs       | Real Cloudflare Access token kept server-side | Real data and side effects                 |
@@ -55,7 +55,7 @@ the matching capability and owned temporary path. The Miniflare 5
 alone is ignored when shared storage is disabled. No shared-storage option is enabled.
 
 Compatibility date, compatibility flags, Worker-first assets and SPA fallback are
-read from `wrangler.jsonc`. Native Assets replaces the former hand-written asset
+read from `cloudflare.config.ts`. Native Assets replaces the former hand-written asset
 fallback. The local Vite server (or Vite preview for built interactive launches)
 serves frontend assets; business APIs execute the real bundled Worker through D1.
 The native HTTP/browser fixture also runs asset requests through Worker auth.

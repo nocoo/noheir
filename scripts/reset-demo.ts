@@ -9,7 +9,7 @@ await new Promise<void>((resolve, reject) => {
 try {
   const fixture = await createNativeFixture({ persistentDemo: true });
   await fixture.close(true);
-  console.log("Demo 存储已重置；下次启动会生成合成目录。原 .wrangler/state 未改动。");
+  console.log("Demo 存储已重置；下次启动会生成合成目录。");
 } finally {
   probe.close();
 }

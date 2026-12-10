@@ -44,7 +44,7 @@ const built = args.includes("--built");
 const server = built
   ? await preview({
       plugins: [plugin],
-      build: { outDir: "dist/client" },
+      build: { outDir: ".cloudflare/output/v1/workers/default/assets" },
       preview: {
         host: "127.0.0.1",
         port: 7004,

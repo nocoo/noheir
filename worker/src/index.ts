@@ -64,7 +64,7 @@ function stripUndefined<T extends Record<string, unknown>>(
   return result as { [K in keyof T]: Exclude<T[K], undefined> };
 }
 
-// Env bindings: worker/src/env.ts (root wrangler.jsonc).
+// Env bindings: worker/src/env.ts (root cloudflare.config.ts).
 
 // ── Hono Context Variables ──
 

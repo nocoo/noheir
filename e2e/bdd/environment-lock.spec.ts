@@ -7,7 +7,7 @@ test("dedicated E2E ignores interactive preferences and enforces its server lock
 }) => {
   const token = (
     JSON.parse(
-      readFileSync(new URL("../../.wrangler/browser-token.json", import.meta.url), "utf8"),
+      readFileSync(new URL("../../.cloudflare/browser-token.json", import.meta.url), "utf8"),
     ) as { token: string }
   ).token;
   await page.setExtraHTTPHeaders({ "Cf-Access-Jwt-Assertion": token });
