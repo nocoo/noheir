@@ -158,6 +158,36 @@ describe("human finance API transport", () => {
       }),
     );
   });
+  it("queries account balances, balance sheet, and posts reconcile", async () => {
+    const fetch = vi.fn().mockImplementation(async () => response([]));
+    vi.stubGlobal("fetch", fetch);
+    const client = new FinanceApiClient();
+    await client.getAccountBalances("2026-12-10", {
+      currency: "CNY",
+      account: "Bank",
+      includeArchived: true,
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/accounts/balances?asOf=2026-12-10&currency=CNY&account=Bank&includeArchived=true",
+      expect.objectContaining({ method: "GET" }),
+    );
+    await client.getBalanceSheet("2026-12-10", "USD");
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/summaries/balance-sheet?asOf=2026-12-10&currency=USD",
+      expect.objectContaining({ method: "GET" }),
+    );
+    await client.reconcileAccount({
+      accountName: "Bank",
+      currency: "CNY",
+      date: "2026-12-10",
+      actualBalanceCents: 1000,
+      mode: "anchor_only",
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/accounts/reconcile",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
   it("rejects invalid versions before making a request and propagates network errors", async () => {
     const fetch = vi.fn().mockRejectedValue(new Error("Offline"));
     vi.stubGlobal("fetch", fetch);

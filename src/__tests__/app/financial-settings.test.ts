@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { accountTypesLoader } from "@/app/account-types/page";
 import {
+  reconcileAccountBalance,
   saveAccountTypes,
   saveActiveIncomeCategories,
   saveBalanceAnchors,
@@ -17,6 +18,9 @@ vi.mock("@/lib/finance-api", () => ({
   financeApi: {
     listAccountClassifications: vi.fn(),
     listBalanceAnchors: vi.fn(),
+    getAccountBalances: vi.fn(),
+    getBalanceSheet: vi.fn(),
+    reconcileAccount: vi.fn(),
     getFinancialPreferences: vi.fn(),
     replaceAccountClassifications: vi.fn(),
     replaceBalanceAnchors: vi.fn(),
@@ -60,18 +64,52 @@ describe("typed financial settings", () => {
       data: [{ accountName: "A", date: "2026-01-01", balanceCents: 123, currency: "USD" }],
       meta: { dataRevision: 8 },
     } as never);
+    vi.mocked(financeApi.getAccountBalances).mockResolvedValue({
+      data: [],
+      meta: { dataRevision: 8 },
+    } as never);
     vi.mocked(financeApi.getFinancialPreferences).mockResolvedValue({
       data: { savingsRateTarget: 0, version: 2 },
     } as never);
     expect(await accountTypesLoader()).toMatchObject({
-      accountTypes: [{ accountName: "A", type: "debit" }],
+      accountTypes: [
+        {
+          accountName: "A",
+          type: "debit",
+          status: "active",
+          includeInNetWorth: true,
+          isUnitMirrored: false,
+          note: null,
+        },
+      ],
       revision: 7,
     });
-    expect(await balanceAnchorsLoader()).toEqual({
+    expect(await balanceAnchorsLoader()).toMatchObject({
       accounts: ["A", "Z"],
       anchors: [{ accountName: "A", date: "2026-01-01", balance: 1.23, currency: "USD" }],
+      balances: [],
       revision: 8,
     });
+    vi.mocked(financeApi.reconcileAccount).mockResolvedValue({
+      data: {
+        anchorId: "anc-1",
+        transactionId: "tx-1",
+        reconstructedBalanceCents: 100,
+        actualBalanceCents: 200,
+        deltaCents: 100,
+        mode: "adjust_and_anchor",
+      },
+      meta: { requestId: "req-1" },
+    } as never);
+    expect(
+      await reconcileAccountBalance({
+        accountName: "A",
+        currency: "CNY",
+        date: "2026-12-10",
+        actualBalanceCents: 200,
+        mode: "adjust_and_anchor",
+      }),
+    ).toMatchObject({ success: true, data: { deltaCents: 100 } });
     expect(await settingsLoader()).toEqual({ preferences: { savingsRateTarget: 0, version: 2 } });
   });
   it("performs one atomic whole-array save with the loaded revision, preserving integer cents", async () => {

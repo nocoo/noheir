@@ -1,4 +1,4 @@
-import { LayerCard } from "@nocoo/basalt";
+import { Button, LayerCard } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
 import { ChartTooltip } from "@nocoo/basalt/components/chart";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
@@ -10,7 +10,17 @@ import {
   TableHeader,
   TableRow,
 } from "@nocoo/basalt/components/table";
-import { CreditCard, TrendingDown, TrendingUp, Wallet } from "@nocoo/basalt/icons";
+import {
+  Archive,
+  ChevronDown,
+  ChevronRight,
+  CreditCard,
+  TrendingDown,
+  TrendingUp,
+  Wallet,
+} from "@nocoo/basalt/icons";
+import { useState } from "react";
+import { Link } from "react-router";
 import {
   Bar,
   BarChart,
@@ -25,6 +35,7 @@ import {
   YAxis,
 } from "recharts";
 import { StatCard } from "@/components/shared/stat-card";
+import type { AccountBalanceItem, BalanceSheetCurrencySummary } from "@/domain/api-contract";
 import type { AccountType } from "@/domain/types";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { cn } from "@/lib/utils";
@@ -64,6 +75,17 @@ interface AccountAnalysisClientProps {
     totalIncome: number;
     totalExpense: number;
   };
+  balanceSheet?: BalanceSheetCurrencySummary[];
+  archivedAccounts?: AccountBalanceItem[];
+  asOf?: string;
+}
+
+function formatCentsWithCurrency(cents: number, currency: string): string {
+  const sign = cents < 0 ? "-" : "";
+  return `${sign}${currency} ${(Math.abs(cents) / 100).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 }
 
 const PIE_COLORS = [
@@ -85,7 +107,12 @@ export function AccountAnalysisClient({
   chartData,
   pieData,
   summaryStats,
+  balanceSheet = [],
+  archivedAccounts = [],
+  asOf,
 }: AccountAnalysisClientProps) {
+  const [showArchived, setShowArchived] = useState(false);
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -95,8 +122,123 @@ export function AccountAnalysisClient({
             账户分析
           </span>
         }
-        description="各账户收支概览与分布"
+        description="分币种资产负债概览与各账户收支分布"
+        actions={
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/account-types">账户管理</Link>
+            </Button>
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/balance-anchors">余额校准</Link>
+            </Button>
+          </div>
+        }
       />
+
+      {/* Per-currency Balance Sheet Cards (no implicit FX) */}
+      {balanceSheet.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-basalt-foreground">
+              资产负债汇总{asOf ? `（截至 ${asOf}，分币种独立统计）` : ""}
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            {balanceSheet.map((sheet) => (
+              <LayerCard key={sheet.currency}>
+                <LayerCard.Header className="flex flex-row items-center justify-between pb-2">
+                  <div className="flex items-center gap-2">
+                    <Badge variant="soft">{sheet.currency}</Badge>
+                    <span className="text-xs text-basalt-muted-foreground">
+                      已知 {sheet.knownCount} / 未知 {sheet.unknownCount}
+                      {sheet.archivedCount > 0 ? ` · 已销户 ${sheet.archivedCount}` : ""}
+                    </span>
+                  </div>
+                </LayerCard.Header>
+                <LayerCard.Body className="space-y-3 text-sm">
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-basalt-muted-foreground">净资产</span>
+                    <span className="text-lg font-bold tabular-nums">
+                      {formatCentsWithCurrency(sheet.netWorthCents, sheet.currency)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="bg-basalt-secondary rounded p-2">
+                      <div className="text-basalt-muted-foreground">总资产</div>
+                      <div className="text-income font-semibold tabular-nums">
+                        {formatCentsWithCurrency(sheet.totalAssetsCents, sheet.currency)}
+                      </div>
+                    </div>
+                    <div className="bg-basalt-secondary rounded p-2">
+                      <div className="text-basalt-muted-foreground">总负债</div>
+                      <div className="text-expense font-semibold tabular-nums">
+                        {formatCentsWithCurrency(sheet.totalLiabilitiesCents, sheet.currency)}
+                      </div>
+                    </div>
+                  </div>
+                  {sheet.unitMirroredAssetsCents !== 0 && (
+                    <div className="text-xs text-basalt-muted-foreground">
+                      其中资金单元镜像账户：
+                      {formatCentsWithCurrency(sheet.unitMirroredAssetsCents, sheet.currency)}
+                    </div>
+                  )}
+                  {sheet.excludedTrackedAssets.accounts.length > 0 && (
+                    <div className="border-t pt-2 text-xs">
+                      <div className="flex items-center justify-between text-basalt-muted-foreground">
+                        <span>
+                          追踪不计入净资产 ({sheet.excludedTrackedAssets.accounts.length})
+                        </span>
+                        <span className="font-medium tabular-nums">
+                          {formatCentsWithCurrency(
+                            sheet.excludedTrackedAssets.totalCents,
+                            sheet.currency,
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </LayerCard.Body>
+              </LayerCard>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Collapsible Archived Accounts */}
+      {archivedAccounts.length > 0 && (
+        <LayerCard>
+          <LayerCard.Header className="flex flex-row items-center justify-between py-3">
+            <button
+              type="button"
+              onClick={() => setShowArchived((prev) => !prev)}
+              className="flex items-center gap-2 text-sm font-medium text-basalt-muted-foreground hover:text-basalt-foreground"
+            >
+              {showArchived ? (
+                <ChevronDown className="size-4" />
+              ) : (
+                <ChevronRight className="size-4" />
+              )}
+              <Archive className="size-4" />
+              已销户 / 停用账户 ({archivedAccounts.length})
+            </button>
+          </LayerCard.Header>
+          {showArchived && (
+            <LayerCard.Body className="pt-0">
+              <div className="flex flex-wrap gap-2">
+                {archivedAccounts.map((item) => (
+                  <Badge
+                    key={`${item.account}-${item.currency}`}
+                    variant="outline"
+                    className="text-xs"
+                  >
+                    {item.account} ({item.currency})
+                  </Badge>
+                ))}
+              </div>
+            </LayerCard.Body>
+          )}
+        </LayerCard>
+      )}
 
       {/* Summary Stats */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">

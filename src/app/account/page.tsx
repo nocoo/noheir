@@ -1,10 +1,13 @@
 import { useLoaderData } from "react-router";
+import type { AccountBalanceItem, BalanceSheetCurrencySummary } from "@/domain/api-contract";
 import type { AccountSummary } from "@/domain/dashboard/account-analysis";
 import {
   buildAccountGroups,
   buildChartData,
   buildPieData,
 } from "@/domain/dashboard/account-analysis";
+import { financeApi } from "@/lib/finance-api";
+import { getLocalDateString } from "@/lib/local-date";
 import { workerDbClient } from "@/lib/worker-db-client";
 import { AccountAnalysisClient } from "./account-analysis-client";
 
@@ -40,6 +43,9 @@ export interface AccountLoaderData {
     totalIncome: number;
     totalExpense: number;
   };
+  balanceSheet: BalanceSheetCurrencySummary[];
+  archivedAccounts: AccountBalanceItem[];
+  asOf: string;
 }
 
 export async function accountLoader({ request }: { request: Request }): Promise<AccountLoaderData> {
@@ -56,7 +62,15 @@ export async function accountLoader({ request }: { request: Request }): Promise<
     selectedYear = availableYears[0] ?? new Date().getFullYear();
   }
 
-  const accountSummary = await workerDbClient.getAccountSummary(selectedYear, "CNY");
+  const asOf = getLocalDateString();
+  const [accountSummary, balanceSheetResult, allBalancesResult] = await Promise.all([
+    workerDbClient.getAccountSummary(selectedYear, "CNY"),
+    financeApi.getBalanceSheet(asOf),
+    financeApi.getAccountBalances(asOf, { includeArchived: true }),
+  ]);
+  const archivedAccounts = allBalancesResult.data.filter(
+    (item) => item.accountStatus === "archived",
+  );
 
   let totalTransactions = 0;
   let totalFlow = 0;
@@ -138,12 +152,23 @@ export async function accountLoader({ request }: { request: Request }): Promise<
     chartData,
     pieData,
     summaryStats,
+    balanceSheet: balanceSheetResult.data,
+    archivedAccounts,
+    asOf,
   };
 }
 
 export default function AccountPage() {
-  const { serializedAccounts, serializedGroups, chartData, pieData, summaryStats } =
-    useLoaderData<AccountLoaderData>();
+  const {
+    serializedAccounts,
+    serializedGroups,
+    chartData,
+    pieData,
+    summaryStats,
+    balanceSheet,
+    archivedAccounts,
+    asOf,
+  } = useLoaderData<AccountLoaderData>();
 
   return (
     <AccountAnalysisClient
@@ -152,6 +177,9 @@ export default function AccountPage() {
       chartData={chartData}
       pieData={pieData}
       summaryStats={summaryStats}
+      balanceSheet={balanceSheet}
+      archivedAccounts={archivedAccounts}
+      asOf={asOf}
     />
   );
 }

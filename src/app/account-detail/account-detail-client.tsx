@@ -45,6 +45,8 @@ interface AccountDetailSummary {
 interface AccountDetailClientProps {
   uniqueAccounts: string[];
   selectedAccount: string;
+  selectedCurrency?: "CNY" | "USD" | "HKD";
+  availableCurrencies?: Array<"CNY" | "USD" | "HKD">;
   dailyBalances: DailyBalance[];
   displayEntries: DisplayEntry[];
   summary: AccountDetailSummary;
@@ -60,6 +62,8 @@ const TYPE_LABELS: Record<string, { label: string; color: string }> = {
 export function AccountDetailClient({
   uniqueAccounts,
   selectedAccount,
+  selectedCurrency = "CNY",
+  availableCurrencies = ["CNY"],
   dailyBalances,
   displayEntries,
   summary,
@@ -73,6 +77,13 @@ export function AccountDetailClient({
     navigate(`/account-detail?${params.toString()}`);
   };
 
+  const handleCurrencyChange = (currency: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("currency", currency);
+    params.delete("account");
+    navigate(`/account-detail?${params.toString()}`);
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -82,20 +93,36 @@ export function AccountDetailClient({
             账户明细
           </span>
         }
-        description="查看单个账户的余额变化和交易明细"
+        description={`查看单个账户的余额变化和交易明细（当前币种：${selectedCurrency}）`}
         actions={
-          <Select value={selectedAccount} onValueChange={handleAccountChange}>
-            <SelectTrigger className="w-[200px]">
-              <SelectValue placeholder="选择账户" />
-            </SelectTrigger>
-            <SelectContent>
-              {uniqueAccounts.map((acc) => (
-                <SelectItem key={acc} value={acc}>
-                  {acc}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="flex items-center gap-2">
+            {availableCurrencies.length > 1 && (
+              <Select value={selectedCurrency} onValueChange={handleCurrencyChange}>
+                <SelectTrigger className="w-[100px]" aria-label="币种">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {availableCurrencies.map((cur) => (
+                    <SelectItem key={cur} value={cur}>
+                      {cur}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <Select value={selectedAccount} onValueChange={handleAccountChange}>
+              <SelectTrigger className="w-[200px]">
+                <SelectValue placeholder="选择账户" />
+              </SelectTrigger>
+              <SelectContent>
+                {uniqueAccounts.map((acc) => (
+                  <SelectItem key={acc} value={acc}>
+                    {acc}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         }
       />
 

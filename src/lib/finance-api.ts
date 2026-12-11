@@ -1,5 +1,6 @@
 import { environmentFetch } from "@/components/environment-runtime";
 import type {
+  AccountBalanceItem,
   AccountClassification,
   AccountClassificationInput,
   Analysis,
@@ -10,8 +11,11 @@ import type {
   ApiMutation,
   BalanceAnchorInput,
   BalanceAnchorResource,
+  BalanceSheetCurrencySummary,
   FinancialPreferences,
   FinancialPreferencesInput,
+  ReconcileAccountInput,
+  ReconcileAccountResult,
 } from "@/domain/api-contract";
 
 export class FinanceApiError extends Error {
@@ -136,6 +140,27 @@ export class FinanceApiClient {
   }
   resetFinancialPreferences(version: number) {
     return this.request<ApiMutation>("DELETE", "/api/financial-preferences", undefined, version);
+  }
+  getAccountBalances(
+    asOf: string,
+    options: { currency?: string; account?: string; includeArchived?: boolean } = {},
+  ) {
+    const params = new URLSearchParams({ asOf });
+    if (options.currency) params.set("currency", options.currency);
+    if (options.account) params.set("account", options.account);
+    if (options.includeArchived) params.set("includeArchived", "true");
+    return this.request<AccountBalanceItem[]>("GET", `/api/accounts/balances?${params.toString()}`);
+  }
+  getBalanceSheet(asOf: string, currency?: string) {
+    const params = new URLSearchParams({ asOf });
+    if (currency) params.set("currency", currency);
+    return this.request<BalanceSheetCurrencySummary[]>(
+      "GET",
+      `/api/summaries/balance-sheet?${params.toString()}`,
+    );
+  }
+  reconcileAccount(input: ReconcileAccountInput) {
+    return this.request<ReconcileAccountResult>("POST", "/api/accounts/reconcile", input);
   }
 }
 export const financeApi = new FinanceApiClient();

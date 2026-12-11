@@ -1,5 +1,5 @@
 import { useLoaderData } from "react-router";
-import { groupAccountsByType } from "@/domain/settings/account-types";
+import { groupAccountsByType, mergeAccountNames } from "@/domain/settings/account-types";
 import type { AccountTypeConfig } from "@/domain/types";
 import { financeApi } from "@/lib/finance-api";
 import { workerDbClient } from "@/lib/worker-db-client";
@@ -13,13 +13,23 @@ export interface AccountTypesLoaderData {
 }
 
 export async function accountTypesLoader(): Promise<AccountTypesLoaderData> {
-  const [metadata, settingsResult] = await Promise.all([
+  const [metadata, settingsResult, anchorsResult] = await Promise.all([
     workerDbClient.getMetadata(),
     financeApi.listAccountClassifications(),
+    financeApi.listBalanceAnchors(),
   ]);
 
-  const accounts = metadata.accounts;
-  const accountTypes = settingsResult.data.map(({ accountName, type }) => ({ accountName, type }));
+  const accountTypes: AccountTypeConfig[] = settingsResult.data.map(
+    ({ accountName, type, status, includeInNetWorth, isUnitMirrored, note }) => ({
+      accountName,
+      type,
+      status: status ?? "active",
+      includeInNetWorth: includeInNetWorth ?? true,
+      isUnitMirrored: isUnitMirrored ?? false,
+      note: note ?? null,
+    }),
+  );
+  const accounts = mergeAccountNames(metadata.accounts, accountTypes, anchorsResult.data);
   const revision = settingsResult.meta.dataRevision;
   if (revision === undefined) throw new Error("Missing financial data revision");
 

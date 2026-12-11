@@ -34,6 +34,8 @@ function toDomainTransfer(raw: Record<string, unknown>): DomainTransfer {
 export interface AccountDetailLoaderData {
   uniqueAccounts: string[];
   selectedAccount: string;
+  selectedCurrency: "CNY" | "USD" | "HKD";
+  availableCurrencies: Array<"CNY" | "USD" | "HKD">;
   dailyBalances: DailyBalance[];
   displayEntries: DisplayEntry[];
   summary: {
@@ -54,6 +56,9 @@ export async function accountDetailLoader({
   const url = new URL(request.url);
   const yearParam = url.searchParams.get("year");
   const accountParam = url.searchParams.get("account");
+  const currencyParam = url.searchParams.get("currency");
+  const selectedCurrency: "CNY" | "USD" | "HKD" =
+    currencyParam === "USD" || currencyParam === "HKD" ? currencyParam : "CNY";
 
   const metadata = await workerDbClient.getMetadata();
   const availableYears = metadata.years.sort((a, b) => b - a);
@@ -71,14 +76,31 @@ export async function accountDetailLoader({
     financeApi.listBalanceAnchors(),
   ]);
 
-  const transactions = txResult.transactions
-    .map((raw) => toDomainTransaction(raw as Record<string, unknown>))
-    .filter((row) => row.currency === "CNY");
-  const transfers = trResult.transfers
-    .map((raw: unknown) => toDomainTransfer(raw as Record<string, unknown>))
-    .filter((row) => row.currency === "CNY");
+  const allTransactions = txResult.transactions.map((raw) =>
+    toDomainTransaction(raw as Record<string, unknown>),
+  );
+  const allTransfers = trResult.transfers.map((raw: unknown) =>
+    toDomainTransfer(raw as Record<string, unknown>),
+  );
+  const currencySet = new Set<"CNY" | "USD" | "HKD">(["CNY"]);
+  for (const row of allTransactions) {
+    if (row.currency === "CNY" || row.currency === "USD" || row.currency === "HKD")
+      currencySet.add(row.currency);
+  }
+  for (const row of allTransfers) {
+    if (row.currency === "CNY" || row.currency === "USD" || row.currency === "HKD")
+      currencySet.add(row.currency);
+  }
+  for (const row of anchorsResult.data) {
+    if (row.currency === "CNY" || row.currency === "USD" || row.currency === "HKD")
+      currencySet.add(row.currency);
+  }
+  const availableCurrencies = Array.from(currencySet);
+
+  const transactions = allTransactions.filter((row) => row.currency === selectedCurrency);
+  const transfers = allTransfers.filter((row) => row.currency === selectedCurrency);
   const anchors = anchorsResult.data
-    .filter((row) => row.currency === "CNY")
+    .filter((row) => row.currency === selectedCurrency)
     .map((row) => ({
       accountName: row.accountName,
       date: row.date,
@@ -109,6 +131,8 @@ export async function accountDetailLoader({
   return {
     uniqueAccounts,
     selectedAccount,
+    selectedCurrency,
+    availableCurrencies,
     dailyBalances,
     displayEntries,
     summary,
@@ -116,13 +140,22 @@ export async function accountDetailLoader({
 }
 
 export default function AccountDetailPage() {
-  const { uniqueAccounts, selectedAccount, dailyBalances, displayEntries, summary } =
-    useLoaderData<AccountDetailLoaderData>();
+  const {
+    uniqueAccounts,
+    selectedAccount,
+    selectedCurrency,
+    availableCurrencies,
+    dailyBalances,
+    displayEntries,
+    summary,
+  } = useLoaderData<AccountDetailLoaderData>();
 
   return (
     <AccountDetailClient
       uniqueAccounts={uniqueAccounts}
       selectedAccount={selectedAccount}
+      selectedCurrency={selectedCurrency}
+      availableCurrencies={availableCurrencies}
       dailyBalances={dailyBalances}
       displayEntries={displayEntries}
       summary={summary}

@@ -2,6 +2,9 @@ import {
   accountClassificationSchema,
   balanceAnchorSchema,
   type FinancialPreferencesInput,
+  type ReconcileAccountInput,
+  type ReconcileAccountResult,
+  reconcileAccountSchema,
 } from "@/domain/api-contract";
 import type { AccountTypeConfig, BalanceAnchor } from "@/domain/types";
 import type { ActionResult } from "@/lib/action-result";
@@ -65,4 +68,18 @@ export function saveAccountTypes(
       revision,
     ),
   );
+}
+export async function reconcileAccountBalance(
+  input: ReconcileAccountInput,
+): Promise<ActionResult<ReconcileAccountResult>> {
+  try {
+    const parsed = reconcileAccountSchema.parse(input);
+    const result = await financeApi.reconcileAccount(parsed);
+    return { success: true, data: result.data };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to reconcile account balance",
+    };
+  }
 }
