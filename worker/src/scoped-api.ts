@@ -24,6 +24,7 @@ import {
 import { computeAvailability } from "../lib/availability";
 import { isRecurringStatus, patchForTransition } from "../lib/recurring-state";
 import { buildCommitStatements, type SwapTarget } from "../lib/unit-commit";
+import { chunkJsonArrays, MAX_IMPORT_ROWS, payloadExceedsBodyMax } from "../lib/year-import";
 import {
   ApiError,
   canonical,
@@ -561,28 +562,162 @@ function decodeCursor(value: string): string {
     ),
   );
 }
-const listQuerySchema = z.strictObject({
+const paginationQueryShape = {
   limit: z.coerce.number().int().min(1).max(500).default(100),
   cursor: z.string().max(8000).optional(),
   total: z.enum(["true", "false"]).default("false"),
-  currency: z.enum(["CNY", "USD", "HKD"]).optional(),
-  startDate: z.iso.date().optional(),
-  endDate: z.iso.date().optional(),
-  account: z.string().max(200).optional(),
-  tag: z.string().max(200).optional(),
-  type: z.enum(["income", "expense"]).optional(),
-  category: z.string().max(200).optional(),
-  status: z.string().max(100).optional(),
-  q: z.string().max(200).optional(),
-  minAmountCents: z.coerce.number().int().optional(),
-  maxAmountCents: z.coerce.number().int().optional(),
-  includeDeleted: z.enum(["true", "false"]).default("false"),
-  groupBy: z.enum(["currency", "month", "category", "account", "tag"]).optional(),
+};
+const currencyFilter = z.enum(["CNY", "USD", "HKD"]).optional();
+const dateFilter = z.iso.date().optional();
+const textFilter = z.string().max(200).optional();
+const amountFilter = z.coerce.number().int().optional();
+const groupByFilter = z.enum(["currency", "month", "category", "account", "tag"]).optional();
+
+const listQuerySchemas = {
+  transactions: z.strictObject({
+    ...paginationQueryShape,
+    currency: currencyFilter,
+    startDate: dateFilter,
+    endDate: dateFilter,
+    account: textFilter,
+    tag: textFilter,
+    type: z.enum(["income", "expense"]).optional(),
+    category: textFilter,
+    q: textFilter,
+    minAmountCents: amountFilter,
+    maxAmountCents: amountFilter,
+  }),
+  transfers: z.strictObject({
+    ...paginationQueryShape,
+    currency: currencyFilter,
+    startDate: dateFilter,
+    endDate: dateFilter,
+    account: textFilter,
+    tag: textFilter,
+    category: textFilter,
+    q: textFilter,
+  }),
+  products: z.strictObject({
+    ...paginationQueryShape,
+    currency: currencyFilter,
+    q: textFilter,
+  }),
+  units: z.strictObject({
+    ...paginationQueryShape,
+    currency: currencyFilter,
+    status: z.string().max(100).optional(),
+    q: textFilter,
+    minAmountCents: amountFilter,
+    maxAmountCents: amountFilter,
+  }),
+  "contribution-logs": z.strictObject({
+    ...paginationQueryShape,
+    startDate: dateFilter,
+    endDate: dateFilter,
+    q: textFilter,
+    minAmountCents: amountFilter,
+    maxAmountCents: amountFilter,
+    includeDeleted: z.enum(["true", "false"]).default("false"),
+  }),
+  "expense-categories": z.strictObject({
+    ...paginationQueryShape,
+    q: textFilter,
+  }),
+  "recurring-expenses": z.strictObject({
+    ...paginationQueryShape,
+    currency: currencyFilter,
+    account: textFilter,
+    status: z.string().max(100).optional(),
+    startDate: dateFilter,
+    endDate: dateFilter,
+    q: textFilter,
+    minAmountCents: amountFilter,
+    maxAmountCents: amountFilter,
+  }),
+  "account-classifications": z.strictObject({
+    ...paginationQueryShape,
+    account: textFilter,
+    type: accountClassificationSchema.shape.type.optional(),
+  }),
+  "balance-anchors": z.strictObject({
+    ...paginationQueryShape,
+    account: textFilter,
+    currency: currencyFilter,
+    startDate: dateFilter,
+    endDate: dateFilter,
+  }),
+  analyses: z.strictObject({
+    ...paginationQueryShape,
+    currency: currencyFilter,
+    startDate: dateFilter,
+    endDate: dateFilter,
+    q: textFilter,
+  }),
+} satisfies Record<Exclude<ApiResource, "financial-preferences">, z.ZodObject>;
+
+const aggregateQuerySchemas = {
+  transactions: z.strictObject({
+    currency: currencyFilter,
+    startDate: dateFilter,
+    endDate: dateFilter,
+    account: textFilter,
+    tag: textFilter,
+    type: z.enum(["income", "expense"]).optional(),
+    category: textFilter,
+    q: textFilter,
+    minAmountCents: amountFilter,
+    maxAmountCents: amountFilter,
+    groupBy: groupByFilter,
+  }),
+  transfers: z.strictObject({
+    currency: currencyFilter,
+    startDate: dateFilter,
+    endDate: dateFilter,
+    account: textFilter,
+    tag: textFilter,
+    category: textFilter,
+    q: textFilter,
+    groupBy: groupByFilter,
+  }),
+};
+
+const cashFlowQuerySchema = z.strictObject({
+  currency: currencyFilter,
+  startDate: dateFilter,
+  endDate: dateFilter,
+  account: textFilter,
+  tag: textFilter,
+  category: textFilter,
+  q: textFilter,
 });
-function filters(c: C, resource: ApiResource) {
-  const query = listQuerySchema.safeParse(c.req.query());
+
+type ParsedFilterQuery = {
+  limit?: number;
+  cursor?: string;
+  total?: "true" | "false";
+  currency?: "CNY" | "USD" | "HKD";
+  startDate?: string;
+  endDate?: string;
+  account?: string;
+  tag?: string;
+  type?: string;
+  category?: string;
+  status?: string;
+  q?: string;
+  minAmountCents?: number;
+  maxAmountCents?: number;
+  includeDeleted?: "true" | "false";
+  groupBy?: "currency" | "month" | "category" | "account" | "tag";
+};
+
+function filters(
+  c: C,
+  resource: Exclude<ApiResource, "financial-preferences">,
+  schema: z.ZodObject = listQuerySchemas[resource],
+) {
+  const query = schema.safeParse(c.req.query());
   if (!query.success) throw new ApiError(400, "invalid_query");
-  const q = query.data;
+  const q = query.data as ParsedFilterQuery;
   if (q.startDate && q.endDate && q.startDate > q.endDate)
     throw new ApiError(400, "invalid_date_interval");
   if (
@@ -600,6 +735,10 @@ function filters(c: C, resource: ApiResource) {
       : resource === "recurring-expenses"
         ? "start_date"
         : "date";
+  const accountColumn =
+    resource === "account-classifications" || resource === "balance-anchors"
+      ? "account_name"
+      : "account";
   const columns = new Set(
     Object.keys(resources[resource].schema.shape).map((key) =>
       key.replace(/[A-Z]/g, (s) => `_${s.toLowerCase()}`),
@@ -609,7 +748,7 @@ function filters(c: C, resource: ApiResource) {
     conditions.push("r.deleted_at IS NULL");
   for (const [key, column, operator, value] of [
     ["currency", "currency", "=", q.currency],
-    ["account", "account", "=", q.account],
+    ["account", accountColumn, "=", q.account],
     ["type", "type", "=", q.type],
     ["category", "primary_category", "=", q.category],
     ["status", "status", "=", q.status],
@@ -629,30 +768,27 @@ function filters(c: C, resource: ApiResource) {
       params.push(value);
       continue;
     }
-    if (
-      !columns.has(column) &&
-      !(column === "status" && (resource === "units" || resource === "recurring-expenses"))
-    )
-      throw new ApiError(400, `unsupported_filter_${key}`);
     conditions.push(`r.${column} ${operator} ?`);
     params.push(value);
   }
   if (q.tag !== undefined) {
-    if (!columns.has("tags")) throw new ApiError(400, "unsupported_filter_tag");
     conditions.push("EXISTS(SELECT 1 FROM json_each(r.tags) WHERE value=?)");
     params.push(q.tag);
   }
   if (q.q !== undefined) {
     const column = columns.has("name") ? "name" : columns.has("title") ? "title" : "note";
-    if (!columns.has(column)) throw new ApiError(400, "unsupported_filter_q");
     conditions.push(`instr(lower(coalesce(r.${column},'')),lower(?))>0`);
     params.push(q.q);
   }
   return { query: q, where: conditions.join(" AND "), params };
 }
-async function list(c: C, resource: ApiResource): Promise<Response> {
+async function list(
+  c: C,
+  resource: Exclude<ApiResource, "financial-preferences">,
+): Promise<Response> {
   requireScopes(c, [`${resource}:read`]);
   const { query, where, params } = filters(c, resource);
+  const limit = query.limit ?? 100;
   const p = principal(c);
   const { cursor: _cursor, ...normalized } = query;
   void _cursor;
@@ -684,7 +820,7 @@ async function list(c: C, resource: ApiResource): Promise<Response> {
   const statements: Sql[] = [
     {
       sql: `SELECT r.* FROM ${table} r WHERE ${where}${cursor ? " AND r.id<?" : ""} ORDER BY r.id DESC LIMIT ?`,
-      params: [...params, ...(cursor ? [cursor.id] : []), query.limit + 1],
+      params: [...params, ...(cursor ? [cursor.id] : []), limit + 1],
     },
   ];
   if (query.total === "true")
@@ -692,8 +828,8 @@ async function list(c: C, resource: ApiResource): Promise<Response> {
   const read = await checkedRead(db(c), p.owner, statements, resource === "analyses");
   if (cursor && cursor.revision !== read.revision) throw new ApiError(409, "dataset_changed");
   const all = read.results[0] ?? [];
-  const rows = all.slice(0, query.limit),
-    hasMore = all.length > query.limit;
+  const rows = all.slice(0, limit),
+    hasMore = all.length > limit;
   return result(c, rows.map(wire), {
     returned: rows.length,
     hasMore,
@@ -727,7 +863,7 @@ async function detail(c: C, resource: ApiResource): Promise<Response> {
 }
 async function aggregate(c: C, resource: "transactions" | "transfers"): Promise<Response> {
   requireScopes(c, [`${resource}:read`]);
-  const f = filters(c, resource);
+  const f = filters(c, resource, aggregateQuerySchemas[resource]);
   const grouping = f.query.groupBy ?? "currency";
   const groupExpressions = {
     currency: "r.currency",
@@ -1094,7 +1230,7 @@ const instructions = {
   limits: {
     pageSize: 500,
     batchRows: 100,
-    replacementRows: 500,
+    replacementRows: MAX_IMPORT_ROWS,
     aggregateGroups: 500,
     occurrenceDays: 366,
     metadataValuesPerFacet: 500,
@@ -1134,7 +1270,7 @@ function operationFor(method: string, path: string): Operation {
     "/capabilities": { scopes: [] },
     "/summaries/cash-flow": {
       scopes: ["transactions:read", "transfers:read"],
-      query: listQuerySchema,
+      query: cashFlowQuerySchema,
     },
     "/summaries/portfolio": {
       scopes: sources,
@@ -1175,9 +1311,9 @@ function operationFor(method: string, path: string): Operation {
     },
     "/metadata": {
       scopes: [],
-      query: z.strictObject({ sources: z.string().min(1) }),
+      query: z.strictObject({ sources: z.string().min(1).optional() }),
       conditional:
-        "Every selected transactions/transfers source requires its read scope; maximum 500 distinct values per independent facet; categoryPaths are [primary,secondary,tertiary] arrays; no truncation.",
+        "Allowed sources: transactions, transfers, account-classifications, balance-anchors (comma-separated, unique). When omitted, defaults to all allowed sources the key has :read scope for. Every selected source requires its :read scope; maximum 500 distinct values per independent facet; categoryPaths are [primary,secondary,tertiary] arrays; no truncation.",
     },
     "/audit-events": {
       scopes: ["audit:read"],
@@ -1212,7 +1348,8 @@ function operationFor(method: string, path: string): Operation {
     },
   };
   if (specials[path]) return specials[path];
-  if (parts[1] === "aggregate") return { scopes: [`${resource}:read`], query: listQuerySchema };
+  if (parts[1] === "aggregate" && (resource === "transactions" || resource === "transfers"))
+    return { scopes: [`${resource}:read`], query: aggregateQuerySchemas[resource] };
   if (parts[1] === "batch")
     return {
       scopes: [`${resource}:write`],
@@ -1223,7 +1360,7 @@ function operationFor(method: string, path: string): Operation {
   const action = method === "GET" ? "read" : method === "DELETE" ? "delete" : "write";
   const op: Operation = { scopes: [`${resource}:${action}`] };
   if (method === "GET" && parts.length === 1 && resource !== "financial-preferences")
-    op.query = listQuerySchema;
+    op.query = listQuerySchemas[resource];
   if (method === "PATCH" || method === "PUT" || method === "POST")
     op.body = method === "PATCH" ? patchSchema(schema) : schema;
   if (method === "PATCH" || method === "PUT" || method === "DELETE") op.precondition = true;
@@ -1413,8 +1550,8 @@ function registerQueries(app: Hono<AppEnv>) {
   const api = documented(app);
   api.get("/summaries/cash-flow", async (c) => {
     requireScopes(c, ["transactions:read", "transfers:read"]);
-    const tx = filters(c, "transactions"),
-      tr = filters(c, "transfers");
+    const tx = filters(c, "transactions", cashFlowQuerySchema),
+      tr = filters(c, "transfers", cashFlowQuerySchema);
     const read = await checkedRead(db(c), principal(c).owner, [
       {
         sql: `SELECT currency,type,count(*) count,sum(amount_cents) amount_cents FROM transactions r WHERE ${tx.where} GROUP BY currency,type`,
@@ -1607,53 +1744,113 @@ function registerQueries(app: Hono<AppEnv>) {
     });
   });
   api.get("/metadata", async (c) => {
-    const parsed = z.strictObject({ sources: z.string().min(1) }).safeParse(c.req.query());
+    const allowedSources = [
+      "transactions",
+      "transfers",
+      "account-classifications",
+      "balance-anchors",
+    ] as const;
+    type MetadataSource = (typeof allowedSources)[number];
+    const parsed = z
+      .strictObject({ sources: z.string().min(1).optional() })
+      .safeParse(c.req.query());
     if (!parsed.success) throw new ApiError(400, "invalid_query");
-    const sources = parsed.data.sources.split(",");
-    if (
-      new Set(sources).size !== sources.length ||
-      sources.some((s) => s !== "transactions" && s !== "transfers")
-    )
-      throw new ApiError(400, "invalid_metadata_sources");
-    requireScopes(
-      c,
-      sources.map((s) => `${s}:read`),
-    );
+    let sources: MetadataSource[];
+    if (parsed.data.sources === undefined) {
+      const granted = principal(c).scopes;
+      sources = allowedSources.filter((s) => granted.includes(`${s}:read`));
+      if (!sources.length)
+        throw new ApiError(403, "insufficient_scope", {
+          missingScopes: allowedSources.map((s) => `${s}:read`),
+        });
+    } else {
+      const requested = parsed.data.sources.split(",");
+      if (
+        new Set(requested).size !== requested.length ||
+        requested.some((s) => !(allowedSources as readonly string[]).includes(s))
+      )
+        throw new ApiError(400, "invalid_metadata_sources");
+      sources = requested as MetadataSource[];
+      requireScopes(
+        c,
+        sources.map((s) => `${s}:read`),
+      );
+    }
     const facets = ["years", "currencies", "accounts", "categoryPaths", "tags"] as const;
-    const expressions = {
-      years: "year",
-      currencies: "currency",
-      accounts: "account",
-      categoryPaths: "json_array(primary_category,secondary_category,tertiary_category)",
-      tags: "j.value",
+    type Facet = (typeof facets)[number];
+    const owner = principal(c).owner;
+    const facetSql = (facet: Facet, source: MetadataSource): string | null => {
+      if (source === "transactions") {
+        if (facet === "years")
+          return "SELECT DISTINCT year value FROM transactions WHERE user_id=?";
+        if (facet === "currencies")
+          return "SELECT DISTINCT currency value FROM transactions WHERE user_id=?";
+        if (facet === "accounts")
+          return "SELECT DISTINCT account value FROM transactions WHERE user_id=?";
+        if (facet === "categoryPaths")
+          return "SELECT DISTINCT json_array(primary_category,secondary_category,tertiary_category) value FROM transactions WHERE user_id=?";
+        return "SELECT DISTINCT j.value value FROM transactions JOIN json_each(tags) j WHERE user_id=?";
+      }
+      if (source === "transfers") {
+        if (facet === "years") return "SELECT DISTINCT year value FROM transfers WHERE user_id=?";
+        if (facet === "currencies")
+          return "SELECT DISTINCT currency value FROM transfers WHERE user_id=?";
+        if (facet === "accounts")
+          return "SELECT DISTINCT account value FROM transfers WHERE user_id=?";
+        if (facet === "categoryPaths")
+          return "SELECT DISTINCT json_array(primary_category,secondary_category,null) value FROM transfers WHERE user_id=?";
+        return "SELECT DISTINCT j.value value FROM transfers JOIN json_each(tags) j WHERE user_id=?";
+      }
+      if (source === "account-classifications") {
+        return facet === "accounts"
+          ? "SELECT DISTINCT account_name value FROM account_classifications WHERE user_id=?"
+          : null;
+      }
+      if (facet === "years")
+        return "SELECT DISTINCT CAST(substr(date,1,4) AS INTEGER) value FROM balance_anchors WHERE user_id=?";
+      if (facet === "currencies")
+        return "SELECT DISTINCT currency value FROM balance_anchors WHERE user_id=?";
+      if (facet === "accounts")
+        return "SELECT DISTINCT account_name value FROM balance_anchors WHERE user_id=?";
+      return null;
     };
+    const queries: { facet: Facet; sql: Sql }[] = [];
+    for (const facet of facets) {
+      const parts = sources
+        .map((source) => facetSql(facet, source))
+        .filter((s): s is string => s !== null);
+      if (parts.length) {
+        queries.push({
+          facet,
+          sql: {
+            sql: `${parts.join(" UNION ")} ORDER BY value LIMIT 501`,
+            params: parts.map(() => owner),
+          },
+        });
+      }
+    }
     const read = await checkedRead(
       db(c),
-      principal(c).owner,
-      facets.map((facet) => ({
-        sql: `${sources
-          .map(
-            (source) =>
-              `SELECT DISTINCT ${facet === "categoryPaths" && source === "transfers" ? "json_array(primary_category,secondary_category,null)" : expressions[facet]} value FROM ${source} ${facet === "tags" ? "JOIN json_each(tags) j" : ""} WHERE user_id=?`,
-          )
-          .join(" UNION ")} ORDER BY value LIMIT 501`,
-        params: sources.map(() => principal(c).owner),
-      })),
+      owner,
+      queries.map((q) => q.sql),
     );
     if (read.results.some((rows) => rows.length > 500))
       throw new ApiError(400, "metadata_too_many_values");
-    return result(
-      c,
-      Object.fromEntries(
-        facets.map((facet, i) => [
-          facet,
-          (read.results[i] ?? [])
-            .filter((row) => row.value !== null)
-            .map((row) => (facet === "categoryPaths" ? JSON.parse(String(row.value)) : row.value)),
-        ]),
-      ),
-      { dataRevision: read.revision, asOf: nowIso(), sources, limitPerFacet: 500 },
-    );
+    const byFacet = new Map<Facet, unknown[]>();
+    queries.forEach((q, i) => {
+      byFacet.set(
+        q.facet,
+        (read.results[i] ?? [])
+          .filter((row) => row.value !== null)
+          .map((row) => (q.facet === "categoryPaths" ? JSON.parse(String(row.value)) : row.value)),
+      );
+    });
+    return result(c, Object.fromEntries(facets.map((facet) => [facet, byFacet.get(facet) ?? []])), {
+      dataRevision: read.revision,
+      asOf: nowIso(),
+      sources,
+      limitPerFacet: 500,
+    });
   });
   api.get("/audit-events", async (c) => {
     requireScopes(c, ["audit:read"]);
@@ -1716,8 +1913,8 @@ function assertSafe(rows: Row[]) {
 }
 const replacementSchema = z.strictObject({
   year: z.number().int().min(1900).max(2100).nullable(),
-  transactions: z.array(z.unknown()).max(500).optional(),
-  transfers: z.array(z.unknown()).max(500).optional(),
+  transactions: z.array(z.unknown()).max(MAX_IMPORT_ROWS).optional(),
+  transfers: z.array(z.unknown()).max(MAX_IMPORT_ROWS).optional(),
   allowEmpty: z.boolean().default(false),
   expectedDataRevision: z.number().int().nonnegative(),
   digest: z
@@ -1725,6 +1922,26 @@ const replacementSchema = z.strictObject({
     .regex(/^[a-f0-9]{64}$/)
     .optional(),
 });
+
+function buildScopedReplacementInsert(
+  resource: "transactions" | "transfers",
+  owner: string,
+  timestamp: number,
+  chunk: string,
+): Sql {
+  if (resource === "transactions") {
+    return {
+      sql: `INSERT INTO transactions(id,user_id,date,year,month,day,primary_category,secondary_category,tertiary_category,amount_cents,type,account,currency,tags,note,created_at,updated_at)
+SELECT json_extract(value,'$.id'),?,json_extract(value,'$.date'),json_extract(value,'$.year'),json_extract(value,'$.month'),json_extract(value,'$.day'),json_extract(value,'$.primary_category'),json_extract(value,'$.secondary_category'),json_extract(value,'$.tertiary_category'),json_extract(value,'$.amount_cents'),json_extract(value,'$.type'),json_extract(value,'$.account'),json_extract(value,'$.currency'),json_extract(value,'$.tags'),json_extract(value,'$.note'),?,? FROM json_each(?) WHERE $GUARD`,
+      params: [owner, timestamp, timestamp, chunk, ...guardArgs],
+    };
+  }
+  return {
+    sql: `INSERT INTO transfers(id,user_id,date,year,month,day,primary_category,secondary_category,transaction_type,inflow_amount_cents,outflow_amount_cents,currency,account,tags,note,created_at,updated_at)
+SELECT json_extract(value,'$.id'),?,json_extract(value,'$.date'),json_extract(value,'$.year'),json_extract(value,'$.month'),json_extract(value,'$.day'),json_extract(value,'$.primary_category'),json_extract(value,'$.secondary_category'),json_extract(value,'$.transaction_type'),json_extract(value,'$.inflow_amount_cents'),json_extract(value,'$.outflow_amount_cents'),json_extract(value,'$.currency'),json_extract(value,'$.account'),json_extract(value,'$.tags'),json_extract(value,'$.note'),?,? FROM json_each(?) WHERE $GUARD`,
+    params: [owner, timestamp, timestamp, chunk, ...guardArgs],
+  };
+}
 function registerOperations(app: Hono<AppEnv>) {
   const api = documented(app);
   for (const resource of ["transactions", "transfers"] as const)
@@ -1841,24 +2058,60 @@ function registerOperations(app: Hono<AppEnv>) {
     if (body.digest !== digest) throw new ApiError(400, "replacement_digest_mismatch");
     return mutate(c, "ledger-replacements", payload, async () => {
       const statements: Sql[] = [],
-        now = Date.now();
+        now = Date.now(),
+        timestamp = Math.floor(now / 1000);
+      const allChunks: string[] = [];
       for (const resource of selected) {
         statements.push({
           sql: `DELETE FROM ${resources[resource].table} WHERE user_id=? ${body.year === null ? "" : "AND year=?"} AND $GUARD`,
           params: [p.owner, ...(body.year === null ? [] : [body.year]), ...guardArgs],
         });
-        for (const item of payload[resource] as Row[])
-          statements.push(
-            rowStatement(
-              resources[resource].table,
-              crypto.randomUUID(),
-              p.owner,
-              prepareFinancialData(resource, item, now, true, p),
-              "$GUARD",
-              guardArgs,
-            ),
-          );
+        const items = payload[resource] as Row[];
+        if (!items.length) continue;
+        const jsonRows = items.map((item) => {
+          const prepared = prepareFinancialData(resource, item, now, true, p);
+          return resource === "transactions"
+            ? {
+                id: crypto.randomUUID(),
+                date: prepared.date,
+                year: prepared.year,
+                month: prepared.month,
+                day: prepared.day,
+                primary_category: prepared.primaryCategory,
+                secondary_category: prepared.secondaryCategory ?? null,
+                tertiary_category: prepared.tertiaryCategory,
+                amount_cents: prepared.amountCents,
+                type: prepared.type,
+                account: prepared.account,
+                currency: prepared.currency,
+                tags: JSON.stringify(prepared.tags ?? []),
+                note: prepared.note ?? null,
+              }
+            : {
+                id: crypto.randomUUID(),
+                date: prepared.date,
+                year: prepared.year,
+                month: prepared.month,
+                day: prepared.day,
+                primary_category: prepared.primaryCategory ?? null,
+                secondary_category: prepared.secondaryCategory ?? null,
+                transaction_type: prepared.transactionType ?? null,
+                inflow_amount_cents: prepared.inflowAmountCents ?? 0,
+                outflow_amount_cents: prepared.outflowAmountCents ?? 0,
+                currency: prepared.currency,
+                account: prepared.account,
+                tags: JSON.stringify(prepared.tags ?? []),
+                note: prepared.note ?? null,
+              };
+        });
+        const chunked = chunkJsonArrays(jsonRows);
+        if (!chunked.ok) throw new ApiError(413, "request_body_too_large");
+        allChunks.push(...chunked.chunks);
+        for (const chunk of chunked.chunks) {
+          statements.push(buildScopedReplacementInsert(resource, p.owner, timestamp, chunk));
+        }
       }
+      if (payloadExceedsBodyMax(allChunks)) throw new ApiError(413, "request_body_too_large");
       return {
         statements,
         precondition: {

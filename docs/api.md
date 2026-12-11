@@ -151,26 +151,32 @@ HTTP `201` for creates (including `POST` batch and `POST` analyses); `200` other
 
 ### Query parameters (list endpoints)
 
-Shared `listQuerySchema` (where supported):
+Every list endpoint declares only the query parameters it actually supports in `GET /api/v1/openapi.json` (unknown or unsupported query parameters return `400 invalid_query`).
+
+Common pagination parameters (all list endpoints):
 
 | Parameter | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `limit` | int | 100 | 1–500 |
 | `cursor` | string | — | Opaque; max 8000 chars |
 | `total` | `true` \| `false` | `false` | When `true`, `meta.total` is included |
-| `currency` | `CNY` \| `USD` \| `HKD` | — | Analyses: membership in `currencies` JSON |
-| `startDate` / `endDate` | date | — | Resource-specific date column; analyses map to `periodStart` / `periodEnd` overlap |
-| `account` | string | — | max 200 |
-| `tag` | string | — | Exact tag match via `json_each` (transactions/transfers) |
-| `type` | `income` \| `expense` | — | Transactions only |
-| `category` | string | — | Maps to `primary_category` |
-| `status` | string | — | Units / recurring expenses |
-| `q` | string | — | Case-insensitive substring on `name`, `title`, or `note` (max 200) |
-| `minAmountCents` / `maxAmountCents` | int | — | Inclusive |
-| `includeDeleted` | `true` \| `false` | `false` | Contribution logs only |
-| `groupBy` | see aggregates | — | Aggregate endpoints only |
 
-Unsupported filters for a resource → `400` with `unsupported_filter_*`.
+Resource-specific filters:
+
+| Resource | Supported filters |
+| --- | --- |
+| `transactions` | `currency`, `startDate`, `endDate`, `account`, `tag`, `type` (`income` \| `expense`), `category`, `q`, `minAmountCents`, `maxAmountCents` |
+| `transfers` | `currency`, `startDate`, `endDate`, `account`, `tag`, `category`, `q` |
+| `products` | `currency`, `q` |
+| `units` | `currency`, `status`, `q`, `minAmountCents`, `maxAmountCents` |
+| `contribution-logs` | `startDate`, `endDate`, `q`, `minAmountCents`, `maxAmountCents`, `includeDeleted` |
+| `expense-categories` | `q` |
+| `recurring-expenses` | `currency`, `account`, `status`, `startDate`, `endDate`, `q`, `minAmountCents`, `maxAmountCents` |
+| `account-classifications` | `account` (matches `accountName`), `type` (`debit` \| `credit` \| `prepaid` \| `financial` \| `unclassified`) |
+| `balance-anchors` | `account` (matches `accountName`), `currency`, `startDate`, `endDate` |
+| `analyses` | `currency` (membership in `currencies`), `startDate` / `endDate` (period overlap), `q` (`title`) |
+
+`groupBy` (`currency` \| `month` \| `category` \| `account` \| `tag`) is accepted only on `GET /transactions/aggregate` and `GET /transfers/aggregate`.
 
 ### Revision-bound cursors
 
@@ -621,15 +627,15 @@ Singleton per owner (`id` = owner user id). Fields: `savingsRateTarget`, `expect
 
 ### `GET /metadata`
 
-| Scopes | `{source}:read` for each source |
-| Query | `sources` — comma-separated `transactions` and/or `transfers` (unique) |
-| Response | Facets: `years`, `currencies`, `accounts`, `categoryPaths`, `tags` — each complete up to 500 values (no truncation) |
+| Scopes | `{source}:read` for each selected source (when `sources` is omitted, requires at least one allowed source's `:read` scope) |
+| Query | `sources?` — comma-separated unique values from `transactions`, `transfers`, `account-classifications`, `balance-anchors`; when omitted, defaults to all allowed sources the key has `:read` scope for |
+| Response | Facets: `years`, `currencies`, `accounts`, `categoryPaths`, `tags` — each complete up to 500 values (no truncation); `meta.sources` lists the resolved sources |
 
 ---
 
 ## Ledger replacement
 
-Whole-year (or all-years) **replace** for `transactions` and/or `transfers`. Max **500 rows** per ledger in the request body. Not a full JSON backup/restore.
+Whole-year (or all-years) **replace** for `transactions` and/or `transfers`. Max **20,000 rows** per ledger in the request body (written atomically via chunked JSON batches within the 8 MiB request limit). Not a full JSON backup/restore.
 
 Preview does not mutate data and does **not** require `Idempotency-Key`.
 
@@ -638,7 +644,7 @@ Body (`replacementSchema`):
 | Field | Notes |
 | --- | --- |
 | `year` | `1900–2100` or `null` for all years |
-| `transactions` / `transfers` | Optional arrays (max 500 each); at least one ledger required |
+| `transactions` / `transfers` | Optional arrays (max 20,000 each); at least one ledger required |
 | `allowEmpty` | default `false`; empty array requires `true` |
 | `expectedDataRevision` | Must match current owner revision at commit |
 | `digest` | Required on commit; must match preview digest |

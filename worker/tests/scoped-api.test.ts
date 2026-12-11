@@ -1386,3 +1386,258 @@ describe("problem()", () => {
     errorSpy.mockRestore();
   });
 });
+
+describe("Phase 1 scoped API contract fixes", () => {
+  test("filters balance-anchors and account-classifications and narrows OpenAPI query schemas", async () => {
+    const issued = await key([
+      "balance-anchors:read",
+      "balance-anchors:write",
+      "account-classifications:read",
+      "account-classifications:write",
+    ]);
+
+    for (const [i, item] of [
+      { accountName: "平安银行-私行卡7777", type: "debit" },
+      { accountName: "招商银行-信用卡", type: "credit" },
+    ].entries()) {
+      expect(
+        (
+          await request("/api/v1/account-classifications", "POST", item, issued.token, {
+            "Idempotency-Key": `cls-${i}`,
+          })
+        ).status,
+      ).toBe(201);
+    }
+
+    for (const [i, item] of [
+      {
+        accountName: "平安银行-私行卡7777",
+        currency: "CNY",
+        date: "2026-12-01",
+        balanceCents: 100_000,
+      },
+      {
+        accountName: "平安银行-私行卡7777",
+        currency: "USD",
+        date: "2026-12-10",
+        balanceCents: 200_000,
+      },
+      {
+        accountName: "招商银行-信用卡",
+        currency: "CNY",
+        date: "2026-12-10",
+        balanceCents: -50_000,
+      },
+    ].entries()) {
+      expect(
+        (
+          await request("/api/v1/balance-anchors", "POST", item, issued.token, {
+            "Idempotency-Key": `anc-${i}`,
+          })
+        ).status,
+      ).toBe(201);
+    }
+
+    const clsByAccount = await request(
+      `/api/v1/account-classifications?account=${encodeURIComponent("平安银行-私行卡7777")}&type=debit`,
+      "GET",
+      undefined,
+      issued.token,
+    );
+    expect(clsByAccount.status).toBe(200);
+    expect((await clsByAccount.json()).data).toHaveLength(1);
+
+    const ancFiltered = await request(
+      `/api/v1/balance-anchors?account=${encodeURIComponent("平安银行-私行卡7777")}&currency=USD&startDate=2026-12-05&endDate=2026-12-15`,
+      "GET",
+      undefined,
+      issued.token,
+    );
+    expect(ancFiltered.status).toBe(200);
+    const ancData = (await ancFiltered.json()).data;
+    expect(ancData).toHaveLength(1);
+    expect(ancData[0].currency).toBe("USD");
+
+    expect(
+      (await request("/api/v1/balance-anchors?tag=foo", "GET", undefined, issued.token)).status,
+    ).toBe(400);
+    expect(
+      (
+        await request(
+          "/api/v1/account-classifications?currency=CNY",
+          "GET",
+          undefined,
+          issued.token,
+        )
+      ).status,
+    ).toBe(400);
+
+    const spec = await (await request("/api/v1/openapi.json")).json();
+    const anchorParams = spec.paths["/api/v1/balance-anchors"].get.parameters
+      .map((p: { name: string }) => p.name)
+      .sort();
+    expect(anchorParams).toEqual([
+      "account",
+      "currency",
+      "cursor",
+      "endDate",
+      "limit",
+      "startDate",
+      "total",
+    ]);
+    const clsParams = spec.paths["/api/v1/account-classifications"].get.parameters
+      .map((p: { name: string }) => p.name)
+      .sort();
+    expect(clsParams).toEqual(["account", "cursor", "limit", "total", "type"]);
+  });
+
+  test("ledger-replacements supports >500 rows atomically via chunked JSON and advertises 20000 limit", async () => {
+    const issued = await key([
+      "data:replace",
+      "transactions:read",
+      "transactions:write",
+      "transactions:delete",
+      "transfers:read",
+      "transfers:write",
+      "transfers:delete",
+    ]);
+
+    const instructionsDoc = await (await request("/api/v1/instructions")).json();
+    expect(instructionsDoc.limits.replacementRows).toBe(20_000);
+
+    const spec = await (await request("/api/v1/openapi.json")).json();
+    const replaceSchema =
+      spec.paths["/api/v1/ledger-replacements"].post.requestBody.content["application/json"].schema;
+    expect(replaceSchema.properties.transactions.maxItems).toBe(20_000);
+    expect(replaceSchema.properties.transfers.maxItems).toBe(20_000);
+
+    const rows = Array.from({ length: 600 }, (_, i) => ({
+      ...tx,
+      date: `2026-06-${String((i % 28) + 1).padStart(2, "0")}`,
+      amountCents: -(100 + i),
+      note: `row-${i}`,
+    }));
+    const transferRows = [
+      {
+        date: "2026-06-15",
+        account: "Bank",
+        currency: "CNY",
+        tags: ["xfer"],
+        inflowAmountCents: 5000,
+        outflowAmountCents: 0,
+      },
+    ];
+    const payload = {
+      year: 2026,
+      transactions: rows,
+      transfers: transferRows,
+      expectedDataRevision: 0,
+    };
+    const previewRes = await request(
+      "/api/v1/ledger-replacements/preview",
+      "POST",
+      payload,
+      issued.token,
+    );
+    expect(previewRes.status).toBe(200);
+    const preview = (await previewRes.json()).data;
+    expect(preview.inserted).toEqual({ transactions: 600, transfers: 1 });
+
+    const commitRes = await request(
+      "/api/v1/ledger-replacements",
+      "POST",
+      { ...payload, digest: preview.digest },
+      issued.token,
+      { "Idempotency-Key": "replace-600" },
+    );
+    expect(commitRes.status).toBe(200);
+    expect((await commitRes.json()).data.affected).toBe(601);
+    expect(sqlite.prepare("SELECT count(*) n FROM transactions").get()).toEqual({ n: 600 });
+    expect(sqlite.prepare("SELECT count(*) n FROM transfers").get()).toEqual({ n: 1 });
+  });
+
+  test("metadata supports default authorized sources plus account-classifications and balance-anchors", async () => {
+    const issued = await key([
+      "transactions:read",
+      "transactions:write",
+      "transfers:read",
+      "account-classifications:read",
+      "account-classifications:write",
+      "balance-anchors:read",
+      "balance-anchors:write",
+    ]);
+
+    await request("/api/v1/transactions", "POST", tx, issued.token, {
+      "Idempotency-Key": "meta-tx",
+    });
+    await request(
+      "/api/v1/account-classifications",
+      "POST",
+      { accountName: "OnlyClassified", type: "financial" },
+      issued.token,
+      { "Idempotency-Key": "meta-cls" },
+    );
+    await request(
+      "/api/v1/balance-anchors",
+      "POST",
+      {
+        accountName: "OnlyAnchored",
+        currency: "USD",
+        date: "2025-12-31",
+        balanceCents: 123_400,
+      },
+      issued.token,
+      { "Idempotency-Key": "meta-anc" },
+    );
+
+    const defaultRes = await request("/api/v1/metadata", "GET", undefined, issued.token);
+    expect(defaultRes.status).toBe(200);
+    const defaultBody = await defaultRes.json();
+    expect(defaultBody.meta.sources).toEqual([
+      "transactions",
+      "transfers",
+      "account-classifications",
+      "balance-anchors",
+    ]);
+    expect(defaultBody.data.accounts).toEqual(["Bank", "OnlyAnchored", "OnlyClassified"]);
+    expect(defaultBody.data.currencies).toEqual(["CNY", "USD"]);
+    expect(defaultBody.data.years).toEqual([2025, 2026]);
+
+    const anchorsOnly = await request(
+      "/api/v1/metadata?sources=balance-anchors",
+      "GET",
+      undefined,
+      issued.token,
+    );
+    expect(anchorsOnly.status).toBe(200);
+    const anchorsBody = await anchorsOnly.json();
+    expect(anchorsBody.data).toEqual({
+      years: [2025],
+      currencies: ["USD"],
+      accounts: ["OnlyAnchored"],
+      categoryPaths: [],
+      tags: [],
+    });
+
+    const clsOnly = await request(
+      "/api/v1/metadata?sources=account-classifications",
+      "GET",
+      undefined,
+      issued.token,
+    );
+    expect(clsOnly.status).toBe(200);
+    expect((await clsOnly.json()).data).toEqual({
+      years: [],
+      currencies: [],
+      accounts: ["OnlyClassified"],
+      categoryPaths: [],
+      tags: [],
+    });
+
+    const noMetaKey = await key(["products:read"]);
+    expect((await request("/api/v1/metadata", "GET", undefined, noMetaKey.token)).status).toBe(403);
+    expect(
+      (await request("/api/v1/metadata?sources=products", "GET", undefined, issued.token)).status,
+    ).toBe(400);
+  });
+});
