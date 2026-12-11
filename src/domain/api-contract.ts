@@ -89,12 +89,19 @@ export const financialPreferencesSchema = z
   .refine((data) => data.minReturnRate <= data.maxReturnRate, "Invalid return-rate interval");
 export type FinancialPreferencesInput = z.input<typeof financialPreferencesSchema>;
 export type FinancialPreferences = z.output<typeof financialPreferencesSchema> & VersionedResource;
+export const accountStatusSchema = z.enum(["active", "archived"]);
+export type AccountStatus = z.infer<typeof accountStatusSchema>;
 export const accountClassificationSchema = z.strictObject({
   accountName: z.string().trim().min(1).max(200),
   type: z.enum(["debit", "credit", "prepaid", "financial", "unclassified"]),
+  status: accountStatusSchema.default("active"),
+  includeInNetWorth: z.boolean().default(true),
+  isUnitMirrored: z.boolean().default(false),
+  note: z.string().trim().max(500).nullable().optional(),
 });
 export type AccountClassificationInput = z.input<typeof accountClassificationSchema>;
-export type AccountClassification = AccountClassificationInput & VersionedResource;
+export type AccountClassification = z.output<typeof accountClassificationSchema> &
+  VersionedResource;
 export const balanceAnchorSchema = z.strictObject({
   accountName: z.string().trim().min(1).max(200),
   currency: apiCurrencySchema,
@@ -103,6 +110,78 @@ export const balanceAnchorSchema = z.strictObject({
 });
 export type BalanceAnchorInput = z.input<typeof balanceAnchorSchema>;
 export type BalanceAnchorResource = BalanceAnchorInput & VersionedResource;
+export const reconcileAccountSchema = z.strictObject({
+  accountName: z.string().trim().min(1).max(200),
+  currency: apiCurrencySchema,
+  date: apiDateSchema,
+  actualBalanceCents: apiCentsSchema,
+  mode: z.enum(["anchor_only", "adjust_and_anchor"]),
+  note: z.string().trim().max(500).nullable().optional(),
+});
+export type ReconcileAccountInput = z.input<typeof reconcileAccountSchema>;
+export interface ReconcileAccountResult {
+  anchorId: string;
+  transactionId: string | null;
+  reconstructedBalanceCents: number | null;
+  actualBalanceCents: number;
+  deltaCents: number | null;
+  mode: "anchor_only" | "adjust_and_anchor";
+}
+export type BalanceDirection = "exact" | "forward" | "backward" | null;
+export interface AccountBalanceItem {
+  account: string;
+  currency: "CNY" | "USD" | "HKD";
+  type: "debit" | "credit" | "prepaid" | "financial" | "unclassified" | null;
+  accountStatus: AccountStatus;
+  includeInNetWorth: boolean;
+  isUnitMirrored: boolean;
+  note: string | null;
+  anchorId: string | null;
+  anchorDate: string | null;
+  balanceCents: number | null;
+  reconstructedBalanceCents: number | null;
+  status: "known" | "unknown";
+  direction: BalanceDirection;
+  assumptions: string[];
+  asOf: string;
+}
+export interface BalanceSheetTypeBucket {
+  assetsCents: number;
+  liabilitiesCents: number;
+  netCents: number;
+  knownCount: number;
+  unknownCount: number;
+}
+export interface ExcludedTrackedAsset {
+  account: string;
+  type: "debit" | "credit" | "prepaid" | "financial" | "unclassified" | null;
+  reconstructedBalanceCents: number | null;
+  status: "known" | "unknown";
+  direction: BalanceDirection;
+  isUnitMirrored: boolean;
+  note: string | null;
+}
+export interface BalanceSheetCurrencySummary {
+  currency: "CNY" | "USD" | "HKD";
+  asOf: string;
+  totalAssetsCents: number;
+  totalLiabilitiesCents: number;
+  netWorthCents: number;
+  unitMirroredAssetsCents: number;
+  knownCount: number;
+  unknownCount: number;
+  archivedCount: number;
+  byType: Record<
+    "debit" | "credit" | "prepaid" | "financial" | "unclassified",
+    BalanceSheetTypeBucket
+  >;
+  excludedTrackedAssets: {
+    totalCents: number;
+    knownCount: number;
+    unknownCount: number;
+    accounts: ExcludedTrackedAsset[];
+  };
+}
 export const analysisSchema = z
   .strictObject({
     title: z.string().trim().min(1).max(200),

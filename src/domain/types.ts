@@ -235,10 +235,15 @@ export interface SerializedUnit {
 // ── Settings types ──
 
 export type AccountType = "debit" | "credit" | "prepaid" | "financial" | "unclassified";
+export type AccountStatus = "active" | "archived";
 
 export interface AccountTypeConfig {
   accountName: string;
   type: AccountType;
+  status?: AccountStatus;
+  includeInNetWorth?: boolean;
+  isUnitMirrored?: boolean;
+  note?: string | null;
 }
 
 export interface BalanceAnchor {

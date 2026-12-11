@@ -172,7 +172,7 @@ Resource-specific filters:
 | `contribution-logs` | `startDate`, `endDate`, `q`, `minAmountCents`, `maxAmountCents`, `includeDeleted` |
 | `expense-categories` | `q` |
 | `recurring-expenses` | `currency`, `account`, `status`, `startDate`, `endDate`, `q`, `minAmountCents`, `maxAmountCents` |
-| `account-classifications` | `account` (matches `accountName`), `type` (`debit` \| `credit` \| `prepaid` \| `financial` \| `unclassified`) |
+| `account-classifications` | `account` (matches `accountName`), `type` (`debit` \| `credit` \| `prepaid` \| `financial` \| `unclassified`), `status` (`active` \| `archived`), `includeInNetWorth` (`true` \| `false`) |
 | `balance-anchors` | `account` (matches `accountName`), `currency`, `startDate`, `endDate` |
 | `analyses` | `currency` (membership in `currencies`), `startDate` / `endDate` (period overlap), `q` (`title`) |
 
@@ -222,7 +222,7 @@ Fixed 60-second windows (`api_rate_limits`), per key and per owner:
 | All requests | 120 / min | 600 / min |
 | Expensive routes | 20 / min | 60 / min |
 
-**Expensive** = path ends with `/aggregate`, `/portfolio`, `/balances`, `/occurrences`, `/metadata`, or contains `/ledger-replacements`.
+**Expensive** = path ends with `/aggregate`, `/portfolio`, `/balances`, `/balance-sheet`, `/occurrences`, `/metadata`, or contains `/ledger-replacements`.
 
 Exceeded → `429 rate_limit_exceeded` with `Retry-After: 60`.
 
@@ -516,12 +516,13 @@ Full create schema in `createRecurringExpenseSchema` (`frequency`, `interval`, c
 
 ## Account classifications
 
-`accountName`, `type`: `debit` \| `credit` \| `prepaid` \| `financial` \| `unclassified`.
+`accountName`, `type`: `debit` \| `credit` \| `prepaid` \| `financial` \| `unclassified`, optional `status` (`active` \| `archived`, default `active`), `includeInNetWorth` (boolean, default `true`), `isUnitMirrored` (boolean, default `false`), `note` (max 500, nullable).
 
-Machine API: per-row CRUD (no bulk `PUT` — that is human-only on `/api/account-classifications`).
+Machine API: per-row CRUD + atomic idempotent batch upsert (`POST /account-classifications/batch`, max 200 items, keyed by `accountName`). Full-collection replace (`PUT`) remains human-only on `/api/account-classifications`.
 
 <!-- route: GET /api/v1/account-classifications -->
 <!-- route: POST /api/v1/account-classifications -->
+<!-- route: POST /api/v1/account-classifications/batch -->
 <!-- route: GET /api/v1/account-classifications/{id} -->
 <!-- route: PATCH /api/v1/account-classifications/{id} -->
 <!-- route: DELETE /api/v1/account-classifications/{id} -->
@@ -532,8 +533,11 @@ Machine API: per-row CRUD (no bulk `PUT` — that is human-only on `/api/account
 
 `accountName`, `currency`, `date`, `balanceCents`.
 
+Machine API: per-row CRUD + atomic idempotent batch upsert (`POST /balance-anchors/batch`, max 200 items, keyed by `(accountName, currency, date)`).
+
 <!-- route: GET /api/v1/balance-anchors -->
 <!-- route: POST /api/v1/balance-anchors -->
+<!-- route: POST /api/v1/balance-anchors/batch -->
 <!-- route: GET /api/v1/balance-anchors/{id} -->
 <!-- route: PATCH /api/v1/balance-anchors/{id} -->
 <!-- route: DELETE /api/v1/balance-anchors/{id} -->
@@ -616,8 +620,26 @@ Singleton per owner (`id` = owner user id). Fields: `savingsRateTarget`, `expect
 ### `GET /accounts/balances`
 
 | Scopes | `transactions:read`, `transfers:read`, `account-classifications:read`, `balance-anchors:read` |
-| Query | `asOf` (required date), `currency?`, `account?` |
-| Response | Per account/currency: anchor metadata, `reconstructedBalanceCents`, `status` `known` \| `unknown` |
+| Query | `asOf` (required date), `currency?`, `account?`, `includeArchived` (`true` \| `false`, default `false`) |
+| Response | Per account/currency: classification metadata (`accountStatus`, `includeInNetWorth`, `isUnitMirrored`, `note`), anchor metadata, `reconstructedBalanceCents`, `status` `known` \| `unknown`, `direction` `exact` \| `forward` \| `backward` \| `null` (bidirectional reconstruction: forward from latest `<= asOf` anchor, else backward from earliest `> asOf` anchor) |
+
+<!-- route: POST /api/v1/accounts/reconcile -->
+
+### `POST /accounts/reconcile`
+
+| Scopes | `balance-anchors:write`, `balance-anchors:read`, `transactions:read`, `transfers:read` (+ `transactions:write` when `mode=adjust_and_anchor`) |
+| Headers | `Idempotency-Key` |
+| Body | `{ accountName, currency, date, actualBalanceCents, mode: "anchor_only" \| "adjust_and_anchor", note? }` |
+| Effect | Atomically computes `reconstructedBalanceCents` and `deltaCents` at `date`, optionally inserts an adjustment transaction (`余额调整` / `投资收入` \| `系统支出` / `对账收入` \| `对账支出`) when `mode=adjust_and_anchor` and `deltaCents != 0`, and upserts the balance anchor for `(accountName, currency, date)` |
+| Response | `200` `{ anchorId, transactionId, reconstructedBalanceCents, actualBalanceCents, deltaCents, mode }` |
+
+<!-- route: GET /api/v1/summaries/balance-sheet -->
+
+### `GET /summaries/balance-sheet`
+
+| Scopes | `transactions:read`, `transfers:read`, `account-classifications:read`, `balance-anchors:read` |
+| Query | `asOf` (required date), `currency?` |
+| Response | Per-currency summaries (`CNY` / `USD` / `HKD`, no implicit FX): `totalAssetsCents`, `totalLiabilitiesCents` (non-negative magnitude of negative balances), `netWorthCents` (`totalAssetsCents - totalLiabilitiesCents`), `unitMirroredAssetsCents` (orthogonal flag), `byType`, `excludedTrackedAssets` (`includeInNetWorth=false` active accounts), `knownCount`, `unknownCount`, `archivedCount`, and `meta.dataRevision` |
 
 ---
 

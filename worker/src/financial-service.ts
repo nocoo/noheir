@@ -137,7 +137,8 @@ export function wire(row: Row): Row {
       continue;
     if (jsonFields.has(key)) result[key] = parseJsonColumn(key, value);
     else if (["createdAt", "updatedAt", "deletedAt"].includes(key)) result[key] = toIso(value);
-    else if (key === "isArchived") result[key] = Boolean(value);
+    else if (["isArchived", "includeInNetWorth", "isUnitMirrored"].includes(key))
+      result[key] = Boolean(value);
     else result[key] = value;
   }
   return result;

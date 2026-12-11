@@ -80,7 +80,15 @@ describe("typed financial settings", () => {
       data: undefined,
     });
     expect(financeApi.replaceAccountClassifications).toHaveBeenCalledWith(
-      [{ accountName: "Cash", type: "debit" }],
+      [
+        {
+          accountName: "Cash",
+          type: "debit",
+          status: "active",
+          includeInNetWorth: true,
+          isUnitMirrored: false,
+        },
+      ],
       7,
     );
     expect(

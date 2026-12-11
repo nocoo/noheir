@@ -461,7 +461,7 @@ test("migration preserves existing financial settings and rejects ambiguous anch
   const historical = new Database(":memory:");
   const directory = new URL("../db/migrations/", import.meta.url);
   for (const name of readdirSync(directory)
-    .filter((n) => n.endsWith(".sql") && !n.startsWith("0011") && !n.startsWith("0013"))
+    .filter((n) => n.endsWith(".sql") && n < "0011")
     .sort())
     historical.exec(readFileSync(new URL(name, directory), "utf8"));
   historical.exec(
@@ -487,6 +487,19 @@ test("migration preserves existing financial settings and rejects ambiguous anch
     }),
   );
   historical.exec(readFileSync(new URL("0011_scoped_api.sql", directory), "utf8"));
+  historical.exec(readFileSync(new URL("0014_account_management.sql", directory), "utf8"));
+  expect(
+    historical
+      .prepare(
+        "SELECT status, include_in_net_worth, is_unit_mirrored, note FROM account_classifications WHERE user_id='old'",
+      )
+      .get(),
+  ).toEqual({
+    status: "active",
+    include_in_net_worth: 1,
+    is_unit_mirrored: 0,
+    note: null,
+  });
   expect(
     historical
       .prepare("SELECT savings_rate_target FROM financial_preferences WHERE user_id='old'")
@@ -1488,7 +1501,15 @@ describe("Phase 1 scoped API contract fixes", () => {
     const clsParams = spec.paths["/api/v1/account-classifications"].get.parameters
       .map((p: { name: string }) => p.name)
       .sort();
-    expect(clsParams).toEqual(["account", "cursor", "limit", "total", "type"]);
+    expect(clsParams).toEqual([
+      "account",
+      "cursor",
+      "includeInNetWorth",
+      "limit",
+      "status",
+      "total",
+      "type",
+    ]);
   });
 
   test("ledger-replacements supports >500 rows atomically via chunked JSON and advertises 20000 limit", async () => {
@@ -1639,5 +1660,555 @@ describe("Phase 1 scoped API contract fixes", () => {
     expect(
       (await request("/api/v1/metadata?sources=products", "GET", undefined, issued.token)).status,
     ).toBe(400);
+  });
+});
+
+describe("Phase 2 account management, bidirectional balances, reconcile and balance sheet", () => {
+  test("batch upserts classifications and anchors idempotently and filters by status/includeInNetWorth", async () => {
+    const issued = await key([
+      "account-classifications:read",
+      "account-classifications:write",
+      "balance-anchors:read",
+      "balance-anchors:write",
+    ]);
+
+    const firstCls = await request(
+      "/api/v1/account-classifications/batch",
+      "POST",
+      {
+        items: [
+          {
+            accountName: "平安银行-私行卡7777",
+            type: "debit",
+            status: "active",
+            includeInNetWorth: true,
+            isUnitMirrored: false,
+            note: "主卡",
+          },
+          {
+            accountName: "销户-中信银行-信用卡",
+            type: "credit",
+            status: "archived",
+            includeInNetWorth: true,
+          },
+          {
+            accountName: "股票未授予",
+            type: "financial",
+            status: "active",
+            includeInNetWorth: false,
+            isUnitMirrored: true,
+            note: "RSU",
+          },
+        ],
+      },
+      issued.token,
+      { "Idempotency-Key": "cls-batch-1" },
+    );
+    expect(firstCls.status).toBe(201);
+    const firstClsBody = await firstCls.json();
+    expect(firstClsBody.data.created).toBe(3);
+    expect(firstClsBody.data.updated).toBe(0);
+
+    const updateCls = await request(
+      "/api/v1/account-classifications/batch",
+      "POST",
+      {
+        items: [
+          {
+            accountName: "平安银行-私行卡7777",
+            type: "debit",
+            status: "active",
+            includeInNetWorth: true,
+            isUnitMirrored: true,
+            note: "已更新",
+          },
+        ],
+      },
+      issued.token,
+      { "Idempotency-Key": "cls-batch-2" },
+    );
+    expect(updateCls.status).toBe(201);
+    expect((await updateCls.json()).data).toMatchObject({ created: 0, updated: 1, affected: 1 });
+
+    const archivedOnly = await request(
+      "/api/v1/account-classifications?status=archived",
+      "GET",
+      undefined,
+      issued.token,
+    );
+    expect(archivedOnly.status).toBe(200);
+    expect(
+      (await archivedOnly.json()).data.map((r: { accountName: string }) => r.accountName),
+    ).toEqual(["销户-中信银行-信用卡"]);
+
+    const excludedOnly = await request(
+      "/api/v1/account-classifications?includeInNetWorth=false",
+      "GET",
+      undefined,
+      issued.token,
+    );
+    expect(excludedOnly.status).toBe(200);
+    const excludedRows = (await excludedOnly.json()).data;
+    expect(excludedRows).toHaveLength(1);
+    expect(excludedRows[0]).toMatchObject({
+      accountName: "股票未授予",
+      includeInNetWorth: false,
+      isUnitMirrored: true,
+      note: "RSU",
+    });
+
+    expect(
+      (
+        await request(
+          "/api/v1/account-classifications/batch",
+          "POST",
+          {
+            items: [
+              { accountName: "Dup", type: "debit" },
+              { accountName: "Dup", type: "credit" },
+            ],
+          },
+          issued.token,
+          { "Idempotency-Key": "cls-dup" },
+        )
+      ).status,
+    ).toBe(400);
+
+    const ancBatch1 = await request(
+      "/api/v1/balance-anchors/batch",
+      "POST",
+      {
+        items: [
+          {
+            accountName: "平安银行-私行卡7777",
+            currency: "CNY",
+            date: "2026-12-10",
+            balanceCents: 100_000,
+          },
+          {
+            accountName: "股票未授予",
+            currency: "USD",
+            date: "2026-12-10",
+            balanceCents: 23_800_000,
+          },
+        ],
+      },
+      issued.token,
+      { "Idempotency-Key": "anc-batch-1" },
+    );
+    expect(ancBatch1.status).toBe(201);
+    expect((await ancBatch1.json()).data).toMatchObject({ created: 2, updated: 0, affected: 2 });
+
+    const ancBatch2 = await request(
+      "/api/v1/balance-anchors/batch",
+      "POST",
+      {
+        items: [
+          {
+            accountName: "平安银行-私行卡7777",
+            currency: "CNY",
+            date: "2026-12-10",
+            balanceCents: 120_000,
+          },
+        ],
+      },
+      issued.token,
+      { "Idempotency-Key": "anc-batch-2" },
+    );
+    expect(ancBatch2.status).toBe(201);
+    expect((await ancBatch2.json()).data).toMatchObject({ created: 0, updated: 1, affected: 1 });
+  });
+
+  test("reconstructs balances bidirectionally (exact, forward, backward) and filters archived accounts", async () => {
+    const issued = await key([
+      "transactions:read",
+      "transactions:write",
+      "transfers:read",
+      "transfers:write",
+      "account-classifications:read",
+      "account-classifications:write",
+      "balance-anchors:read",
+      "balance-anchors:write",
+    ]);
+
+    await request(
+      "/api/v1/account-classifications/batch",
+      "POST",
+      {
+        items: [
+          { accountName: "BankA", type: "debit", status: "active" },
+          { accountName: "ClosedCard", type: "credit", status: "archived" },
+        ],
+      },
+      issued.token,
+      { "Idempotency-Key": "bi-cls" },
+    );
+    await request(
+      "/api/v1/balance-anchors",
+      "POST",
+      { accountName: "BankA", currency: "CNY", date: "2026-12-10", balanceCents: 100_000 },
+      issued.token,
+      { "Idempotency-Key": "bi-anc" },
+    );
+    await request(
+      "/api/v1/transactions/batch",
+      "POST",
+      {
+        items: [
+          { ...tx, date: "2026-12-10", account: "BankA", type: "expense", amountCents: 20_000 },
+          { ...tx, date: "2026-12-11", account: "BankA", type: "income", amountCents: 50_000 },
+          { ...tx, date: "2026-12-09", account: "ClosedCard", type: "expense", amountCents: 1_000 },
+        ],
+      },
+      issued.token,
+      { "Idempotency-Key": "bi-txs" },
+    );
+    await request(
+      "/api/v1/transfers",
+      "POST",
+      {
+        date: "2026-12-10",
+        account: "BankA",
+        currency: "CNY",
+        tags: [],
+        inflowAmountCents: 10_000,
+        outflowAmountCents: 0,
+      },
+      issued.token,
+      { "Idempotency-Key": "bi-tr" },
+    );
+
+    // Exact on 2026-12-10, archived hidden by default
+    const exact = await (
+      await request("/api/v1/accounts/balances?asOf=2026-12-10", "GET", undefined, issued.token)
+    ).json();
+    expect(exact.data).toHaveLength(1);
+    expect(exact.data[0]).toMatchObject({
+      account: "BankA",
+      reconstructedBalanceCents: 100_000,
+      status: "known",
+      direction: "exact",
+    });
+
+    // Forward on 2026-12-11: 100_000 + 50_000 = 150_000
+    const forward = await (
+      await request("/api/v1/accounts/balances?asOf=2026-12-11", "GET", undefined, issued.token)
+    ).json();
+    expect(forward.data[0]).toMatchObject({
+      reconstructedBalanceCents: 150_000,
+      direction: "forward",
+    });
+
+    // Backward on 2026-12-09: anchor(100_000) - (12-10 expense -20_000 + 12-10 transfer +10_000) = 110_000
+    const backward = await (
+      await request("/api/v1/accounts/balances?asOf=2026-12-09", "GET", undefined, issued.token)
+    ).json();
+    expect(backward.data[0]).toMatchObject({
+      reconstructedBalanceCents: 110_000,
+      status: "known",
+      direction: "backward",
+    });
+
+    // includeArchived=true surfaces ClosedCard
+    const withArchived = await (
+      await request(
+        "/api/v1/accounts/balances?asOf=2026-12-10&includeArchived=true",
+        "GET",
+        undefined,
+        issued.token,
+      )
+    ).json();
+    expect(withArchived.data.map((r: { account: string }) => r.account)).toEqual([
+      "BankA",
+      "ClosedCard",
+    ]);
+    expect(withArchived.data[1]).toMatchObject({
+      accountStatus: "archived",
+      status: "unknown",
+      direction: null,
+    });
+  });
+
+  test("reconciles account balances atomically with exact 3-level adjustment categories", async () => {
+    const readWrite = await key([
+      "transactions:read",
+      "transactions:write",
+      "transfers:read",
+      "balance-anchors:read",
+      "balance-anchors:write",
+    ]);
+    const anchorOnlyKey = await key([
+      "transactions:read",
+      "transfers:read",
+      "balance-anchors:read",
+      "balance-anchors:write",
+    ]);
+
+    // First reconcile on unknown account: sets initial anchor without fabricating adjustment tx
+    const initial = await request(
+      "/api/v1/accounts/reconcile",
+      "POST",
+      {
+        accountName: "Wallet",
+        currency: "CNY",
+        date: "2026-12-01",
+        actualBalanceCents: 100_000,
+        mode: "adjust_and_anchor",
+      },
+      readWrite.token,
+      { "Idempotency-Key": "rec-init" },
+    );
+    expect(initial.status).toBe(200);
+    expect((await initial.json()).data).toMatchObject({
+      transactionId: null,
+      reconstructedBalanceCents: null,
+      actualBalanceCents: 100_000,
+      deltaCents: null,
+    });
+
+    // Missing transactions:write rejected for adjust_and_anchor
+    expect(
+      (
+        await request(
+          "/api/v1/accounts/reconcile",
+          "POST",
+          {
+            accountName: "Wallet",
+            currency: "CNY",
+            date: "2026-12-05",
+            actualBalanceCents: 105_000,
+            mode: "adjust_and_anchor",
+          },
+          anchorOnlyKey.token,
+          { "Idempotency-Key": "rec-no-scope" },
+        )
+      ).status,
+    ).toBe(403);
+
+    // Positive delta (+5000): 余额调整 / 投资收入 / 对账收入
+    const gain = await request(
+      "/api/v1/accounts/reconcile",
+      "POST",
+      {
+        accountName: "Wallet",
+        currency: "CNY",
+        date: "2026-12-05",
+        actualBalanceCents: 105_000,
+        mode: "adjust_and_anchor",
+        note: "利息补差",
+      },
+      readWrite.token,
+      { "Idempotency-Key": "rec-gain" },
+    );
+    expect(gain.status).toBe(200);
+    const gainData = (await gain.json()).data;
+    expect(gainData).toMatchObject({
+      reconstructedBalanceCents: 100_000,
+      actualBalanceCents: 105_000,
+      deltaCents: 5_000,
+    });
+    expect(gainData.transactionId).toBeTruthy();
+    const gainTx = sqlite
+      .prepare(
+        "SELECT type,primary_category,secondary_category,tertiary_category,amount_cents,note FROM transactions WHERE id=?",
+      )
+      .get(gainData.transactionId);
+    expect(gainTx).toEqual({
+      type: "income",
+      primary_category: "余额调整",
+      secondary_category: "投资收入",
+      tertiary_category: "对账收入",
+      amount_cents: 5_000,
+      note: "利息补差",
+    });
+
+    // Negative delta (-3000): 余额调整 / 系统支出 / 对账支出
+    const loss = await request(
+      "/api/v1/accounts/reconcile",
+      "POST",
+      {
+        accountName: "Wallet",
+        currency: "CNY",
+        date: "2026-12-10",
+        actualBalanceCents: 102_000,
+        mode: "adjust_and_anchor",
+      },
+      readWrite.token,
+      { "Idempotency-Key": "rec-loss" },
+    );
+    expect(loss.status).toBe(200);
+    const lossData = (await loss.json()).data;
+    expect(lossData.deltaCents).toBe(-3_000);
+    const lossTx = sqlite
+      .prepare(
+        "SELECT type,primary_category,secondary_category,tertiary_category,amount_cents FROM transactions WHERE id=?",
+      )
+      .get(lossData.transactionId);
+    expect(lossTx).toEqual({
+      type: "expense",
+      primary_category: "余额调整",
+      secondary_category: "系统支出",
+      tertiary_category: "对账支出",
+      amount_cents: 3_000,
+    });
+
+    // anchor_only updates anchor without creating a transaction
+    const txCountBefore = (
+      sqlite.prepare("SELECT count(*) n FROM transactions").get() as { n: number }
+    ).n;
+    const anchorOnly = await request(
+      "/api/v1/accounts/reconcile",
+      "POST",
+      {
+        accountName: "Wallet",
+        currency: "CNY",
+        date: "2026-12-10",
+        actualBalanceCents: 108_000,
+        mode: "anchor_only",
+      },
+      anchorOnlyKey.token,
+      { "Idempotency-Key": "rec-anchor-only" },
+    );
+    expect(anchorOnly.status).toBe(200);
+    expect((await anchorOnly.json()).data).toMatchObject({
+      transactionId: null,
+      reconstructedBalanceCents: 102_000,
+      actualBalanceCents: 108_000,
+      deltaCents: 6_000,
+    });
+    expect(sqlite.prepare("SELECT count(*) n FROM transactions").get()).toEqual({
+      n: txCountBefore,
+    });
+  });
+
+  test("computes per-currency balance sheet with sign-based liabilities, excluded assets, and orthogonal unit mirroring", async () => {
+    const issued = await key([
+      "transactions:read",
+      "transfers:read",
+      "account-classifications:read",
+      "account-classifications:write",
+      "balance-anchors:read",
+      "balance-anchors:write",
+    ]);
+
+    await request(
+      "/api/v1/account-classifications/batch",
+      "POST",
+      {
+        items: [
+          { accountName: "BankMain", type: "debit", status: "active", includeInNetWorth: true },
+          { accountName: "CreditOwed", type: "credit", status: "active", includeInNetWorth: true },
+          {
+            accountName: "CreditOverpaid",
+            type: "credit",
+            status: "active",
+            includeInNetWorth: true,
+          },
+          {
+            accountName: "FundAccount",
+            type: "financial",
+            status: "active",
+            includeInNetWorth: true,
+            isUnitMirrored: true,
+          },
+          {
+            accountName: "UnvestedRSU",
+            type: "financial",
+            status: "active",
+            includeInNetWorth: false,
+            isUnitMirrored: false,
+            note: "未归属",
+          },
+          {
+            accountName: "ArchivedBank",
+            type: "debit",
+            status: "archived",
+            includeInNetWorth: true,
+          },
+        ],
+      },
+      issued.token,
+      { "Idempotency-Key": "bs-cls" },
+    );
+
+    await request(
+      "/api/v1/balance-anchors/batch",
+      "POST",
+      {
+        items: [
+          { accountName: "BankMain", currency: "CNY", date: "2026-12-10", balanceCents: 500_000 },
+          { accountName: "CreditOwed", currency: "CNY", date: "2026-12-10", balanceCents: -80_000 },
+          {
+            accountName: "CreditOverpaid",
+            currency: "CNY",
+            date: "2026-12-10",
+            balanceCents: 10_000,
+          },
+          {
+            accountName: "FundAccount",
+            currency: "CNY",
+            date: "2026-12-10",
+            balanceCents: 300_000,
+          },
+          {
+            accountName: "ArchivedBank",
+            currency: "CNY",
+            date: "2026-12-10",
+            balanceCents: 999_000,
+          },
+          {
+            accountName: "UnvestedRSU",
+            currency: "USD",
+            date: "2026-12-10",
+            balanceCents: 23_800_000,
+          },
+        ],
+      },
+      issued.token,
+      { "Idempotency-Key": "bs-anc" },
+    );
+
+    const res = await request(
+      "/api/v1/summaries/balance-sheet?asOf=2026-12-10",
+      "GET",
+      undefined,
+      issued.token,
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data).toHaveLength(2);
+    const cny = body.data.find((d: { currency: string }) => d.currency === "CNY");
+    const usd = body.data.find((d: { currency: string }) => d.currency === "USD");
+
+    expect(cny).toMatchObject({
+      totalAssetsCents: 810_000, // 500k + 10k (overpaid credit) + 300k (unit mirrored)
+      totalLiabilitiesCents: 80_000,
+      netWorthCents: 730_000,
+      unitMirroredAssetsCents: 300_000,
+      knownCount: 4,
+      unknownCount: 0,
+      archivedCount: 1,
+    });
+    expect(cny.byType.credit).toEqual({
+      assetsCents: 10_000,
+      liabilitiesCents: 80_000,
+      netCents: -70_000,
+      knownCount: 2,
+      unknownCount: 0,
+    });
+
+    expect(usd).toMatchObject({
+      totalAssetsCents: 0,
+      totalLiabilitiesCents: 0,
+      netWorthCents: 0,
+      knownCount: 0,
+      unknownCount: 0,
+      archivedCount: 0,
+    });
+    expect(usd.excludedTrackedAssets).toMatchObject({
+      totalCents: 23_800_000,
+      knownCount: 1,
+      unknownCount: 0,
+    });
   });
 });

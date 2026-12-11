@@ -1,14 +1,21 @@
 import { type Context, type Handler, Hono } from "hono";
 import { z } from "zod";
 import {
+  type AccountBalanceItem,
+  type AccountStatus,
   API_RESOURCES,
   API_SCOPES,
   type ApiResource,
   type ApiScope,
   accountClassificationSchema,
+  accountStatusSchema,
   apiKeyCreateSchema,
+  type BalanceDirection,
+  type BalanceSheetCurrencySummary,
+  type BalanceSheetTypeBucket,
   balanceAnchorSchema,
   financialPreferencesSchema,
+  reconcileAccountSchema,
 } from "../../src/domain/api-contract";
 import { computeOccurrences } from "../../src/lib/recurring-expense/occurrences";
 import type { RecurrenceRule } from "../../src/lib/recurring-expense/rule-types";
@@ -179,7 +186,7 @@ async function rateLimit(c: C) {
   const p = principal(c),
     window = Math.floor(Date.now() / 60000) * 60000;
   const expensive =
-    /\/(aggregate|portfolio|balances|occurrences|metadata)$/.test(c.req.path) ||
+    /\/(aggregate|portfolio|balances|balance-sheet|occurrences|metadata)$/.test(c.req.path) ||
     c.req.path.includes("/ledger-replacements");
   const budgets = [
     { subject: `key:${p.keyId}`, budget: "requests", limit: RATE_LIMITS.keyRequests },
@@ -638,6 +645,8 @@ const listQuerySchemas = {
     ...paginationQueryShape,
     account: textFilter,
     type: accountClassificationSchema.shape.type.optional(),
+    status: accountStatusSchema.optional(),
+    includeInNetWorth: z.enum(["true", "false"]).optional(),
   }),
   "balance-anchors": z.strictObject({
     ...paginationQueryShape,
@@ -707,6 +716,7 @@ type ParsedFilterQuery = {
   minAmountCents?: number;
   maxAmountCents?: number;
   includeDeleted?: "true" | "false";
+  includeInNetWorth?: "true" | "false";
   groupBy?: "currency" | "month" | "category" | "account" | "tag";
 };
 
@@ -770,6 +780,10 @@ function filters(
     }
     conditions.push(`r.${column} ${operator} ?`);
     params.push(value);
+  }
+  if (q.includeInNetWorth !== undefined) {
+    conditions.push("r.include_in_net_worth = ?");
+    params.push(q.includeInNetWorth === "true" ? 1 : 0);
   }
   if (q.tag !== undefined) {
     conditions.push("EXISTS(SELECT 1 FROM json_each(r.tags) WHERE value=?)");
@@ -1149,6 +1163,9 @@ export function createHumanApi() {
         };
       });
     });
+  app.get("/accounts/balances", (c) => accountBalancesHandler(c));
+  app.get("/summaries/balance-sheet", (c) => balanceSheetHandler(c));
+  app.post("/accounts/reconcile", (c) => reconcileAccountHandler(c));
   registerResources(app, true);
   return app;
 }
@@ -1297,7 +1314,33 @@ function operationFor(method: string, path: string): Operation {
         asOf: z.iso.date(),
         currency: z.enum(["CNY", "USD", "HKD"]).optional(),
         account: z.string().max(200).optional(),
+        includeArchived: z.enum(["true", "false"]).default("false"),
       }),
+    },
+    "/summaries/balance-sheet": {
+      scopes: [
+        "transactions:read",
+        "transfers:read",
+        "account-classifications:read",
+        "balance-anchors:read",
+      ],
+      query: z.strictObject({
+        asOf: z.iso.date(),
+        currency: z.enum(["CNY", "USD", "HKD"]).optional(),
+      }),
+      conditional:
+        "Per-currency balance sheet (no implicit FX). Negative balances are counted as liabilities (non-negative magnitude) and netWorthCents = totalAssetsCents - totalLiabilitiesCents. Archived accounts and includeInNetWorth=false accounts are excluded from netWorthCents; isUnitMirrored is orthogonal and summarized separately.",
+    },
+    "/accounts/reconcile": {
+      scopes: [
+        "balance-anchors:write",
+        "balance-anchors:read",
+        "transactions:read",
+        "transfers:read",
+      ],
+      body: reconcileAccountSchema,
+      conditional:
+        "mode=adjust_and_anchor also requires transactions:write. Recomputes balance asOf date, optionally inserts an atomic adjustment transaction (余额调整 / 投资收入|系统支出 / 对账收入|对账支出), and upserts the balance anchor for that date.",
     },
     "/recurring-expenses/occurrences": {
       scopes: ["recurring-expenses:read"],
@@ -1353,7 +1396,14 @@ function operationFor(method: string, path: string): Operation {
   if (parts[1] === "batch")
     return {
       scopes: [`${resource}:write`],
-      body: z.strictObject({ items: z.array(resources[resource].schema).min(1).max(100) }),
+      body: z.strictObject({
+        items: z
+          .array(resources[resource].schema)
+          .min(1)
+          .max(
+            resource === "balance-anchors" || resource === "account-classifications" ? 200 : 100,
+          ),
+      }),
     };
   const schema = resources[resource]?.schema;
   if (!schema) throw new Error(`Undocumented API route ${method} ${path}`);
@@ -1464,6 +1514,7 @@ function openapi(app: Hono<AppEnv>) {
       !path.includes("/commit") &&
       !path.endsWith("/state") &&
       !path.endsWith("/restore") &&
+      !path.endsWith("/reconcile") &&
       !path.includes("ledger-replacements")
         ? "201"
         : "200";
@@ -1629,71 +1680,8 @@ function registerQueries(app: Hono<AppEnv>) {
   };
   api.get("/summaries/portfolio", portfolio);
   api.get("/products/:id/portfolio", portfolio);
-  api.get("/accounts/balances", async (c) => {
-    requireScopes(c, [
-      "transactions:read",
-      "transfers:read",
-      "account-classifications:read",
-      "balance-anchors:read",
-    ]);
-    const parsed = z
-      .strictObject({
-        asOf: z.iso.date(),
-        currency: z.enum(["CNY", "USD", "HKD"]).optional(),
-        account: z.string().max(200).optional(),
-      })
-      .safeParse(c.req.query());
-    if (!parsed.success) throw new ApiError(400, "invalid_query");
-    const q = parsed.data,
-      p = principal(c);
-    const sql = `WITH accounts AS (
-      SELECT account,currency FROM transactions WHERE user_id=? UNION SELECT account,currency FROM transfers WHERE user_id=? UNION SELECT account_name,currency FROM balance_anchors WHERE user_id=?
-    ), anchored AS (SELECT a.account,a.currency,c.type,
-      (SELECT id FROM balance_anchors b WHERE b.user_id=? AND b.account_name=a.account AND b.currency=a.currency AND b.date<=? ORDER BY b.date DESC,b.id DESC LIMIT 1) anchor_id
-      FROM accounts a LEFT JOIN account_classifications c ON c.user_id=? AND c.account_name=a.account)
-      SELECT a.account,a.currency,a.type,b.id anchor_id,b.date anchor_date,b.balance_cents,
-      CASE WHEN b.id IS NULL THEN NULL ELSE b.balance_cents+
-      coalesce((SELECT sum(CASE WHEN t.type='income' THEN t.amount_cents ELSE -t.amount_cents END) FROM transactions t WHERE t.user_id=? AND t.account=a.account AND t.currency=a.currency AND t.date>b.date AND t.date<=?),0)+
-      coalesce((SELECT sum(t.inflow_amount_cents-t.outflow_amount_cents) FROM transfers t WHERE t.user_id=? AND t.account=a.account AND t.currency=a.currency AND t.date>b.date AND t.date<=?),0) END reconstructed_balance_cents
-      FROM anchored a LEFT JOIN balance_anchors b ON b.id=a.anchor_id AND b.user_id=? WHERE 1=1 ${q.currency ? "AND a.currency=?" : ""} ${q.account ? "AND a.account=?" : ""} ORDER BY a.account,a.currency LIMIT 501`;
-    const read = await checkedRead(db(c), p.owner, [
-      {
-        sql,
-        params: [
-          p.owner,
-          p.owner,
-          p.owner,
-          p.owner,
-          q.asOf,
-          p.owner,
-          p.owner,
-          q.asOf,
-          p.owner,
-          q.asOf,
-          p.owner,
-          ...(q.currency ? [q.currency] : []),
-          ...(q.account ? [q.account] : []),
-        ],
-      },
-    ]);
-    const rows = read.results[0] ?? [];
-    if (rows.length > 500) throw new ApiError(400, "balances_too_many_accounts");
-    assertSafe(rows);
-    return result(
-      c,
-      rows.map((row) => ({
-        ...wire(row),
-        status: row.anchor_id ? "known" : "unknown",
-        assumptions: [
-          "anchor includes all activity on its date",
-          "no FX conversion",
-          "transfer rows are account-local flows",
-        ],
-        asOf: q.asOf,
-      })),
-      { dataRevision: read.revision, asOf: nowIso() },
-    );
-  });
+  api.get("/accounts/balances", (c) => accountBalancesHandler(c));
+  api.get("/summaries/balance-sheet", (c) => balanceSheetHandler(c));
   api.get("/recurring-expenses/occurrences", async (c) => {
     requireScopes(c, ["recurring-expenses:read"]);
     const parsed = z
@@ -1902,6 +1890,395 @@ function registerQueries(app: Hono<AppEnv>) {
     });
   });
 }
+function buildAccountBalancesQuery(
+  owner: string,
+  options: {
+    asOf: string;
+    currency?: "CNY" | "USD" | "HKD";
+    account?: string;
+    includeArchived: boolean;
+  },
+): Sql {
+  const sql = `WITH accounts AS (
+      SELECT account,currency FROM transactions WHERE user_id=? UNION SELECT account,currency FROM transfers WHERE user_id=? UNION SELECT account_name,currency FROM balance_anchors WHERE user_id=?
+    ), anchored AS (
+      SELECT a.account,a.currency,c.type,
+        coalesce(c.status,'active') account_status,
+        coalesce(c.include_in_net_worth,1) include_in_net_worth,
+        coalesce(c.is_unit_mirrored,0) is_unit_mirrored,
+        c.note,
+        (SELECT id FROM balance_anchors b WHERE b.user_id=? AND b.account_name=a.account AND b.currency=a.currency AND b.date<=? ORDER BY b.date DESC,b.id DESC LIMIT 1) fwd_anchor_id,
+        (SELECT id FROM balance_anchors b WHERE b.user_id=? AND b.account_name=a.account AND b.currency=a.currency AND b.date>? ORDER BY b.date ASC,b.id ASC LIMIT 1) bwd_anchor_id
+      FROM accounts a LEFT JOIN account_classifications c ON c.user_id=? AND c.account_name=a.account
+    )
+    SELECT a.account,a.currency,a.type,a.account_status,a.include_in_net_worth,a.is_unit_mirrored,a.note,
+      b.id anchor_id,b.date anchor_date,b.balance_cents,
+      CASE
+        WHEN a.fwd_anchor_id IS NOT NULL THEN b.balance_cents
+          + coalesce((SELECT sum(CASE WHEN t.type='income' THEN t.amount_cents ELSE -t.amount_cents END) FROM transactions t WHERE t.user_id=? AND t.account=a.account AND t.currency=a.currency AND t.date>b.date AND t.date<=?),0)
+          + coalesce((SELECT sum(t.inflow_amount_cents-t.outflow_amount_cents) FROM transfers t WHERE t.user_id=? AND t.account=a.account AND t.currency=a.currency AND t.date>b.date AND t.date<=?),0)
+        WHEN a.bwd_anchor_id IS NOT NULL THEN b.balance_cents
+          - coalesce((SELECT sum(CASE WHEN t.type='income' THEN t.amount_cents ELSE -t.amount_cents END) FROM transactions t WHERE t.user_id=? AND t.account=a.account AND t.currency=a.currency AND t.date>? AND t.date<=b.date),0)
+          - coalesce((SELECT sum(t.inflow_amount_cents-t.outflow_amount_cents) FROM transfers t WHERE t.user_id=? AND t.account=a.account AND t.currency=a.currency AND t.date>? AND t.date<=b.date),0)
+        ELSE NULL
+      END reconstructed_balance_cents,
+      CASE
+        WHEN a.fwd_anchor_id IS NOT NULL AND b.date=? THEN 'exact'
+        WHEN a.fwd_anchor_id IS NOT NULL THEN 'forward'
+        WHEN a.bwd_anchor_id IS NOT NULL THEN 'backward'
+        ELSE NULL
+      END direction
+    FROM anchored a
+    LEFT JOIN balance_anchors b ON b.id=coalesce(a.fwd_anchor_id,a.bwd_anchor_id) AND b.user_id=?
+    WHERE 1=1 ${options.includeArchived ? "" : "AND a.account_status!='archived'"} ${options.currency ? "AND a.currency=?" : ""} ${options.account ? "AND a.account=?" : ""}
+    ORDER BY a.account,a.currency LIMIT 501`;
+  return {
+    sql,
+    params: [
+      owner,
+      owner,
+      owner,
+      owner,
+      options.asOf,
+      owner,
+      options.asOf,
+      owner,
+      owner,
+      options.asOf,
+      owner,
+      options.asOf,
+      owner,
+      options.asOf,
+      owner,
+      options.asOf,
+      options.asOf,
+      owner,
+      ...(options.currency ? [options.currency] : []),
+      ...(options.account ? [options.account] : []),
+    ],
+  };
+}
+
+function mapAccountBalanceRow(row: Row, asOf: string): AccountBalanceItem {
+  const wired = wire(row);
+  return {
+    account: String(wired.account),
+    currency: wired.currency as "CNY" | "USD" | "HKD",
+    type: (wired.type ?? null) as AccountBalanceItem["type"],
+    accountStatus: (wired.accountStatus ?? "active") as AccountStatus,
+    includeInNetWorth: Boolean(wired.includeInNetWorth),
+    isUnitMirrored: Boolean(wired.isUnitMirrored),
+    note: (wired.note ?? null) as string | null,
+    anchorId: (wired.anchorId ?? null) as string | null,
+    anchorDate: (wired.anchorDate ?? null) as string | null,
+    balanceCents: (wired.balanceCents ?? null) as number | null,
+    reconstructedBalanceCents: (wired.reconstructedBalanceCents ?? null) as number | null,
+    status: row.anchor_id ? "known" : "unknown",
+    direction: (wired.direction ?? null) as BalanceDirection,
+    assumptions: [
+      "anchor includes all activity on its date",
+      "backward reconstruction subtracts activity in (asOf, anchorDate]",
+      "no FX conversion",
+      "transfer rows are account-local flows",
+    ],
+    asOf,
+  };
+}
+
+async function accountBalancesHandler(c: C): Promise<Response> {
+  requireScopes(c, [
+    "transactions:read",
+    "transfers:read",
+    "account-classifications:read",
+    "balance-anchors:read",
+  ]);
+  const parsed = z
+    .strictObject({
+      asOf: z.iso.date(),
+      currency: z.enum(["CNY", "USD", "HKD"]).optional(),
+      account: z.string().max(200).optional(),
+      includeArchived: z.enum(["true", "false"]).default("false"),
+    })
+    .safeParse(c.req.query());
+  if (!parsed.success) throw new ApiError(400, "invalid_query");
+  const q = parsed.data,
+    p = principal(c);
+  const read = await checkedRead(db(c), p.owner, [
+    buildAccountBalancesQuery(p.owner, {
+      asOf: q.asOf,
+      ...(q.currency ? { currency: q.currency } : {}),
+      ...(q.account ? { account: q.account } : {}),
+      includeArchived: q.includeArchived === "true",
+    }),
+  ]);
+  const rows = read.results[0] ?? [];
+  if (rows.length > 500) throw new ApiError(400, "balances_too_many_accounts");
+  assertSafe(rows);
+  return result(
+    c,
+    rows.map((row) => mapAccountBalanceRow(row, q.asOf)),
+    { dataRevision: read.revision, asOf: nowIso() },
+  );
+}
+
+function emptyTypeBucket(): BalanceSheetTypeBucket {
+  return {
+    assetsCents: 0,
+    liabilitiesCents: 0,
+    netCents: 0,
+    knownCount: 0,
+    unknownCount: 0,
+  };
+}
+
+async function balanceSheetHandler(c: C): Promise<Response> {
+  requireScopes(c, [
+    "transactions:read",
+    "transfers:read",
+    "account-classifications:read",
+    "balance-anchors:read",
+  ]);
+  const parsed = z
+    .strictObject({
+      asOf: z.iso.date(),
+      currency: z.enum(["CNY", "USD", "HKD"]).optional(),
+    })
+    .safeParse(c.req.query());
+  if (!parsed.success) throw new ApiError(400, "invalid_query");
+  const q = parsed.data,
+    p = principal(c);
+  const read = await checkedRead(db(c), p.owner, [
+    buildAccountBalancesQuery(p.owner, {
+      asOf: q.asOf,
+      ...(q.currency ? { currency: q.currency } : {}),
+      includeArchived: true,
+    }),
+  ]);
+  const rows = read.results[0] ?? [];
+  if (rows.length > 500) throw new ApiError(400, "balances_too_many_accounts");
+  assertSafe(rows);
+  const byCurrency = new Map<"CNY" | "USD" | "HKD", BalanceSheetCurrencySummary>();
+  for (const row of rows) {
+    const item = mapAccountBalanceRow(row, q.asOf);
+    let summary = byCurrency.get(item.currency);
+    if (!summary) {
+      summary = {
+        currency: item.currency,
+        asOf: q.asOf,
+        totalAssetsCents: 0,
+        totalLiabilitiesCents: 0,
+        netWorthCents: 0,
+        unitMirroredAssetsCents: 0,
+        knownCount: 0,
+        unknownCount: 0,
+        archivedCount: 0,
+        byType: {
+          debit: emptyTypeBucket(),
+          credit: emptyTypeBucket(),
+          prepaid: emptyTypeBucket(),
+          financial: emptyTypeBucket(),
+          unclassified: emptyTypeBucket(),
+        },
+        excludedTrackedAssets: {
+          totalCents: 0,
+          knownCount: 0,
+          unknownCount: 0,
+          accounts: [],
+        },
+      };
+      byCurrency.set(item.currency, summary);
+    }
+    if (item.accountStatus === "archived") {
+      summary.archivedCount += 1;
+      continue;
+    }
+    if (!item.includeInNetWorth) {
+      summary.excludedTrackedAssets.accounts.push({
+        account: item.account,
+        type: item.type,
+        reconstructedBalanceCents: item.reconstructedBalanceCents,
+        status: item.status,
+        direction: item.direction,
+        isUnitMirrored: item.isUnitMirrored,
+        note: item.note,
+      });
+      if (item.status === "known" && item.reconstructedBalanceCents !== null) {
+        summary.excludedTrackedAssets.totalCents += item.reconstructedBalanceCents;
+        summary.excludedTrackedAssets.knownCount += 1;
+      } else {
+        summary.excludedTrackedAssets.unknownCount += 1;
+      }
+      continue;
+    }
+    const typeKey = item.type ?? "unclassified";
+    const bucket = summary.byType[typeKey];
+    if (item.status === "known" && item.reconstructedBalanceCents !== null) {
+      const bal = item.reconstructedBalanceCents;
+      summary.knownCount += 1;
+      bucket.knownCount += 1;
+      if (bal >= 0) {
+        summary.totalAssetsCents += bal;
+        bucket.assetsCents += bal;
+      } else {
+        const liability = Math.abs(bal);
+        summary.totalLiabilitiesCents += liability;
+        bucket.liabilitiesCents += liability;
+      }
+      bucket.netCents = bucket.assetsCents - bucket.liabilitiesCents;
+      summary.netWorthCents = summary.totalAssetsCents - summary.totalLiabilitiesCents;
+      if (item.isUnitMirrored) {
+        summary.unitMirroredAssetsCents += bal;
+      }
+    } else {
+      summary.unknownCount += 1;
+      bucket.unknownCount += 1;
+    }
+  }
+  const summaries = [...byCurrency.values()].sort((a, b) => a.currency.localeCompare(b.currency));
+  for (const s of summaries) {
+    assertSafe([
+      {
+        a: s.totalAssetsCents,
+        b: s.totalLiabilitiesCents,
+        c: s.netWorthCents,
+        d: s.unitMirroredAssetsCents,
+        e: s.excludedTrackedAssets.totalCents,
+      },
+    ]);
+  }
+  return result(c, summaries, {
+    dataRevision: read.revision,
+    asOf: nowIso(),
+    queryAsOf: q.asOf,
+  });
+}
+
+async function reconcileAccountHandler(c: C): Promise<Response> {
+  requireScopes(c, [
+    "balance-anchors:write",
+    "balance-anchors:read",
+    "transactions:read",
+    "transfers:read",
+  ]);
+  const parsed = reconcileAccountSchema.safeParse(await json(c));
+  if (!parsed.success) {
+    throw new ApiError(
+      400,
+      "invalid_input",
+      parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+    );
+  }
+  const input = parsed.data;
+  if (input.mode === "adjust_and_anchor") {
+    requireScopes(c, ["transactions:write"]);
+  }
+  return mutate(c, "accounts-reconcile", input, async () => {
+    const p = principal(c),
+      now = Date.now();
+    const balQuery = buildAccountBalancesQuery(p.owner, {
+      asOf: input.date,
+      currency: input.currency,
+      account: input.accountName,
+      includeArchived: true,
+    });
+    const balRows = (
+      await db(c)
+        .prepare(balQuery.sql)
+        .bind(...balQuery.params)
+        .all<Row>()
+    ).results;
+    const current = balRows[0];
+    const reconstructedBalanceCents =
+      current?.anchor_id && current.reconstructed_balance_cents != null
+        ? Number(current.reconstructed_balance_cents)
+        : null;
+    const deltaCents =
+      reconstructedBalanceCents === null
+        ? null
+        : input.actualBalanceCents - reconstructedBalanceCents;
+    if (deltaCents !== null && !Number.isSafeInteger(deltaCents)) {
+      throw new ApiError(400, "unsafe_integer");
+    }
+
+    const statements: Sql[] = [];
+    let transactionId: string | null = null;
+    if (input.mode === "adjust_and_anchor" && deltaCents !== null && deltaCents !== 0) {
+      transactionId = crypto.randomUUID();
+      const isIncome = deltaCents > 0;
+      statements.push(
+        rowStatement(
+          "transactions",
+          transactionId,
+          p.owner,
+          prepareFinancialData(
+            "transactions",
+            {
+              date: input.date,
+              account: input.accountName,
+              currency: input.currency,
+              type: isIncome ? "income" : "expense",
+              primaryCategory: "余额调整",
+              secondaryCategory: isIncome ? "投资收入" : "系统支出",
+              tertiaryCategory: isIncome ? "对账收入" : "对账支出",
+              amountCents: Math.abs(deltaCents),
+              tags: ["余额调整"],
+              note: input.note ?? "余额校准自动调整",
+            },
+            now,
+            true,
+            p,
+          ),
+          "$GUARD",
+          guardArgs,
+        ),
+      );
+    }
+
+    const existingAnchor = await db(c)
+      .prepare(
+        "SELECT id FROM balance_anchors WHERE user_id=? AND account_name=? AND currency=? AND date=?",
+      )
+      .bind(p.owner, input.accountName, input.currency, input.date)
+      .first<Row>();
+    const anchorId = existingAnchor ? String(existingAnchor.id) : crypto.randomUUID();
+    statements.push(
+      rowStatement(
+        "balance_anchors",
+        anchorId,
+        p.owner,
+        prepareFinancialData(
+          "balance-anchors",
+          {
+            accountName: input.accountName,
+            currency: input.currency,
+            date: input.date,
+            balanceCents: input.actualBalanceCents,
+          },
+          now,
+          !existingAnchor,
+          p,
+        ),
+        "$GUARD",
+        guardArgs,
+        !!existingAnchor,
+      ),
+    );
+
+    return {
+      statements,
+      data: {
+        anchorId,
+        transactionId,
+        reconstructedBalanceCents,
+        actualBalanceCents: input.actualBalanceCents,
+        deltaCents,
+        mode: input.mode,
+      },
+      status: 200,
+    };
+  });
+}
+
 function assertSafe(rows: Row[]) {
   for (const row of rows)
     for (const value of Object.values(row))
@@ -1972,6 +2349,61 @@ function registerOperations(app: Hono<AppEnv>) {
         };
       });
     });
+  for (const resource of ["account-classifications", "balance-anchors"] as const)
+    api.post(`/${resource}/batch`, async (c) => {
+      requireScopes(c, [`${resource}:write`]);
+      const body = z
+        .strictObject({ items: z.array(z.unknown()).min(1).max(200) })
+        .safeParse(await json(c));
+      if (!body.success) throw new ApiError(400, "invalid_batch");
+      const items = body.data.items.map((item) => validated(resource, item));
+      const natural = (item: Row) =>
+        resource === "account-classifications"
+          ? String(item.accountName)
+          : canonical([item.accountName, item.currency, item.date]);
+      if (new Set(items.map(natural)).size !== items.length) {
+        throw new ApiError(400, "duplicate_collection_key");
+      }
+      return mutate(c, resource, items, async () => {
+        const p = principal(c),
+          now = Date.now();
+        const current = (
+          await db(c)
+            .prepare(`SELECT * FROM ${resources[resource].table} WHERE user_id=?`)
+            .bind(p.owner)
+            .all<Row>()
+        ).results;
+        const existingByKey = new Map(current.map((row) => [natural(wire(row)), row]));
+        const statements: Sql[] = [];
+        const ids: string[] = [];
+        let created = 0;
+        let updated = 0;
+        for (const item of items) {
+          const existing = existingByKey.get(natural(item));
+          const id = existing ? String(existing.id) : crypto.randomUUID();
+          ids.push(id);
+          if (existing) updated += 1;
+          else created += 1;
+          statements.push(
+            rowStatement(
+              resources[resource].table,
+              id,
+              p.owner,
+              prepareFinancialData(resource, item, now, !existing, p),
+              "$GUARD",
+              guardArgs,
+              !!existing,
+            ),
+          );
+        }
+        return {
+          statements,
+          data: { ids, created, updated, affected: items.length },
+          status: 201,
+        };
+      });
+    });
+  api.post("/accounts/reconcile", (c) => reconcileAccountHandler(c));
   api.post("/contribution-logs/:id/restore", (c) => restoreLog(c));
   api.post("/recurring-expenses/:id/state", (c) => changeRecurringState(c));
   api.get("/units/:id/preflight", async (c) => {
