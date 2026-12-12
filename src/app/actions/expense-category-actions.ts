@@ -1,34 +1,28 @@
-import type { ActionResult } from "@/lib/action-result";
+import { type ActionResult, runAction } from "@/lib/action-result";
 import { categoryInputSchema } from "@/lib/recurring-expense/rule-types";
 import { WorkerDbError, workerDbClient } from "@/lib/worker-db-client";
 
-function actionError(err: unknown, fallback: string): { success: false; error: string } {
-  if (err instanceof WorkerDbError) {
-    if (err.statusCode === 409) {
+async function runCategoryAction<T>(
+  op: () => Promise<T>,
+  fallback: string,
+): Promise<ActionResult<T>> {
+  try {
+    return { success: true, data: await op() };
+  } catch (err) {
+    if (err instanceof WorkerDbError && err.statusCode === 409)
       return { success: false, error: "分类名已存在" };
-    }
-    return { success: false, error: err.message };
+    return { success: false, error: err instanceof Error ? err.message : fallback };
   }
-  if (err instanceof Error) {
-    return { success: false, error: err.message };
-  }
-  return { success: false, error: fallback };
 }
 
 export async function createExpenseCategory(data: unknown): Promise<ActionResult<{ id: string }>> {
   const parsed = categoryInputSchema.safeParse(data);
-  if (!parsed.success) {
-    return {
-      success: false,
-      error: parsed.error.issues.map((i) => i.message).join("; "),
-    };
-  }
-  try {
-    const result = await workerDbClient.createExpenseCategory(parsed.data);
-    return { success: true, data: { id: result.category.id } };
-  } catch (err) {
-    return actionError(err, "Failed to create category");
-  }
+  if (!parsed.success)
+    return { success: false, error: parsed.error.issues.map((i) => i.message).join("; ") };
+  return runCategoryAction(
+    async () => ({ id: (await workerDbClient.createExpenseCategory(parsed.data)).category.id }),
+    "Failed to create category",
+  );
 }
 
 export async function updateExpenseCategory(
@@ -37,28 +31,17 @@ export async function updateExpenseCategory(
   version: number | undefined,
 ): Promise<ActionResult> {
   const parsed = categoryInputSchema.partial().safeParse(data);
-  if (!parsed.success) {
-    return {
-      success: false,
-      error: parsed.error.issues.map((i) => i.message).join("; "),
-    };
-  }
-  try {
+  if (!parsed.success)
+    return { success: false, error: parsed.error.issues.map((i) => i.message).join("; ") };
+  return runCategoryAction(async () => {
     await workerDbClient.updateExpenseCategory(id, parsed.data, version);
-    return { success: true, data: undefined };
-  } catch (err) {
-    return actionError(err, "Failed to update category");
-  }
+  }, "Failed to update category");
 }
 
-export async function deleteExpenseCategory(
+export const deleteExpenseCategory = (
   id: string,
   version: number | undefined,
-): Promise<ActionResult> {
-  try {
+): Promise<ActionResult> =>
+  runAction(async () => {
     await workerDbClient.deleteExpenseCategory(id, version);
-    return { success: true, data: undefined };
-  } catch (err) {
-    return actionError(err, "Failed to delete category");
-  }
-}
+  }, "Failed to delete category");

@@ -1,5 +1,5 @@
 import { LayerCard } from "@nocoo/basalt";
-import { Badge } from "@nocoo/basalt/components/badge";
+import { Empty } from "@nocoo/basalt/components/empty";
 import {
   Table,
   TableBody,
@@ -8,9 +8,9 @@ import {
   TableHeader,
   TableRow,
 } from "@nocoo/basalt/components/table";
+import { LabelBadge } from "@/components/shared/colored-badge";
 import type { DomainTransaction } from "@/domain/types";
 import { formatCurrencyFull } from "@/lib/chart-config";
-import { getLabelColorClasses } from "@/lib/tag-colors";
 import { cn } from "@/lib/utils";
 
 interface RecentTransactionsTableProps {
@@ -25,8 +25,8 @@ export function RecentTransactionsTable({
   if (transactions.length === 0) {
     return (
       <LayerCard>
-        <LayerCard.Body className="min-h-0 flex-1 py-12 text-center">
-          <p className="text-basalt-muted-foreground">暂无交易记录，请导入数据</p>
+        <LayerCard.Body className="py-10">
+          <Empty title="暂无交易记录" description="请先导入账单数据以查看交易明细" />
         </LayerCard.Body>
       </LayerCard>
     );
@@ -34,9 +34,9 @@ export function RecentTransactionsTable({
 
   return (
     <LayerCard>
-      <LayerCard.Header className="items-stretch flex-col gap-1.5">
-        <h3 className="text-lg font-semibold leading-none tracking-tight text-basalt-foreground flex items-center gap-2">
-          <Icon className="text-basalt-primary size-5" />
+      <LayerCard.Header className="flex-col items-stretch gap-1">
+        <h3 className="flex items-center gap-2 text-basalt-base font-semibold tracking-tight text-basalt-foreground">
+          <Icon className="size-4 text-basalt-primary" />
           最近交易记录
         </h3>
       </LayerCard.Header>
@@ -56,56 +56,29 @@ export function RecentTransactionsTable({
             </TableHeader>
             <TableBody>
               {transactions.map((t) => {
-                const primaryColor = getLabelColorClasses(t.primaryCategory);
-                const secondaryColor = getLabelColorClasses(t.secondaryCategory ?? "");
-                const tertiaryColor = getLabelColorClasses(t.tertiaryCategory);
                 const isIncome = t.type === "income";
-
                 return (
                   <TableRow key={t.id}>
-                    <TableCell className="text-sm">{t.date}</TableCell>
+                    <TableCell className="text-basalt-sm tabular-nums">{t.date}</TableCell>
                     <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={cn(primaryColor.bg, primaryColor.text, "border-transparent")}
-                      >
-                        {t.primaryCategory}
-                      </Badge>
+                      <LabelBadge label={t.primaryCategory} />
                     </TableCell>
                     <TableCell>
-                      {t.secondaryCategory && (
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            secondaryColor.bg,
-                            secondaryColor.text,
-                            "border-transparent",
-                          )}
-                        >
-                          {t.secondaryCategory}
-                        </Badge>
-                      )}
+                      {t.secondaryCategory && <LabelBadge label={t.secondaryCategory} />}
                     </TableCell>
                     <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={cn(tertiaryColor.bg, tertiaryColor.text, "border-transparent")}
-                      >
-                        {t.tertiaryCategory}
-                      </Badge>
+                      <LabelBadge label={t.tertiaryCategory} />
                     </TableCell>
-                    <TableCell className="text-basalt-muted-foreground hidden xl:table-cell">
+                    <TableCell className="hidden text-basalt-muted-foreground xl:table-cell">
                       {t.account}
                     </TableCell>
-                    <TableCell className="text-basalt-muted-foreground max-w-[200px] truncate text-sm">
+                    <TableCell className="max-w-[200px] truncate text-basalt-sm text-basalt-muted-foreground">
                       {t.note ?? "-"}
                     </TableCell>
                     <TableCell
                       className={cn(
-                        "text-right font-semibold",
-                        isIncome
-                          ? "text-income dark:text-income"
-                          : "text-expense dark:text-expense",
+                        "text-right font-semibold tabular-nums",
+                        isIncome ? "text-income" : "text-expense",
                       )}
                     >
                       {isIncome ? "+" : "-"}

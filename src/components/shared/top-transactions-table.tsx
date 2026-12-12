@@ -9,10 +9,10 @@ import {
   TableRow,
 } from "@nocoo/basalt/components/table";
 import { Trophy } from "@nocoo/basalt/icons";
-import { getLabelColorClasses } from "@/lib/tag-colors";
+import { LabelBadge } from "@/components/shared/colored-badge";
+import { formatCurrencyFull } from "@/lib/chart-config";
 import { cn } from "@/lib/utils";
 
-/** Transaction row for the top transactions table */
 export interface TopTransaction {
   id: string;
   date: string;
@@ -32,6 +32,8 @@ export interface TopTransactionsTableProps {
   colorClass: string;
 }
 
+const RANK_TONES = ["warning", "info", "neutral"] as const;
+
 export function TopTransactionsTable({
   title,
   description,
@@ -40,12 +42,14 @@ export function TopTransactionsTable({
 }: TopTransactionsTableProps) {
   return (
     <LayerCard>
-      <LayerCard.Header className="items-stretch flex-col gap-1.5">
-        <h3 className="text-lg font-semibold leading-none tracking-tight text-basalt-foreground flex items-center gap-2">
-          <Trophy className="text-basalt-primary size-5" />
+      <LayerCard.Header className="flex-col items-stretch gap-1">
+        <h3 className="flex items-center gap-2 text-basalt-base font-semibold tracking-tight text-basalt-foreground">
+          <Trophy className="size-4 text-basalt-primary" />
           {title}
         </h3>
-        {description && <p className="text-sm text-basalt-muted-foreground">{description}</p>}
+        {description && (
+          <p className="text-basalt-sm text-basalt-muted-foreground">{description}</p>
+        )}
       </LayerCard.Header>
       <LayerCard.Body className="min-h-0 flex-1">
         <div className="relative w-full overflow-x-auto">
@@ -63,63 +67,36 @@ export function TopTransactionsTable({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {transactions.map((t, index) => {
-                const primaryColor = getLabelColorClasses(t.primaryCategory);
-                const secondaryColor = getLabelColorClasses(t.secondaryCategory ?? "");
-                const tertiaryColor = getLabelColorClasses(t.tertiaryCategory);
-
-                return (
-                  <TableRow key={t.id}>
-                    <TableCell className="font-medium">
-                      {index < 3 ? (
-                        <span
-                          className={cn(
-                            "inline-flex size-6 items-center justify-center rounded-full text-xs font-bold",
-                            index === 0 && "bg-yellow-100 text-yellow-700",
-                            index === 1 && "bg-gray-100 text-gray-700",
-                            index === 2 && "bg-orange-100 text-orange-700",
-                          )}
-                        >
-                          {index + 1}
-                        </span>
-                      ) : (
-                        <span className="text-basalt-muted-foreground">#{index + 1}</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-sm">{t.date}</TableCell>
-                    <TableCell>
-                      <Badge className={cn(primaryColor.bg, primaryColor.text)}>
-                        {t.primaryCategory}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      {t.secondaryCategory && (
-                        <Badge className={cn(secondaryColor.bg, secondaryColor.text)}>
-                          {t.secondaryCategory}
-                        </Badge>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Badge className={cn(tertiaryColor.bg, tertiaryColor.text)}>
-                        {t.tertiaryCategory}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-basalt-muted-foreground hidden xl:table-cell">
-                      {t.account}
-                    </TableCell>
-                    <TableCell className="text-basalt-muted-foreground text-sm">
-                      {t.description ?? "-"}
-                    </TableCell>
-                    <TableCell className={`text-right font-semibold ${colorClass}`}>
-                      ¥
-                      {t.amount.toLocaleString("zh-CN", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
+              {transactions.map((t, index) => (
+                <TableRow key={t.id}>
+                  <TableCell className="font-medium tabular-nums">
+                    {index < 3 ? (
+                      <Badge tone={RANK_TONES[index] ?? "neutral"}>#{index + 1}</Badge>
+                    ) : (
+                      <span className="text-basalt-muted-foreground">#{index + 1}</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-basalt-sm tabular-nums">{t.date}</TableCell>
+                  <TableCell>
+                    <LabelBadge label={t.primaryCategory} />
+                  </TableCell>
+                  <TableCell>
+                    {t.secondaryCategory && <LabelBadge label={t.secondaryCategory} />}
+                  </TableCell>
+                  <TableCell>
+                    <LabelBadge label={t.tertiaryCategory} />
+                  </TableCell>
+                  <TableCell className="hidden text-basalt-muted-foreground xl:table-cell">
+                    {t.account}
+                  </TableCell>
+                  <TableCell className="text-basalt-sm text-basalt-muted-foreground">
+                    {t.description ?? "-"}
+                  </TableCell>
+                  <TableCell className={cn("text-right font-semibold tabular-nums", colorClass)}>
+                    {formatCurrencyFull(t.amount)}
+                  </TableCell>
+                </TableRow>
+              ))}
             </TableBody>
           </Table>
         </div>
