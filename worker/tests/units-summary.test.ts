@@ -3,31 +3,17 @@
  */
 
 import { describe, expect, test } from "vitest";
-import type { UnitWithAvailability } from "../db/repositories/units";
-import { buildUnitsSummary } from "../lib/units-summary";
+import { buildUnitsSummary, type UnitSummaryInput } from "../lib/units-summary";
 
-// Helper to create mock unit
-function mockUnit(overrides: Partial<UnitWithAvailability> = {}): UnitWithAvailability {
+function mockUnit(overrides: Partial<UnitSummaryInput> = {}): UnitSummaryInput {
   return {
-    id: "test-id",
-    userId: "test-user",
-    unitCode: "U-001",
     amountCents: 100000,
     currency: "CNY",
     status: "已成立",
     strategy: "短期理财",
     tactics: "理财产品",
-    productId: null,
-    startDate: null,
-    endDate: null,
-    note: null,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    product: null,
     availableDate: null,
-    isAvailable: false,
     daysUntilAvailable: null,
-    latestInvestDate: null,
     ...overrides,
   };
 }
@@ -103,18 +89,8 @@ describe("buildUnitsSummary", () => {
 
   test("categorizes availability: available_now when daysUntilAvailable <= 0", () => {
     const units = [
-      mockUnit({
-        amountCents: 100000,
-        availableDate: "2026-04-01",
-        isAvailable: true,
-        daysUntilAvailable: 0,
-      }),
-      mockUnit({
-        amountCents: 200000,
-        availableDate: "2026-03-01",
-        isAvailable: true,
-        daysUntilAvailable: -30, // Already available for 30 days
-      }),
+      mockUnit({ amountCents: 100000, availableDate: "2026-04-01", daysUntilAvailable: 0 }),
+      mockUnit({ amountCents: 200000, availableDate: "2026-03-01", daysUntilAvailable: -30 }),
     ];
 
     const summary = buildUnitsSummary(units);
@@ -124,18 +100,8 @@ describe("buildUnitsSummary", () => {
 
   test("categorizes availability: available_30d when 1-30 days", () => {
     const units = [
-      mockUnit({
-        amountCents: 100000,
-        availableDate: "2026-04-15",
-        isAvailable: false,
-        daysUntilAvailable: 10,
-      }),
-      mockUnit({
-        amountCents: 200000,
-        availableDate: "2026-05-01",
-        isAvailable: false,
-        daysUntilAvailable: 30,
-      }),
+      mockUnit({ amountCents: 100000, availableDate: "2026-04-15", daysUntilAvailable: 10 }),
+      mockUnit({ amountCents: 200000, availableDate: "2026-05-01", daysUntilAvailable: 30 }),
     ];
 
     const summary = buildUnitsSummary(units);
@@ -145,18 +111,8 @@ describe("buildUnitsSummary", () => {
 
   test("categorizes availability: locked when > 30 days", () => {
     const units = [
-      mockUnit({
-        amountCents: 100000,
-        availableDate: "2026-06-01",
-        isAvailable: false,
-        daysUntilAvailable: 60,
-      }),
-      mockUnit({
-        amountCents: 500000,
-        availableDate: "2027-01-01",
-        isAvailable: false,
-        daysUntilAvailable: 270,
-      }),
+      mockUnit({ amountCents: 100000, availableDate: "2026-06-01", daysUntilAvailable: 60 }),
+      mockUnit({ amountCents: 500000, availableDate: "2027-01-01", daysUntilAvailable: 270 }),
     ];
 
     const summary = buildUnitsSummary(units);

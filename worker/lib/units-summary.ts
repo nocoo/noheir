@@ -7,7 +7,15 @@
  * - Availability categorization (available_now, available_30d, locked, unknown)
  */
 
-import type { UnitWithAvailability } from "../db/repositories/units";
+export interface UnitSummaryInput {
+  currency?: string | null;
+  amountCents: number;
+  strategy?: string | null;
+  status?: string | null;
+  tactics?: string | null;
+  availableDate: string | null;
+  daysUntilAvailable: number | null;
+}
 
 export interface GroupStats {
   count: number;
@@ -28,12 +36,7 @@ export interface UnitsSummary {
   };
 }
 
-/**
- * Aggregate units into a summary.
- *
- * @param units - Units with computed availability info
- */
-export function buildUnitsSummary(units: UnitWithAvailability[], currency = "CNY"): UnitsSummary {
+export function buildUnitsSummary(units: UnitSummaryInput[], currency = "CNY"): UnitsSummary {
   const summary: UnitsSummary = {
     total_count: 0,
     total_amount_cents: 0,

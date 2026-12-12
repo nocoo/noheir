@@ -3,24 +3,13 @@
  */
 
 import { describe, expect, test } from "vitest";
-import type { FinancialProduct } from "../db/types";
-import { buildProductsSummary } from "../lib/products-summary";
+import { buildProductsSummary, type ProductSummaryInput } from "../lib/products-summary";
 
-// Helper to create mock product
-function mockProduct(overrides: Partial<FinancialProduct> = {}): FinancialProduct {
+function mockProduct(overrides: Partial<ProductSummaryInput> = {}): ProductSummaryInput {
   return {
-    id: "test-id",
-    userId: "test-user",
-    name: "Test Product",
-    code: null,
     channel: "招商银行",
     category: "理财产品",
     currency: "CNY",
-    lockPeriodDays: 30,
-    annualReturnRate: 3.5,
-    isArchived: false,
-    createdAt: new Date(),
-    updatedAt: new Date(),
     ...overrides,
   };
 }
@@ -37,7 +26,7 @@ describe("buildProductsSummary", () => {
   });
 
   test("counts total products correctly", () => {
-    const products = [mockProduct(), mockProduct({ id: "p2" }), mockProduct({ id: "p3" })];
+    const products = [mockProduct(), mockProduct(), mockProduct()];
 
     const summary = buildProductsSummary(products, 5);
 
@@ -48,8 +37,8 @@ describe("buildProductsSummary", () => {
   test("groups by channel", () => {
     const products = [
       mockProduct({ channel: "招商银行" }),
-      mockProduct({ channel: "招商银行", id: "p2" }),
-      mockProduct({ channel: "支付宝", id: "p3" }),
+      mockProduct({ channel: "招商银行" }),
+      mockProduct({ channel: "支付宝" }),
     ];
 
     const summary = buildProductsSummary(products, 0);
@@ -61,8 +50,8 @@ describe("buildProductsSummary", () => {
   test("groups by category", () => {
     const products = [
       mockProduct({ category: "理财产品" }),
-      mockProduct({ category: "定期存款", id: "p2" }),
-      mockProduct({ category: "定期存款", id: "p3" }),
+      mockProduct({ category: "定期存款" }),
+      mockProduct({ category: "定期存款" }),
     ];
 
     const summary = buildProductsSummary(products, 0);
@@ -74,8 +63,8 @@ describe("buildProductsSummary", () => {
   test("groups by currency", () => {
     const products = [
       mockProduct({ currency: "CNY" }),
-      mockProduct({ currency: "CNY", id: "p2" }),
-      mockProduct({ currency: "USD", id: "p3" }),
+      mockProduct({ currency: "CNY" }),
+      mockProduct({ currency: "USD" }),
     ];
 
     const summary = buildProductsSummary(products, 0);
@@ -98,9 +87,9 @@ describe("buildProductsSummary", () => {
   test("handles mixed data", () => {
     const products = [
       mockProduct({ channel: "招商银行", category: "理财产品", currency: "CNY" }),
-      mockProduct({ channel: "招商银行", category: "定期存款", currency: "CNY", id: "p2" }),
-      mockProduct({ channel: "支付宝", category: "理财产品", currency: "USD", id: "p3" }),
-      mockProduct({ channel: null, category: null, currency: null, id: "p4" }),
+      mockProduct({ channel: "招商银行", category: "定期存款", currency: "CNY" }),
+      mockProduct({ channel: "支付宝", category: "理财产品", currency: "USD" }),
+      mockProduct({ channel: null, category: null, currency: null }),
     ];
 
     const summary = buildProductsSummary(products, 2);

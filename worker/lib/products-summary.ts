@@ -6,7 +6,11 @@
  * - Breakdown by channel, category, currency
  */
 
-import type { FinancialProduct } from "../db/types";
+export interface ProductSummaryInput {
+  channel?: string | null;
+  category?: string | null;
+  currency?: string | null;
+}
 
 export interface GroupCount {
   [key: string]: number;
@@ -20,14 +24,8 @@ export interface ProductsSummary {
   by_currency: GroupCount;
 }
 
-/**
- * Aggregate products into a summary.
- *
- * @param activeProducts - Non-archived products
- * @param archivedCount - Count of archived products
- */
 export function buildProductsSummary(
-  activeProducts: FinancialProduct[],
+  activeProducts: ProductSummaryInput[],
   archivedCount: number,
 ): ProductsSummary {
   const summary: ProductsSummary = {
