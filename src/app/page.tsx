@@ -29,7 +29,7 @@ import { ChartCard } from "@/components/shared/chart-card";
 import { LabelBadge } from "@/components/shared/colored-badge";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/ui-primitives";
-import { buildSavingsRate } from "@/domain/dashboard/overview";
+import { buildSavingsRate } from "@/domain/dashboard/metrics";
 import type { DomainTransaction, MonthlyData } from "@/domain/types";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";

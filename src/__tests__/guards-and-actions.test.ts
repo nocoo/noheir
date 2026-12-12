@@ -1,22 +1,20 @@
 import { existsSync, readFileSync } from "node:fs";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { accountDetailLoader } from "@/app/account-detail/page";
-import { clearAllData, exportBackup, restoreBackup } from "@/app/actions/data-actions";
 import {
+  clearAllData,
   createExpenseCategory,
-  deleteExpenseCategory,
-  updateExpenseCategory,
-} from "@/app/actions/expense-category-actions";
-import {
   createRecurringExpense,
+  deleteExpenseCategory,
   deleteRecurringExpense,
-  updateRecurringExpense,
-} from "@/app/actions/recurring-expense-actions";
-import {
   endRecurringExpense,
+  exportBackup,
   pauseRecurringExpense,
+  restoreBackup,
   resumeRecurringExpense,
-} from "@/app/actions/recurring-expense-state-actions";
+  updateExpenseCategory,
+  updateRecurringExpense,
+} from "@/app/actions";
 import { expenseLoader } from "@/app/expense/page";
 import { financialHealthLoader } from "@/app/financial-health/page";
 import { freedomLoader } from "@/app/freedom/page";

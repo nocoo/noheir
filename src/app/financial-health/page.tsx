@@ -29,7 +29,7 @@ import {
   buildFinancialHealthResult,
   buildSafeMonthlyData,
   buildSafeTotalIncome,
-} from "@/domain/dashboard/financial-health";
+} from "@/domain/dashboard/metrics";
 import { financeApi } from "@/lib/finance-api";
 import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";

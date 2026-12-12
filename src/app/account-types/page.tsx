@@ -7,7 +7,7 @@ import { toast } from "@nocoo/basalt/components/toast";
 import { Archive, CreditCard, Save } from "@nocoo/basalt/icons";
 import { useState, useTransition } from "react";
 import { useLoaderData, useRevalidator } from "react-router";
-import { saveAccountTypes } from "@/app/actions/settings-actions";
+import { saveAccountTypes } from "@/app/actions";
 import { FinancialSnapshotNotice } from "@/components/shared/financial-snapshot-notice";
 import { PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
 import {
@@ -15,7 +15,7 @@ import {
   groupAccountsByType,
   mergeAccountNames,
   updateAccountConfig,
-} from "@/domain/settings/account-types";
+} from "@/domain/settings";
 import type { AccountStatus, AccountType, AccountTypeConfig } from "@/domain/types";
 import { financeApi } from "@/lib/finance-api";
 import { workerDbClient } from "@/lib/worker-db-client";

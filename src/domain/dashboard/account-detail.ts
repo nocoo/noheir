@@ -1,10 +1,4 @@
-import type {
-  AccountType,
-  AccountTypeConfig,
-  BalanceAnchor,
-  DomainTransaction,
-  DomainTransfer,
-} from "../types";
+import type { BalanceAnchor, DomainTransaction, DomainTransfer } from "../types";
 
 export interface DailyBalance {
   date: string;
@@ -12,7 +6,6 @@ export interface DailyBalance {
   income: number;
   expense: number;
 }
-
 export interface DisplayEntry {
   id: string;
   date: string;
@@ -26,7 +19,6 @@ export interface DisplayEntry {
   note?: string | undefined;
   isAnchor?: boolean | undefined;
 }
-
 export interface BalanceEntry {
   id: string;
   date: string;
@@ -60,7 +52,6 @@ export const buildBalanceEntries = (
     tertiaryCategory: t.tertiaryCategory,
     description: t.note ?? undefined,
   }));
-
   for (const t of transfers) {
     const [fromAcc, toAcc] = t.account.split("→").map((s) => s.trim());
     const from = fromAcc || t.account;
@@ -75,7 +66,7 @@ export const buildBalanceEntries = (
       secondaryCategory: t.secondaryCategory ?? undefined,
       description: t.note ?? undefined,
     };
-    if (t.outflowAmount > 0 && from) {
+    if (t.outflowAmount > 0 && from)
       entries.push({
         ...base,
         id: `tf-from-${t.id}`,
@@ -83,8 +74,7 @@ export const buildBalanceEntries = (
         amount: -t.outflowAmount,
         tertiaryCategory: `转出 → ${to}`,
       });
-    }
-    if (t.inflowAmount > 0 && to) {
+    if (t.inflowAmount > 0 && to)
       entries.push({
         ...base,
         id: `tf-to-${t.id}`,
@@ -92,34 +82,12 @@ export const buildBalanceEntries = (
         amount: t.inflowAmount,
         tertiaryCategory: `转入 ← ${from}`,
       });
-    }
   }
   return entries.sort((a, b) => a.date.localeCompare(b.date));
 };
 
 export const buildUniqueAccounts = (entries: BalanceEntry[]): string[] =>
-  Array.from(new Set(entries.map((e) => e.account))).sort();
-
-export const buildAccountType = (
-  accountName: string,
-  accountTypes?: AccountTypeConfig[],
-): AccountType => accountTypes?.find((c) => c.accountName === accountName)?.type ?? "unclassified";
-
-export const buildAccountsByType = (
-  accounts: string[],
-  accountTypes?: AccountTypeConfig[],
-): Record<AccountType, string[]> => {
-  const grouped: Record<AccountType, string[]> = {
-    debit: [],
-    credit: [],
-    prepaid: [],
-    financial: [],
-    unclassified: [],
-  };
-  for (const acc of accounts) grouped[buildAccountType(acc, accountTypes)].push(acc);
-  for (const list of Object.values(grouped)) list.sort();
-  return grouped;
-};
+  [...new Set(entries.map((e) => e.account))].sort();
 
 export const buildAccountDetailData = (
   entries: BalanceEntry[],
@@ -153,16 +121,13 @@ export const buildAccountDetailData = (
     ...(startingAnchor ? [{ ...startingAnchor, isStarting: true }] : []),
     ...displayAnchors.map((a) => ({ ...a, isStarting: false })),
   ].sort((a, b) => a.date.localeCompare(b.date));
-  if (!yearAnchors.length) {
+  if (!yearAnchors.length)
     yearAnchors = [{ accountName: selectedAccount, date: yearStart, balance: 0, isStarting: true }];
-  }
 
   const balanceMap = new Map<string, DailyBalance>();
-  for (const a of displayAnchors) {
-    if (!balanceMap.has(a.date)) {
+  for (const a of displayAnchors)
+    if (!balanceMap.has(a.date))
       balanceMap.set(a.date, { date: a.date, balance: a.balance, income: 0, expense: 0 });
-    }
-  }
   const displayEntries: DisplayEntry[] = [];
 
   for (let i = 0; i < yearAnchors.length; i++) {
@@ -190,7 +155,6 @@ export const buildAccountDetailData = (
       if (e.date < segStart) continue;
       if (e.date > segEnd) break;
       if (!cur.isStarting && e.date === cur.date) continue;
-
       let day = balanceMap.get(e.date);
       if (!day) {
         day = { date: e.date, balance: bal, income: 0, expense: 0 };
@@ -200,7 +164,6 @@ export const buildAccountDetailData = (
       if (e.type === "income") day.income += Math.abs(e.amount);
       else if (e.type === "expense") day.expense += Math.abs(e.amount);
       day.balance = bal;
-
       displayEntries.push({
         id: e.id,
         date: e.date,
@@ -216,13 +179,10 @@ export const buildAccountDetailData = (
     }
   }
 
-  const dailyBalances = Array.from(balanceMap.values()).sort((a, b) =>
-    a.date.localeCompare(b.date),
-  );
+  const dailyBalances = [...balanceMap.values()].sort((a, b) => a.date.localeCompare(b.date));
   displayEntries.sort(
     (a, b) => a.date.localeCompare(b.date) || Number(!!b.isAnchor) - Number(!!a.isAnchor),
   );
-
   const yearEntries = accountEntries.filter((e) => e.year === selectedYear);
   const sum = (t: "income" | "expense") =>
     yearEntries.filter((e) => e.type === t).reduce((s, e) => s + Math.abs(e.amount), 0);
@@ -240,29 +200,4 @@ export const buildAccountDetailData = (
       hasAnchor: !!startingAnchor,
     },
   };
-};
-
-const TYPE_LABELS = { income: "收入", expense: "支出", transfer: "转账", anchor: "锚点" } as const;
-
-export const sortDisplayEntries = (
-  entries: DisplayEntry[],
-  sortColumn: keyof DisplayEntry,
-  sortDirection: "asc" | "desc",
-): DisplayEntry[] => {
-  if (!entries.length) return [];
-  const dir = sortDirection === "asc" ? 1 : -1;
-  return [...entries].sort((a, b) => {
-    if (a.isAnchor && b.isAnchor) return a.date.localeCompare(b.date);
-    if (a.isAnchor) return -1;
-    if (b.isAnchor) return 1;
-    const pick = (e: DisplayEntry): string | number =>
-      sortColumn === "type"
-        ? TYPE_LABELS[e.type]
-        : sortColumn === "primaryCategory"
-          ? (e.primaryCategory ?? "")
-          : (e[sortColumn] as string | number);
-    const av = pick(a);
-    const bv = pick(b);
-    return av < bv ? -dir : av > bv ? dir : 0;
-  });
 };

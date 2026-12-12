@@ -12,7 +12,7 @@ import {
   buildIncomeBreakdown,
   buildIncreaseIncomeScenario,
   buildReduceExpenseScenario,
-} from "@/domain/dashboard/financial-freedom";
+} from "@/domain/dashboard/metrics";
 import type { DomainTransaction } from "@/domain/types";
 import { formatCurrencyFull } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";

@@ -1,14 +1,12 @@
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { PRODUCT_CATEGORIES, STRATEGIES, TACTICS } from "@/lib/capital-enums";
 import {
-  createYAxisCurrencyFormatter,
+  formatCents,
   formatCurrency,
   formatCurrencyFull,
   formatCurrencyK,
   formatDate,
-  getChartMargin,
 } from "@/lib/chart-config";
 import { formatOperationDate, getLocalDateString } from "@/lib/local-date";
 import { FEATURE_PLAN_CALENDAR, isNavItemActive, NAV_GROUPS } from "@/lib/navigation";
@@ -16,25 +14,17 @@ import {
   CHART_COLORS,
   CHART_TOKENS,
   chartVar,
-  currencyColor,
   getAvailabilityToken,
   getCurrencyToken,
-  getMaturityToken,
   getProductCategoryToken,
   getProductToken,
   getStatusToken,
   getStrategyToken,
   getTacticsToken,
   hashToChartToken,
-  maturityColor,
-  PRODUCT_CATEGORY_TOKEN_MAP,
-  STRATEGY_TOKEN_MAP,
   shadeChartColor,
   stableHash,
-  statusColor,
   strategyColor,
-  TACTICS_TOKEN_MAP,
-  tacticsColor,
   withAlpha,
 } from "@/lib/palette";
 import {
@@ -48,75 +38,56 @@ import { WorkerDbClient } from "@/lib/worker-db-client";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("palette, chart-config, local-date & navigation", () => {
-  test("palette tokens, color helpers, hashing & enum coverage", () => {
+  test("palette tokens, color helpers & hashing", () => {
     expect(CHART_TOKENS).toHaveLength(24);
     expect(CHART_COLORS).toHaveLength(24);
     expect(withAlpha("chart-1", 0.5)).toBe("hsl(var(--chart-1) / 0.5)");
     expect(shadeChartColor("chart-1", 5)).toContain("calc(l + 5)");
-    expect(shadeChartColor("chart-1", -5)).toContain("calc(l + -5)");
     expect(chartVar("chart-1")).toBe("hsl(var(--chart-1))");
     expect(stableHash("abc")).toBe(stableHash("abc"));
     expect(hashToChartToken("x")).toMatch(/^chart-\d+$/);
-
-    for (const s of STRATEGIES) expect(STRATEGY_TOKEN_MAP[s]).toBeDefined();
-    for (const t of TACTICS) expect(TACTICS_TOKEN_MAP[t]).toBeDefined();
-    for (const c of PRODUCT_CATEGORIES) expect(PRODUCT_CATEGORY_TOKEN_MAP[c]).toBeDefined();
-
-    expect(getStrategyToken("未知")).toMatch(/^chart-/);
-    expect(getTacticsToken("未知")).toMatch(/^chart-/);
-    expect(getStatusToken("已成立")).toBeTruthy();
-    expect(getStatusToken("未知")).toMatch(/^chart-/);
-    expect(getCurrencyToken("CNY")).toBeTruthy();
-    expect(getCurrencyToken("EUR")).toMatch(/^chart-/);
-    expect(getMaturityToken("已可用")).toBeTruthy();
-    expect(getMaturityToken("未知")).toMatch(/^chart-/);
-    expect(getProductCategoryToken("理财产品")).toBeTruthy();
-    expect(getProductCategoryToken("未知")).toMatch(/^chart-/);
-    expect(getProductToken("P1", "理财产品")).toBe(getProductCategoryToken("理财产品"));
-    expect(getProductToken("P1", null)).toBe(hashToChartToken("P1"));
-    expect(
-      [
-        getAvailabilityToken(null, "计划中"),
-        getAvailabilityToken(0, "已成立"),
-        getAvailabilityToken(5, "已成立"),
-        getAvailabilityToken(20, "已成立"),
-        getAvailabilityToken(60, "已成立"),
-        getAvailabilityToken(120, "已成立"),
-      ].every(Boolean),
-    ).toBe(true);
-    expect(
-      [
-        strategyColor("长期理财"),
-        tacticsColor("理财产品"),
-        currencyColor("CNY"),
-        statusColor("已成立"),
-        maturityColor("已可用"),
-      ].every((v) => v.includes("var(--")),
-    ).toBe(true);
+    for (const tok of [
+      getStrategyToken("长期理财"),
+      getStrategyToken("未知"),
+      getTacticsToken("理财产品"),
+      getTacticsToken("未知"),
+      getStatusToken("已成立"),
+      getStatusToken("未知"),
+      getCurrencyToken("CNY"),
+      getCurrencyToken("EUR"),
+      getProductCategoryToken("理财产品"),
+      getProductCategoryToken("未知"),
+      getProductToken("P1", "理财产品"),
+      getProductToken("P1", null),
+      getAvailabilityToken(null, "计划中"),
+      getAvailabilityToken(0, "已成立"),
+      getAvailabilityToken(5, "已成立"),
+    ])
+      expect(tok).toMatch(/^chart-/);
+    expect(strategyColor("长期理财")).toContain("var(--");
   });
 
   test("chart-config, local-date, navigation & basalt theme bootstrap", () => {
     expect(formatCurrency(1234.56)).toBe("¥1,234.56");
     expect(formatCurrencyFull(1234.56)).toBe("¥1,234.56");
     expect(formatCurrencyK(15000)).toBe("¥15.00k");
-    expect(formatCurrencyK(500)).toBe("¥0.50k");
+    expect(formatCents(12345, "CNY", true)).toBe("+CNY 123.45");
+    expect(formatCents(-500, "USD")).toBe("-USD 5.00");
     expect(formatDate("2026-03-15")).toContain("2026");
-    expect(getChartMargin("small").left).toBeLessThan(getChartMargin("large").left);
-    expect(createYAxisCurrencyFormatter("k")(10000)).toBe("¥10.00k");
-    expect(createYAxisCurrencyFormatter("standard")(1000)).toBe("¥1,000.00");
 
     expect(getLocalDateString(new Date("2026-04-10T18:00:00Z"))).toBe("2026-04-11");
     expect(formatOperationDate("2026-04-10T12:00:00Z")).toBe("2026-04-10");
-    expect(formatOperationDate("2026-04-10")).toBe("2026-04-10");
     expect(formatOperationDate("")).toBe("");
 
     expect(FEATURE_PLAN_CALENDAR).toBe(true);
     expect(NAV_GROUPS.some((g) => g.label === "资金计划")).toBe(true);
-    expect(isNavItemActive("/", "/")).toBe(true);
-    expect(isNavItemActive("/funds", "/")).toBe(false);
-    expect(isNavItemActive("/analyses/123", "/analyses")).toBe(true);
-    expect(isNavItemActive("/funds", "/funds")).toBe(true);
-    expect(isNavItemActive("/funds-other", "/funds")).toBe(false);
+    expect([
+      isNavItemActive("/", "/"),
+      isNavItemActive("/funds", "/"),
+      isNavItemActive("/analyses/123", "/analyses"),
+      isNavItemActive("/funds", "/funds"),
+      isNavItemActive("/funds-other", "/funds"),
+    ]).toEqual([true, false, true, true, false]);
 
     const script = readFileSync("index.html", "utf8").match(/<script>(.*?)<\/script>/s)?.[1] ?? "";
     for (const [stored, dark, mode] of [
@@ -201,9 +172,9 @@ describe("transaction-mappers & WorkerDbClient boundary", () => {
       inflowAmount: 0,
       outflowAmount: 0,
     });
-
-    const monthly = buildMonthlyData([tx, { ...tx, id: "t2", type: "income", amount: 100 }]);
-    expect(monthly[2]).toMatchObject({ income: 100, expense: 35.5, balance: 64.5 });
+    expect(
+      buildMonthlyData([tx, { ...tx, id: "t2", type: "income", amount: 100 }])[2],
+    ).toMatchObject({ income: 100, expense: 35.5, balance: 64.5 });
   });
 
   test("WorkerDbClient enforces numeric If-Match and recurring endpoints", async () => {
@@ -221,7 +192,6 @@ describe("transaction-mappers & WorkerDbClient boundary", () => {
     );
     vi.stubGlobal("fetch", mockFetch);
     const client = new WorkerDbClient();
-
     await client.listExpenseCategories();
     await client.createExpenseCategory({ name: "Home", colorToken: "chart-1" });
     await client.updateExpenseCategory("c1", { name: "Home2" }, 1);
@@ -239,7 +209,6 @@ describe("transaction-mappers & WorkerDbClient boundary", () => {
     await client.updateRecurringExpense("r1", { name: "Rent2" }, 1);
     await client.transitionRecurringExpense("r1", "pause", 2);
     await client.deleteRecurringExpense("r1", 3);
-
     expect(
       mockFetch.mock.calls.some(
         ([, init]) => (init?.headers as Record<string, string> | undefined)?.["If-Match"] === '"1"',

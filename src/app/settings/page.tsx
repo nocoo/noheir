@@ -5,12 +5,16 @@ import { toast } from "@nocoo/basalt/components/toast";
 import { Save, Settings, Target, TrendingUp } from "@nocoo/basalt/icons";
 import { useState, useTransition } from "react";
 import { Link, useLoaderData, useRevalidator } from "react-router";
-import { saveFinancialPreferences } from "@/app/actions/settings-actions";
+import { saveFinancialPreferences } from "@/app/actions";
 import { FinancialSnapshotNotice } from "@/components/shared/financial-snapshot-notice";
 import { PageTitle, SectionCard } from "@/components/shared/ui-primitives";
 import type { FinancialPreferences } from "@/domain/api-contract";
-import { clampMaxReturnRate, clampMinReturnRate } from "@/domain/settings/return-rate";
-import { clampSavingsRate, getSavingsRateTone } from "@/domain/settings/savings-rate";
+import {
+  clampMaxReturnRate,
+  clampMinReturnRate,
+  clampSavingsRate,
+  getSavingsRateTone,
+} from "@/domain/settings";
 import { financeApi } from "@/lib/finance-api";
 import { cn } from "@/lib/utils";
 

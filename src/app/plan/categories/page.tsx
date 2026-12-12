@@ -12,7 +12,7 @@ import { toast } from "@nocoo/basalt/components/toast";
 import { Pencil, Plus, Trash2, XIcon } from "@nocoo/basalt/icons";
 import { useState } from "react";
 import { data, useLoaderData, useRevalidator } from "react-router";
-import { deleteExpenseCategory } from "@/app/actions/expense-category-actions";
+import { deleteExpenseCategory } from "@/app/actions";
 import { CategoryForm } from "@/components/plan/category-form";
 import { chartTokenColor } from "@/components/shared/ui-primitives";
 import { FEATURE_PLAN_CALENDAR } from "@/lib/navigation";

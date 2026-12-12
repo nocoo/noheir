@@ -8,7 +8,6 @@ export interface AccountSummary {
   transactionCount: number;
   categories: Map<string, number>;
 }
-
 export interface AccountGroup {
   prefix: string;
   accounts: AccountSummary[];
@@ -18,12 +17,11 @@ export interface AccountGroup {
   totalTransactions: number;
   accountType?: AccountType;
 }
-
 export type GroupByType = "prefix" | "type";
 
-export const getAccountPrefix = (accountName: string): string => {
-  const i = accountName.indexOf("-");
-  return i > 0 ? accountName.slice(0, i).trim() : accountName;
+const getAccountPrefix = (name: string) => {
+  const i = name.indexOf("-");
+  return i > 0 ? name.slice(0, i).trim() : name;
 };
 
 export const buildAccountData = (transactions: DomainTransaction[]): AccountSummary[] => {
@@ -48,7 +46,7 @@ export const buildAccountData = (transactions: DomainTransaction[]): AccountSumm
     const key = `${t.type}-${t.primaryCategory}`;
     acc.categories.set(key, (acc.categories.get(key) ?? 0) + t.amount);
   }
-  return Array.from(map.values()).sort((a, b) => b.income + b.expense - (a.income + a.expense));
+  return [...map.values()].sort((a, b) => b.income + b.expense - (a.income + a.expense));
 };
 
 export const buildAccountGroups = (
@@ -58,7 +56,6 @@ export const buildAccountGroups = (
 ): AccountGroup[] => {
   const typeByAccount = new Map(accountTypes?.map((c) => [c.accountName, c.type]));
   const map = new Map<string, AccountGroup>();
-
   for (const acc of accountData) {
     const key =
       groupBy === "type"
@@ -83,8 +80,7 @@ export const buildAccountGroups = (
     group.totalBalance += acc.balance;
     group.totalTransactions += acc.transactionCount;
   }
-
-  return Array.from(map.values()).sort(
+  return [...map.values()].sort(
     (a, b) => b.totalIncome + b.totalExpense - (a.totalIncome + a.totalExpense),
   );
 };
@@ -106,14 +102,3 @@ export const buildPieData = (accountData: AccountSummary[], threshold = 5) => {
   if (others > 0) result.push({ name: "其他", value: others, percentage: (others / total) * 100 });
   return result;
 };
-
-export const buildAccountSummaryStats = (
-  accountData: AccountSummary[],
-  transactions: DomainTransaction[],
-) => ({
-  accountCount: accountData.length,
-  totalTransactions: transactions.length,
-  totalFlow: transactions.reduce((s, t) => s + t.amount, 0),
-  totalIncome: accountData.reduce((s, a) => s + a.income, 0),
-  totalExpense: accountData.reduce((s, a) => s + a.expense, 0),
-});

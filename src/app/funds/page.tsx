@@ -15,7 +15,7 @@ import { toast } from "@nocoo/basalt/components/toast";
 import { Filter, Landmark, Pencil, Plus, Search, Trash2, X } from "@nocoo/basalt/icons";
 import { useMemo, useState, useTransition } from "react";
 import { useLoaderData, useRevalidator } from "react-router";
-import { deleteUnit } from "@/app/actions/unit-actions";
+import { deleteUnit } from "@/app/actions";
 import { type SerializedUnit, UnitEditor } from "@/components/capital/unit-editor";
 import {
   CurrencyBadge,

@@ -10,12 +10,12 @@ import { Empty } from "@nocoo/basalt/components/empty";
 import { toast } from "@nocoo/basalt/components/toast";
 import { MoreHorizontal } from "@nocoo/basalt/icons";
 import * as React from "react";
-import { deleteRecurringExpense } from "@/app/actions/recurring-expense-actions";
 import {
+  deleteRecurringExpense,
   endRecurringExpense,
   pauseRecurringExpense,
   resumeRecurringExpense,
-} from "@/app/actions/recurring-expense-state-actions";
+} from "@/app/actions";
 import { chartTokenColor } from "@/components/shared/ui-primitives";
 import {
   deriveDisplayStatus,

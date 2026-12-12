@@ -40,7 +40,7 @@ import {
 import { Fragment, useEffect, useState } from "react";
 import { currentEnvironment } from "@/components/environment-runtime";
 import type { ApiKeyInfo, ApiResource, ApiScope } from "@/domain/api-contract";
-import { buildKeyInput, getKeyStatus, KEY_PRESETS, toggleScope } from "@/domain/settings/api-keys";
+import { buildKeyInput, getKeyStatus, KEY_PRESETS, toggleScope } from "@/domain/settings";
 import { financeApi } from "@/lib/finance-api";
 
 const statusLabels = { active: "有效", expired: "已过期", revoked: "已撤销" };

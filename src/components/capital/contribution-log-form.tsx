@@ -12,10 +12,7 @@ import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
 import { XIcon } from "@nocoo/basalt/icons";
 import { useState, useTransition } from "react";
-import {
-  createContributionLog,
-  updateContributionLog,
-} from "@/app/actions/contribution-log-actions";
+import { createContributionLog, updateContributionLog } from "@/app/actions";
 import { SearchPicker, SelectField } from "@/components/shared/ui-primitives";
 import type {
   ContributionOperationType,

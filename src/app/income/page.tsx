@@ -19,7 +19,7 @@ import {
   buildTopTransactions,
   buildTotalAmount,
   buildTransactionLabels,
-} from "@/domain/dashboard/transaction-analysis";
+} from "@/domain/dashboard/metrics";
 import type { DomainTransaction } from "@/domain/types";
 import { buildAccountData, buildCategoryData } from "@/lib/category-builders";
 import { formatCurrencyFull } from "@/lib/chart-config";

@@ -13,7 +13,7 @@ import {
   X,
 } from "@nocoo/basalt/icons";
 import { useState, useTransition } from "react";
-import { updateContributionLog } from "@/app/actions/contribution-log-actions";
+import { updateContributionLog } from "@/app/actions";
 import { ProductBadge } from "@/components/shared/colored-badge";
 import { SectionTitle } from "@/components/shared/ui-primitives";
 import type { ContributionOperationType, DomainContributionLog } from "@/domain/types";

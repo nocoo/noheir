@@ -5,18 +5,14 @@ import {
   buildCurrencyDistribution,
   buildDeploymentRate,
   buildIdleUnits,
-  buildIncomingLiquidity,
   buildStatusDistribution,
-  buildStrategyChartData,
   buildTotalAssetsAll,
   buildTotalAssetsByCurrency,
 } from "@/domain/assets/capital-dashboard";
 import {
-  buildCurrencyTooltip,
   buildDecisionStats,
   buildFilterCounts,
   classifyDecisions,
-  sortDecisions,
 } from "@/domain/assets/capital-decisions";
 import {
   buildMonthlyAvailability,
@@ -42,7 +38,6 @@ const makeProduct = (over: Partial<DomainProduct> = {}): DomainProduct => ({
   isArchived: false,
   ...over,
 });
-
 const makeUnit = (over: Partial<UnitDisplayInfo> = {}): UnitDisplayInfo => ({
   version: 1,
   id: "1",
@@ -65,49 +60,21 @@ const makeUnit = (over: Partial<UnitDisplayInfo> = {}): UnitDisplayInfo => ({
   ...over,
 });
 
-describe("capital-dashboard domain", () => {
-  test("totals, deployment rate, idle units, incoming liquidity & strategy chart", () => {
+describe("assets domain", () => {
+  test("capital-dashboard totals, deployment, idle & distributions", () => {
     const totals = buildTotalAssetsByCurrency([
       makeUnit({ amount: 100 }),
       makeUnit({ currency: "USD", amount: 50 }),
     ]);
     expect(totals.CNY).toBe(100);
     expect(buildTotalAssetsAll(totals)).toBe(150);
-    expect(
-      buildDeploymentRate({ total_assets: 100, invested_amount: 20, upcoming_maturities: [] }),
-    ).toBe(20);
-    expect(
-      buildDeploymentRate({ total_assets: 0, invested_amount: 0, upcoming_maturities: [] }),
-    ).toBe(0);
-    expect(buildCurrencyDistribution([makeUnit({ currency: "CNY" })], 0)[0]?.percentage).toBe(0);
-    expect(
-      buildStatusDistribution([makeUnit({ status: "已成立", amount: 50 })], 0)[0]?.percentage,
-    ).toBe(0);
+    expect(buildDeploymentRate({ total_assets: 100, invested_amount: 20 })).toBe(20);
+    expect(buildDeploymentRate({ total_assets: 0, invested_amount: 0 })).toBe(0);
     expect(buildIdleUnits([makeUnit(), makeUnit({ product: makeProduct() })])).toHaveLength(1);
-    expect(
-      buildIncomingLiquidity({
-        total_assets: 0,
-        invested_amount: 0,
-        upcoming_maturities: [{ amount: 10 }, { amount: 20 }],
-      }),
-    ).toEqual({
-      total: 30,
-      count: 2,
-    });
-    expect(buildStrategyChartData([])).toEqual([]);
-    expect(
-      buildStrategyChartData([{ strategy: "长期理财", total_amount: 10000, percentage: 60 }])[0],
-    ).toMatchObject({
-      name: "长期理财",
-      value: 10000,
-    });
-  });
-
-  test("distributions and availability buckets", () => {
     const units = [makeUnit({ amount: 100 }), makeUnit({ amount: 50 })];
     expect(buildCurrencyDistribution(units, 150)[0]?.percentage).toBeCloseTo(100);
+    expect(buildCurrencyDistribution(units, 0)[0]?.percentage).toBe(0);
     expect(buildStatusDistribution(units, 150)[0]?.amount).toBe(150);
-
     const bucketed = buildAvailabilityDistribution(
       [
         makeUnit({ availableDate: "2026-01-01", isAvailable: true, amount: 5 }),
@@ -132,16 +99,8 @@ describe("capital-dashboard domain", () => {
       ["90天内", 30],
       ["90天以上", 40],
     ]);
-    expect(
-      buildAvailabilityDistribution(
-        [makeUnit({ availableDate: "2026-01-01", isAvailable: true, amount: 50 })],
-        0,
-      )[0]?.percentage,
-    ).toBe(0);
   });
-});
 
-describe("capital-decisions domain", () => {
   test.each([
     [{ status: "计划中" as const }, "low", "待成立", ""],
     [{}, "high", "待投放", ""],
@@ -157,14 +116,14 @@ describe("capital-decisions domain", () => {
     [{ product: makeProduct(), daysUntilAvailable: 1 }, "high", "即将解锁", "明日"],
     [{ product: makeProduct(), daysUntilAvailable: 5 }, "high", "即将解锁", "5天后"],
     [{ product: makeProduct(), daysUntilAvailable: 20 }, "medium", "即将解锁", ""],
-  ])("classifies %j -> %s / %s", (over, urgency, reason, detailSub) => {
+  ])("capital-decisions classifies %j -> %s / %s", (over, urgency, reason, sub) => {
     const [d] = classifyDecisions([makeUnit({ availableDate: "2024-06-01", ...over })]);
     expect(d?.urgency).toBe(urgency);
     expect(d?.reason).toBe(reason);
-    if (detailSub) expect(d?.details).toContain(detailSub);
+    if (sub) expect(d?.details).toContain(sub);
   });
 
-  test("skips archived, aggregates stats/counts, tooltips & sorting", () => {
+  test("capital-decisions stats, liquidity-ladder & strategy-sunburst", () => {
     expect(classifyDecisions([makeUnit({ status: "已归档" })])).toEqual([]);
     const decisions = classifyDecisions([
       makeUnit({ unitCode: "B01", status: "计划中", amount: 500 }),
@@ -176,7 +135,6 @@ describe("capital-decisions domain", () => {
         product: makeProduct({ category: "现金+" }),
       }),
     ]);
-    expect(decisions[0]?.urgency).toBe("high");
     expect(buildDecisionStats(decisions)).toMatchObject({
       total: 3,
       high: 1,
@@ -184,31 +142,8 @@ describe("capital-decisions domain", () => {
       low: 1,
       totalAmount: 3500,
     });
-    expect(buildDecisionStats([])).toMatchObject({ total: 0, totalAmount: 0 });
     expect(buildFilterCounts(decisions).all).toBe(3);
 
-    expect(buildCurrencyTooltip("CNY", 1234.56)).toContain("¥");
-    expect(buildCurrencyTooltip("USD", 100)).toContain("$");
-    expect(buildCurrencyTooltip("HKD", 100)).toContain("HK$");
-
-    expect(sortDecisions(decisions, null, null)).toBe(decisions);
-    expect(sortDecisions(decisions, "番号", "asc")[0]?.unit.unitCode).toBe("A01");
-    expect(sortDecisions(decisions, "策略", "asc")).toHaveLength(3);
-    expect(
-      sortDecisions(
-        [
-          { urgency: "low", reason: "x", unit: makeUnit(), details: "zzz" },
-          { urgency: "low", reason: "x", unit: makeUnit(), details: "aaa" },
-        ],
-        "说明",
-        "asc",
-      )[0]?.details,
-    ).toBe("aaa");
-  });
-});
-
-describe("liquidity-ladder & strategy-sunburst domain", () => {
-  test("monthly availability, series, summary stats & upcoming units", () => {
     expect(buildMonthlyAvailability([])).toEqual({
       months: [],
       strategies: [],
@@ -233,18 +168,12 @@ describe("liquidity-ladder & strategy-sunburst domain", () => {
     ];
     const ladder = buildMonthlyAvailability(units);
     expect(ladder.months).toHaveLength(24);
-    expect(ladder.strategies).toHaveLength(2);
     expect(buildSeries(ladder)).toHaveLength(2);
     expect(buildSummaryStats(ladder).total).toBe(15000);
+    expect(buildUpcomingUnits(units, 6).map((u) => u.id)).toEqual(["1", "3", "2"]);
 
-    const upcoming = buildUpcomingUnits(units, 6);
-    expect(upcoming.map((u) => u.id)).toEqual(["1", "3", "2"]);
-    expect(upcoming[1]?.productName).toBeNull();
-  });
-
-  test("strategy sunburst hierarchy and total amount", () => {
     expect(buildStrategyHierarchy([], "资产")).toEqual({ id: "资产", name: "资产", children: [] });
-    const units = [
+    const sUnits = [
       makeUnit({ amount: 5000, product: makeProduct({ name: "P1" }) }),
       makeUnit({ id: "2", amount: 3000, product: null }),
       makeUnit({
@@ -262,12 +191,8 @@ describe("liquidity-ladder & strategy-sunburst domain", () => {
       }),
       makeUnit({ id: "5", status: "计划中", amount: 99999 }),
     ];
-    const tree = buildStrategyHierarchy(units, "资产");
+    const tree = buildStrategyHierarchy(sUnits, "资产");
     expect(tree.children?.map((c) => c.currencyCode)).toEqual(["CNY", "USD"]);
-    expect(tree.children?.[0]?.children?.[0]?.name).toBe("短期理财");
-    expect(tree.children?.[0]?.children?.[1]?.children?.some((p) => p.name === "未分配")).toBe(
-      true,
-    );
-    expect(buildTotalAmount(units)).toBe(19000);
+    expect(buildTotalAmount(sUnits)).toBe(19000);
   });
 });

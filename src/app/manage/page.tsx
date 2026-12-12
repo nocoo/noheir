@@ -27,7 +27,7 @@ import {
 } from "@nocoo/basalt/icons";
 import { useRef, useState, useTransition } from "react";
 import { useLoaderData, useNavigate, useRevalidator } from "react-router";
-import { clearAllData, exportBackup, restoreBackup } from "@/app/actions/data-actions";
+import { clearAllData, exportBackup, restoreBackup } from "@/app/actions";
 import { PageTitle, SectionCard } from "@/components/shared/ui-primitives";
 import {
   buildDataHealthMetrics,

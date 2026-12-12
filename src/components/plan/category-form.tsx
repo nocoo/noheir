@@ -3,10 +3,7 @@ import { Input } from "@nocoo/basalt/components/input";
 import { Label } from "@nocoo/basalt/components/label";
 import { toast } from "@nocoo/basalt/components/toast";
 import * as React from "react";
-import {
-  createExpenseCategory,
-  updateExpenseCategory,
-} from "@/app/actions/expense-category-actions";
+import { createExpenseCategory, updateExpenseCategory } from "@/app/actions";
 import { ColorTokenPicker } from "@/components/plan/color-token-picker";
 import { CHART_TOKENS } from "@/lib/palette";
 

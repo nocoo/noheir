@@ -3,11 +3,9 @@ import { accountTypesLoader } from "@/app/account-types/page";
 import {
   reconcileAccountBalance,
   saveAccountTypes,
-  saveActiveIncomeCategories,
   saveBalanceAnchors,
   saveFinancialPreferences,
-  saveFixedExpenseCategories,
-} from "@/app/actions/settings-actions";
+} from "@/app/actions";
 import { balanceAnchorsLoader } from "@/app/balance-anchors/page";
 import { categorySettingsLoader } from "@/app/category-settings/page";
 import { settingsLoader } from "@/app/settings/page";
@@ -147,8 +145,8 @@ describe("typed financial settings", () => {
         3,
       ),
     ).toMatchObject({ success: true });
-    await saveActiveIncomeCategories(["Salary"], 4);
-    await saveFixedExpenseCategories(["Rent"], 5);
+    await saveFinancialPreferences({ activeIncomeCategories: ["Salary"] }, 4);
+    await saveFinancialPreferences({ fixedExpenseCategories: ["Rent"] }, 5);
     expect(financeApi.saveFinancialPreferences).toHaveBeenNthCalledWith(
       1,
       { savingsRateTarget: 0, minReturnRate: 2, maxReturnRate: 6 },

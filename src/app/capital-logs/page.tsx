@@ -26,10 +26,7 @@ import {
 } from "@nocoo/basalt/icons";
 import { useMemo, useState, useTransition } from "react";
 import { useLoaderData, useRevalidator } from "react-router";
-import {
-  deleteContributionLog,
-  restoreContributionLog,
-} from "@/app/actions/contribution-log-actions";
+import { deleteContributionLog, restoreContributionLog } from "@/app/actions";
 import { ContributionLogForm } from "@/components/capital/contribution-log-form";
 import { ProductBadge, UnitCodeBadge } from "@/components/shared/colored-badge";
 import { StatCard } from "@/components/shared/stat-card";

@@ -97,7 +97,6 @@ export default function CapitalDashboardPage() {
   const deploymentRate = buildDeploymentRate({
     total_assets: totalAll,
     invested_amount: Math.max(0, totalAll - idleFunds),
-    upcoming_maturities: [],
   });
 
   return (

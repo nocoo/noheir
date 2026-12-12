@@ -17,10 +17,7 @@ import {
 } from "recharts";
 import { StatCard } from "@/components/shared/stat-card";
 import { PageTitle, SectionCard } from "@/components/shared/ui-primitives";
-import {
-  buildSavingsRateChartData,
-  buildSavingsRateSummary,
-} from "@/domain/dashboard/savings-rate";
+import { buildSavingsRateChartData, buildSavingsRateSummary } from "@/domain/dashboard/metrics";
 import type { MonthlyData } from "@/domain/types";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";

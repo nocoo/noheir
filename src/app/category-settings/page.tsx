@@ -6,17 +6,15 @@ import { toast } from "@nocoo/basalt/components/toast";
 import { type LucideIcon, Save, Shield, Tags, TrendingUp } from "@nocoo/basalt/icons";
 import { useId, useState, useTransition } from "react";
 import { useLoaderData, useRevalidator } from "react-router";
-import { saveFinancialPreferences } from "@/app/actions/settings-actions";
+import { saveFinancialPreferences } from "@/app/actions";
 import { FinancialSnapshotNotice } from "@/components/shared/financial-snapshot-notice";
 import { PageTitle, SectionCard } from "@/components/shared/ui-primitives";
 import {
   getExpenseTypeDescription,
-  toggleFixedExpenseCategory,
-} from "@/domain/settings/expense-categories";
-import {
   getIncomeTypeDescription,
   toggleActiveIncomeCategory,
-} from "@/domain/settings/income-categories";
+  toggleFixedExpenseCategory,
+} from "@/domain/settings";
 import { financeApi } from "@/lib/finance-api";
 import { workerDbClient } from "@/lib/worker-db-client";
 

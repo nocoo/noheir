@@ -22,7 +22,7 @@ import {
   countTransfersByYear,
   deleteAndImportTransactions,
   deleteAndImportTransfers,
-} from "@/app/actions/import-actions";
+} from "@/app/actions";
 import { parseChineseCSV } from "@/domain/import/parse-chinese-csv";
 import { parseChineseTransferCSV } from "@/domain/import/parse-chinese-transfer-csv";
 

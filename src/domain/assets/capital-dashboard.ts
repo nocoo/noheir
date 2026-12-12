@@ -1,22 +1,14 @@
-import type { Currency, InvestmentStrategy, UnitDisplayInfo } from "../types";
-
-type DashboardDataLike = {
-  total_assets: number;
-  invested_amount: number;
-  upcoming_maturities: Array<{ amount: number }>;
-};
+import type { Currency, UnitDisplayInfo } from "../types";
 
 const pct = (amount: number, total: number) => (total > 0 ? (amount / total) * 100 : 0);
-
 const establishedBy = <K extends string>(
   units: UnitDisplayInfo[],
   pick: (u: UnitDisplayInfo) => K,
 ): Array<[K, number]> => {
   const map = new Map<K, number>();
-  for (const u of units) {
+  for (const u of units)
     if (u.status === "已成立") map.set(pick(u), (map.get(pick(u)) ?? 0) + u.amount);
-  }
-  return Array.from(map.entries());
+  return [...map.entries()];
 };
 
 export const buildTotalAssetsByCurrency = (units: UnitDisplayInfo[]): Record<Currency, number> => {
@@ -24,20 +16,12 @@ export const buildTotalAssetsByCurrency = (units: UnitDisplayInfo[]): Record<Cur
   for (const [c, amount] of establishedBy(units, (u) => u.currency)) totals[c] = amount;
   return totals;
 };
-
 export const buildTotalAssetsAll = (totals: Record<Currency, number>) =>
   Object.values(totals).reduce((s, n) => s + n, 0);
-
-export const buildDeploymentRate = (d?: DashboardDataLike) =>
+export const buildDeploymentRate = (d?: { total_assets: number; invested_amount: number }) =>
   d && d.total_assets !== 0 ? (d.invested_amount / d.total_assets) * 100 : 0;
-
 export const buildIdleUnits = (units: UnitDisplayInfo[]) =>
   units.filter((u) => u.status === "已成立" && !u.product);
-
-export const buildIncomingLiquidity = (d?: DashboardDataLike) => ({
-  total: d?.upcoming_maturities.reduce((s, m) => s + m.amount, 0) ?? 0,
-  count: d?.upcoming_maturities.length ?? 0,
-});
 
 export const buildCurrencyDistribution = (units: UnitDisplayInfo[], total: number) =>
   establishedBy(units, (u) => u.currency).map(([currency, amount]) => ({
@@ -45,7 +29,6 @@ export const buildCurrencyDistribution = (units: UnitDisplayInfo[], total: numbe
     amount,
     percentage: pct(amount, total),
   }));
-
 export const buildStatusDistribution = (units: UnitDisplayInfo[], total: number) =>
   establishedBy(units, (u) => u.status).map(([status, amount]) => ({
     status,
@@ -76,16 +59,7 @@ export const buildAvailabilityDistribution = (units: UnitDisplayInfo[], total: n
               : "90天以上";
     if (key) buckets.set(key, (buckets.get(key) ?? 0) + u.amount);
   }
-  return Array.from(buckets.entries())
+  return [...buckets.entries()]
     .filter(([, amount]) => amount > 0)
     .map(([period, amount]) => ({ period, amount, percentage: pct(amount, total) }));
 };
-
-export const buildStrategyChartData = (
-  allocation: Array<{ strategy: InvestmentStrategy; total_amount: number; percentage: number }>,
-) =>
-  allocation.map(({ strategy, total_amount, percentage }) => ({
-    name: strategy,
-    value: total_amount,
-    percentage,
-  }));

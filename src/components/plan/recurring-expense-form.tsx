@@ -4,10 +4,7 @@ import { Label } from "@nocoo/basalt/components/label";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
 import * as React from "react";
-import {
-  createRecurringExpense,
-  updateRecurringExpense,
-} from "@/app/actions/recurring-expense-actions";
+import { createRecurringExpense, updateRecurringExpense } from "@/app/actions";
 import {
   FrequencyPicker,
   type FrequencyPickerErrors,

@@ -19,7 +19,7 @@ import {
   YAxis,
 } from "recharts";
 import { PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
-import { buildMonthVsMonthData, buildYearVsYearData } from "@/domain/dashboard/year-comparison";
+import { buildMonthVsMonthData, buildYearVsYearData } from "@/domain/dashboard/metrics";
 import type { MonthlyData } from "@/domain/types";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { MONTH_NAMES } from "@/lib/constants";

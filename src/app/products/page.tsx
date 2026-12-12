@@ -37,7 +37,7 @@ import {
 } from "@nocoo/basalt/icons";
 import { useMemo, useState, useTransition } from "react";
 import { Link, useLoaderData, useNavigate, useRevalidator, useSearchParams } from "react-router";
-import { createProduct, deleteProduct, updateProduct } from "@/app/actions/product-actions";
+import { createProduct, deleteProduct, updateProduct } from "@/app/actions";
 import { CategoryBadge, ChannelBadge, CurrencyBadge } from "@/components/shared/colored-badge";
 import { PageTitle, SectionCard, SelectField, SortHead } from "@/components/shared/ui-primitives";
 import {

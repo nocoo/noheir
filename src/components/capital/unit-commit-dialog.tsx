@@ -7,7 +7,7 @@ import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
 import { Info } from "@nocoo/basalt/icons";
 import { useCallback, useEffect, useState, useTransition } from "react";
-import { commitUnit, listUnitContributionLogs } from "@/app/actions/contribution-log-actions";
+import { commitUnit, listUnitContributionLogs } from "@/app/actions";
 import { InvestmentTimeline } from "@/components/capital/investment-timeline";
 import { UnitLogTimeline } from "@/components/capital/unit-log-timeline";
 import { UnitOperationsPanel } from "@/components/capital/unit-operations-panel";
