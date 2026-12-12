@@ -184,7 +184,7 @@ Resource-specific filters:
 
 ### Revision-bound cursors
 
-List cursors encode `{ binding, revision, id }` where `binding` canonicalizes owner, key, resource, filters, and sort order. If `dataRevision` changes between pages → `409 dataset_changed` (restart from first page). Audit lists bind `auditRevision` similarly.
+List cursors encode `{ binding, revision, id }` where `binding` canonicalizes owner, key, resource, filters, and sort order. If `dataRevision` changes between pages → `409 dataset_changed` (restart from first page). Audit lists encode `{ binding, revision, id, seq }` ordered newest-first by append sequence (`rowid desc`) and bind `auditRevision` similarly.
 
 ---
 

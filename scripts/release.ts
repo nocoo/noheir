@@ -127,7 +127,7 @@ async function waitWorkflow(workflow: string, sha: string): Promise<void> {
       conclusion: string;
       event: string;
     }>;
-    const r = runs.find((x) => x.event === (workflow === "ci.yml" ? "push" : "workflow_run"));
+    const r = runs.find((x) => x.event === "push");
     if (r?.status === "completed") {
       if (r.conclusion !== "success") throw new Error(`${workflow} failed: ${r.databaseId}`);
       return void console.log(`Verified ${workflow}: ${r.databaseId}`);
@@ -167,7 +167,7 @@ async function main(): Promise<void> {
 
   if (!dryRun) {
     const sha = await run("git", ["rev-parse", "HEAD"], { capture: true });
-    for (const wf of ["ci.yml", "release.yml"]) await waitWorkflow(wf, sha);
+    await waitWorkflow("pipeline.yml", sha);
     await run("bun", ["run", "verify:production"]);
   }
   await run("git", ["tag", "-a", tag, "-m", tag], { dryRun });

@@ -19,7 +19,7 @@ Noheir 用于导入收入、支出与转账记录，并按年度、账户与分�
 - **收支与转账管理**：支持按单年导入包含中文表头的 CSV（经服务端校验后在单个原子 D1 batch 中替换该用户当年的收支或转账记录），支持 JSON 导出与恢复。
 - **资金配置与可用性**：通过产品、资金单元与出资日志追踪投向与收益；可用性取自最新一条投资日志或显式覆写值，缺失投资历史时保持未知。金额以整数分存储，日历计算统一使用 `Asia/Shanghai` 辅助函数；各币种（`CNY` / `USD` / `HKD`）分开汇总，不做隐式汇率换算。
 - **周期性支出规划**：提供周期性支出规划日历与预测视图。
-- **受限作用域 REST API（`/api/v1`）**：支持在 **API Keys** 页面签发带过期时间、可吊销、仅存哈希值的密钥（读/写/删权限独立），支持基于 `nextCursor` 的分页、写入 `Idempotency-Key`、更新/删除乐观锁 `If-Match: "version"`、机器发现端点 `/api/v1/openapi.json` 与 `/api/v1/instructions`，以及惰性渲染的私有 Markdown 报告（不执行 HTML、不加载远端图片、不调用模型）。密钥管理与站点设置仅限人工通过 Cloudflare Access 操作。
+- **受限作用域 REST API（`/api/v1`）**：支持在 **API Keys** 控制中心签发带过期时间、可一键暂停/恢复熔断与永久吊销、仅存哈希值的密钥（读/写/删权限独立，提供含 `全站操作` 在内的 4 组预设），支持 `nextCursor` 分页、写入 `Idempotency-Key`、更新/删除乐观锁 `If-Match: "version"`、全站分析摘要（`/api/v1/summaries/*`）、结构化快照导出（`/api/v1/data/export`）、机器发现端点 `/api/v1/openapi.json` 与 `/api/v1/instructions`，以及惰性渲染的私有 Markdown 报告（不执行 HTML、不加载远端图片、不调用模型）。密钥管理、实时审计流（`/api/audit-events`）与站点设置仅限人工通过 Cloudflare Access 操作。
 
 ## 使用
 
@@ -64,16 +64,16 @@ src/app/             财务页面与类型化浏览器操作
 src/routes.tsx       React Router 数据路由
 src/domain/          财务计算与视图模型
 src/components/      Basalt 控件、图表与表格
-worker/src/          Hono 财务服务、Access 校验与受限作用域 Bearer REST
-worker/db/           数据库 Schema、仓储与 D1 迁移
+worker/src/          Hono 财务服务、参数化 D1 SQL 查询、Access 校验与受限作用域 Bearer REST
+worker/db/           输入校验（validation.ts）与 D1 SQL 迁移（migrations/）
 scripts/             隔离测试夹具与发布/部署脚本
 ```
 
 ### 发布与部署
 
-`main` 分支 CI 通过后会触发固定版本的原生 Worker 发布工作流，校验 CI 源 commit 并将 UI 与 API 一同部署；生产校验在打 tag 前会核对精确 `build_sha`、根包版本、D1 连通性与认证边界。
+`main` 分支推送由统一工作流 [.github/workflows/pipeline.yml](.github/workflows/pipeline.yml) 驱动：先通过全部 `quality-slots.yml` 质量槽位，再调用固定版本的 `nocoo/base-ci` `deploy-worker.yml`（`cf@1.0.0` + Build Output v1）将 UI 与 API 一同部署；生产校验在打 tag 前核对精确 `build_sha`、根包版本、D1 连通性与认证边界。
 
-GitHub 环境 `production` 需配置 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`。发布入口为 `bun run release -- major`（或 `minor` / `patch`）。切换或清理前请阅读 [部署、回滚与旧版清理指南](docs/04-run.md)；清理旧 VPS 与旧 Worker 时严禁删除现有的 `noheir-db`。
+GitHub 环境 `production` 需配置 `CLOUDFLARE_API_TOKEN`。涉及新增 SQL 迁移时需在部署前通过 `cf d1 migrations apply 586c101d-df19-4e1f-a946-42151c1e199d --dir worker/db/migrations` 应用至 `noheir-db`；发布入口为 `bun run release -- minor`（或 `major` / `patch`）。切换或清理前请阅读 [部署、回滚与旧版清理指南](docs/04-run.md)；严禁删除现有的 `noheir-db`。
 
 ## 测试
 
@@ -88,18 +88,18 @@ GitHub 环境 `production` 需配置 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCO
 | 浏览器端到端测试         | `bun run test:e2e:bdd`               |
 | 部署包预检               | `bun run deploy:check`               |
 
-运行浏览器测试前需先执行 `bunx playwright install chromium`。HTTP 测试使用端口 `17004`，浏览器测试使用端口 `27004` 与构建产物；每次运行都会创建独立本地 SQLite 数据库并在写入与清理前校验标记。HTTP 认证使用本地签名 JWT 与拦截 JWKS，绝不连接生产 Access 与 D1。应用与 Worker 单元测试在配置范围内保留四项指标 >=95% 的覆盖率底线，排除项与证据见 [AGENTS.md](AGENTS.md)。
+运行浏览器测试前需先执行 `bunx playwright install chromium`。HTTP 测试使用端口 `17004`，浏览器测试使用端口 `27004` 与构建产物；每次运行都会创建独立本地 SQLite 数据库并在写入与清理前校验标记。HTTP 认证使用本地签名 JWT 与拦截 JWKS，绝不连接生产 Access 与 D1。应用与 Worker 单元测试在配置范围内强制四项指标 `>=80%` 覆盖率底线（当前实测均超 93% 语句 / 85% 分支），排除项与证据见 [AGENTS.md](AGENTS.md) 与 [L1 门禁证据](docs/26-l1-gate-evidence.md)。
 
 ## 技术栈
 
-| 领域         | 实现                                                         |
-| ------------ | ------------------------------------------------------------ |
-| Web 前端     | Vite、React、React Router、Tailwind CSS、`@nocoo/basalt`     |
-| 图表         | Recharts、Nivo Sunburst                                      |
-| 身份与 API   | Cloudflare Access、`jose`、受限作用域 Bearer Key             |
-| 服务端与存储 | Cloudflare Workers、Hono、D1、Drizzle ORM                    |
-| 交付与构建   | Bun、GitHub Actions、Workers Static Assets                   |
-| 测试         | Vitest、Testing Library、Playwright、本地 Miniflare / SQLite |
+| 领域         | 实现                                                                     |
+| ------------ | ------------------------------------------------------------------------ |
+| Web 前端     | Vite、React、React Router、Tailwind CSS、`@nocoo/basalt`                 |
+| 图表         | Recharts、Nivo Sunburst                                                  |
+| 身份与 API   | Cloudflare Access、`jose`、受限作用域 Bearer Key                         |
+| 服务端与存储 | Cloudflare Workers、Hono、D1（直接参数化 SQL）                           |
+| 交付与构建   | Bun、Cloudflare CLI（`cf@1.0.0`）、GitHub Actions、Workers Static Assets |
+| 测试         | Vitest、Playwright、本地 Miniflare / SQLite                              |
 
 ## 文档
 

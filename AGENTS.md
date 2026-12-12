@@ -14,7 +14,7 @@ Docs: [README](README.md) · [Runbook](docs/04-run.md) · [API](docs/api.md) · 
 - Single Worker serves assets, human APIs, `/api/v1` over D1 (no LLM/MCP/OAuth/Next.js/SQL gateway); Worker first; no `workers.dev`/previews.
 - Access checks sig/iss/aud/exp, maps email -> `users.id` (not `sub`); fail closed; no env/loopback/header bypass.
 - Browser writes need same-origin + server owner (ignore headers/body); admin rejects Bearer; `/api/v1` rejects Access.
-- Keys: hash-only, expiring, revocable, R/W/D grants; omit `agent` publicly; sync `docs/api.md` on `/api/v1` changes.
+- Keys: hash-only, expiring, pausable, revocable, R/W/D + commit/export/replace grants; human `/api/audit-events`; omit `agent` publicly; sync `docs/api.md` on `/api/v1` changes.
 - Financial writes need `If-Match` (+ `Idempotency-Key` on `/api/v1`), atomic writes, audit, revisions; reports: inert Markdown, post-delete receipts.
 - CSV import replaces one year of income/expense (transfers separate) in one chunked atomic D1 batch—no pre-delete; JSON != DR.
 - Money: integer cents; parameterize SQLite; Asia/Shanghai dates (writes/fixtures), UTC recurring ends; `CNY`/`USD`/`HKD`, no implicit FX.

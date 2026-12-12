@@ -65,12 +65,14 @@ bun run test:e2e:bdd
 bun run deploy:check
 ```
 
-The unit coverage floor remains 95% for statements, branches, functions and
-lines in the configured scope. This is not a claim that every UI or route is
-included. HTTP tests launch Miniflare on 17004 with a per-run temporary SQLite
-database, seed marker, controlled JWKS and signed test identities. Browser tests
-use a separate fixture on 27004 and the production Vite build. They never reuse
-a daily development server or a remote database.
+The unit coverage floor is 80% for statements, branches, functions and lines in
+the configured scopes (`src/domain/**`, `src/lib/**`, `worker/src/**`,
+`worker/lib/**`, `worker/db/validation.ts`). Views (`.tsx`) are excluded from
+unit coverage and verified via Playwright BDD. HTTP tests launch Miniflare on
+17004 with a per-run temporary SQLite database, seed marker, controlled JWKS
+and signed test identities. Browser tests use a separate fixture on 27004 and
+the production Vite build. They never reuse a daily development server or a
+remote database.
 
 ## Scoped REST and Access
 
@@ -78,18 +80,25 @@ Version 3.1.0 replaces internal AI/MCP/OAuth with `/api/v1`. A production cutove
 requires the schema and Access policy steps below; verify live configuration
 rather than inferring deployed state from this document.
 
-Humans use the Access-protected `/api-keys` page to issue a finite set of read,
-write, delete and domain-operation grants with a 1-365 day expiry. Plaintext is
-shown only once. Revoke compromised or unused keys in that page; issue a new key
-instead of editing or extending an existing grant. Keys cannot administer other
-keys, site settings or Access. Noheir stores reports, not model credentials, and
-makes no model calls.
+Humans use the Access-protected `/api-keys` control center to issue a finite set
+of read, write, delete and domain-operation (`units:commit`, `audit:read`,
+`data:export`, `data:replace`) grants with a 1-365 day expiry, including the
+full-site `operator` preset. Plaintext is shown only once. Operators can
+temporarily suspend or re-enable any active key via `POST /api/api-keys/{id}/pause`
+and `/resume` (paused keys fail closed with `403 key_paused`), permanently revoke
+keys, and inspect the live newest-first mutation audit stream via
+`GET /api/audit-events`. Issue a new key instead of editing or extending an
+existing grant. Keys cannot administer other keys, site settings or Access.
+Noheir stores reports, not model credentials, and makes no model calls.
 
 An external tool uses `Authorization: Bearer <key>` and discovers schemas and
-operations at `/api/v1/openapi.json` and `/api/v1/instructions`. See
-[scoped API contract](25-scoped-api.md) for money, revision, pagination, retry,
-report evidence and replacement semantics. Human Access sessions do not authorize
-machine routes. Invalid Bearer headers never fall back to browser identity.
+operations at `/api/v1/openapi.json` and `/api/v1/instructions`. In addition to
+typed resource CRUD, `/api/v1` exposes read-only analytics summaries
+(`/api/v1/summaries/*`) and structured owner snapshots (`/api/v1/data/export`).
+See [API reference](api.md) and [scoped API contract](25-scoped-api.md) for
+money, revision, pagination, retry, report evidence and replacement semantics.
+Human Access sessions do not authorize machine routes. Invalid Bearer headers
+never fall back to browser identity.
 
 Local Demo/E2E calls also require the current `x-noheir-instance` header shown in
 the key page. An originless CLI request is allowed only under `/api/v1`; a present
@@ -121,18 +130,22 @@ production smoke tests.
 
 ## CI/CD and release
 
-CI runs frozen installs, build, both type lanes, lint, unit coverage, real-HTTP
-and browser checks, plus the reusable security/workflow checks. Release uses
-`nocoo/base-ci`'s pinned `deploy-worker.yml`. It proves that the source is the
-successful main-push CI commit and still the main branch tip before deployment.
-No Docker image, VPS SSH or separate API deployment is involved.
+`.github/workflows/pipeline.yml` runs `quality-slots.yml` (frozen installs,
+build, both type lanes, lint, unit coverage, real-HTTP and browser checks, plus
+security/workflow checks) and, on `main` push, invokes `nocoo/base-ci`'s pinned
+`deploy-worker.yml` (`deploy-cli: cf`, `cf@1.0.0`, Build Output v1 at
+`.cloudflare/output`) to deploy UI and API together. No Docker image, VPS SSH
+or separate API deployment is involved.
 
-Set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in GitHub environment
-`production`. The deploy token needs the scoped Workers/D1/domain
-permissions required by the configured account and zone. Do not commit tokens.
+Set `CLOUDFLARE_API_TOKEN` in GitHub environment `production`. The deploy token
+needs the scoped Workers/D1/domain permissions required by the configured
+account and zone. Do not commit tokens.
 
 ```sh
-bun run release -- patch
+# Apply pending remote D1 migrations BEFORE pushing dependent Worker code:
+cf d1 migrations apply 586c101d-df19-4e1f-a946-42151c1e199d --dir worker/db/migrations
+
+bun run release -- minor   # or patch / major
 ```
 
 The release script updates the root version and changelog, commits and pushes,

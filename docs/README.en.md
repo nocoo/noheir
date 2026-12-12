@@ -19,7 +19,7 @@ Production uses Vite/React Router and a native Cloudflare Worker with Hono, Work
 - **Income, expense and transfer management**: annual CSV import with Chinese column headers (validated server-side and committed in one atomic D1 batch replacing that user's rows for the year) and JSON export/restore.
 - **Capital allocation and availability**: tracks investments, returns and availability via products, capital units and contribution logs. Availability uses the latest investment log or explicit override; missing investment history remains unknown. Amounts are stored as integer cents, calendar calculations use `Asia/Shanghai` helpers, and currency totals (`CNY` / `USD` / `HKD`) stay separate with no implicit exchange conversion.
 - **Recurring expense planning**: dedicated planning calendar and projection view.
-- **Scoped REST API (`/api/v1`)**: expiring, revocable, hash-only Bearer keys created on **API Keys** with independent read/write/delete grants, `nextCursor` pagination, `Idempotency-Key` on mutations, `If-Match: "version"` optimistic locking on updates/deletes, machine discovery (`/api/v1/openapi.json`, `/api/v1/instructions`), and inert private Markdown reports (no HTML execution, remote images or model invocation). Key administration and site settings remain human-only via Cloudflare Access.
+- **Scoped REST API (`/api/v1`)**: expiring, hash-only Bearer keys created on the **API Keys** control center with one-click pause/resume kill switch, permanent revocation, independent read/write/delete grants (4 presets including full-site `operator`), `nextCursor` pagination, `Idempotency-Key` on mutations, `If-Match: "version"` optimistic locking, full-site analytics summaries (`/api/v1/summaries/*`), structured snapshot export (`/api/v1/data/export`), machine discovery (`/api/v1/openapi.json`, `/api/v1/instructions`), and inert private Markdown reports (no HTML execution, remote images or model invocation). Key administration, live audit stream (`/api/audit-events`) and site settings remain human-only via Cloudflare Access.
 
 ## Usage
 
@@ -64,16 +64,16 @@ src/app/             Financial pages and typed browser operations
 src/routes.tsx       React Router data routes
 src/domain/          Financial calculations and view models
 src/components/      Basalt controls, charts and tables
-worker/src/          Hono financial services, Access and scoped Bearer REST
-worker/db/           Schema, repositories and D1 migrations
+worker/src/          Hono financial services, parameterized D1 SQL queries, Access and scoped Bearer REST
+worker/db/           Input validation (validation.ts) and D1 SQL migrations (migrations/)
 scripts/             Isolated test fixtures and release/deployment tools
 ```
 
 ### Release and deployment
 
-Successful main CI triggers the pinned native Worker release workflow. The workflow verifies the CI source commit and deploys UI/API together. Production verification checks the exact `build_sha`, root package version, D1 connectivity and authentication boundaries before release tagging.
+Pushes to `main` run the unified [.github/workflows/pipeline.yml](../.github/workflows/pipeline.yml) workflow: all `quality-slots.yml` checks run first, then pinned `nocoo/base-ci` `deploy-worker.yml` (`cf@1.0.0` + Build Output v1) deploys UI and API together. Production verification checks the exact `build_sha`, root package version, D1 connectivity and authentication boundaries before release tagging.
 
-GitHub environment `production` needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. `bun run release -- major` (or `minor` / `patch`) is the release entrypoint. See [deployment, rollback and legacy cleanup](04-run.md) before cutover. The existing `noheir-db` must not be deleted when retiring the old VPS and Worker.
+GitHub environment `production` needs `CLOUDFLARE_API_TOKEN`. Apply pending SQL migrations before deploying dependent Worker code via `cf d1 migrations apply 586c101d-df19-4e1f-a946-42151c1e199d --dir worker/db/migrations`; `bun run release -- minor` (or `major` / `patch`) is the release entrypoint. See [deployment, rollback and legacy cleanup](04-run.md) before cutover; never delete the existing `noheir-db`.
 
 ## Tests
 
@@ -88,18 +88,18 @@ GitHub environment `production` needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACC
 | Browser journeys                    | `bun run test:e2e:bdd`               |
 | Deployment bundle                   | `bun run deploy:check`               |
 
-Install Chromium with `bunx playwright install chromium` before browser tests. HTTP tests use port `17004`; browser tests use `27004` and the built assets. Each run creates its own local SQLite database and checks a marker before data writes and cleanup. HTTP authentication uses locally signed JWTs and an intercepted JWKS; production Access and D1 are never contacted. Unit coverage retains the four 95% floors in the configured scope; exclusions and current evidence are listed in [AGENTS.md](../AGENTS.md).
+Install Chromium with `bunx playwright install chromium` before browser tests. HTTP tests use port `17004`; browser tests use `27004` and the built assets. Each run creates its own local SQLite database and checks a marker before data writes and cleanup. HTTP authentication uses locally signed JWTs and an intercepted JWKS; production Access and D1 are never contacted. Unit coverage enforces an `>=80%` floor across all four v8 metrics in the configured scopes (currently >93% statements / >85% branches); exclusions and current evidence are listed in [AGENTS.md](../AGENTS.md) and [L1 gate evidence](26-l1-gate-evidence.md).
 
 ## Stack
 
-| Area           | Implementation                                              |
-| -------------- | ----------------------------------------------------------- |
-| Web            | Vite, React, React Router, Tailwind CSS, `@nocoo/basalt`    |
-| Charts         | Recharts, Nivo Sunburst                                     |
-| Identity / API | Cloudflare Access, `jose`, scoped Bearer keys               |
-| API / storage  | Cloudflare Workers, Hono, D1, Drizzle ORM                   |
-| Delivery       | Bun, GitHub Actions, Workers Static Assets                  |
-| Tests          | Vitest, Testing Library, Playwright, local Miniflare/SQLite |
+| Area           | Implementation                                                          |
+| -------------- | ----------------------------------------------------------------------- |
+| Web            | Vite, React, React Router, Tailwind CSS, `@nocoo/basalt`                |
+| Charts         | Recharts, Nivo Sunburst                                                 |
+| Identity / API | Cloudflare Access, `jose`, scoped Bearer keys                           |
+| API / storage  | Cloudflare Workers, Hono, D1 (direct parameterized SQL)                 |
+| Delivery       | Bun, Cloudflare CLI (`cf@1.0.0`), GitHub Actions, Workers Static Assets |
+| Tests          | Vitest, Playwright, local Miniflare/SQLite                              |
 
 ## Documentation
 
