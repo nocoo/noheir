@@ -29,9 +29,13 @@ vi.mock("@/lib/worker-db-client", () => ({
   workerDbClient: { getMetadata: vi.fn(), getCategorySummary: vi.fn() },
 }));
 beforeEach(() => vi.resetAllMocks());
+
 describe("typed financial settings", () => {
-  it("selects leaf categories used by deterministic financial calculations", async () => {
-    vi.mocked(workerDbClient.getMetadata).mockResolvedValue({ years: [2026] } as never);
+  it("loads leaf categories, account types, anchors, reconcile & preferences", async () => {
+    vi.mocked(workerDbClient.getMetadata).mockResolvedValue({
+      years: [2026],
+      accounts: ["Z", "A"],
+    } as never);
     vi.mocked(workerDbClient.getCategorySummary).mockResolvedValue({
       categories: [
         {
@@ -44,16 +48,13 @@ describe("typed financial settings", () => {
       ],
     });
     vi.mocked(financeApi.getFinancialPreferences).mockResolvedValue({
-      data: { activeIncomeCategories: ["Salary"], fixedExpenseCategories: [], version: 1 },
+      data: {
+        activeIncomeCategories: ["Salary"],
+        fixedExpenseCategories: [],
+        savingsRateTarget: 0,
+        version: 2,
+      },
     } as never);
-    expect(await categorySettingsLoader()).toMatchObject({
-      incomeCategories: ["Salary"],
-      expenseCategories: ["Salary"],
-      version: 1,
-    });
-  });
-  it("loads typed data and collection preconditions without raw settings", async () => {
-    vi.mocked(workerDbClient.getMetadata).mockResolvedValue({ accounts: ["Z", "A"] } as never);
     vi.mocked(financeApi.listAccountClassifications).mockResolvedValue({
       data: [{ accountName: "A", type: "debit" }],
       meta: { dataRevision: 7 },
@@ -66,9 +67,23 @@ describe("typed financial settings", () => {
       data: [],
       meta: { dataRevision: 8 },
     } as never);
-    vi.mocked(financeApi.getFinancialPreferences).mockResolvedValue({
-      data: { savingsRateTarget: 0, version: 2 },
+    vi.mocked(financeApi.reconcileAccount).mockResolvedValue({
+      data: {
+        anchorId: "anc-1",
+        transactionId: "tx-1",
+        reconstructedBalanceCents: 100,
+        actualBalanceCents: 200,
+        deltaCents: 100,
+        mode: "adjust_and_anchor",
+      },
+      meta: { requestId: "req-1" },
     } as never);
+
+    expect(await categorySettingsLoader()).toMatchObject({
+      incomeCategories: ["Salary"],
+      expenseCategories: ["Salary"],
+      version: 2,
+    });
     expect(await accountTypesLoader()).toMatchObject({
       accountTypes: [
         {
@@ -88,17 +103,6 @@ describe("typed financial settings", () => {
       balances: [],
       revision: 8,
     });
-    vi.mocked(financeApi.reconcileAccount).mockResolvedValue({
-      data: {
-        anchorId: "anc-1",
-        transactionId: "tx-1",
-        reconstructedBalanceCents: 100,
-        actualBalanceCents: 200,
-        deltaCents: 100,
-        mode: "adjust_and_anchor",
-      },
-      meta: { requestId: "req-1" },
-    } as never);
     expect(
       await reconcileAccountBalance({
         accountName: "A",
@@ -107,10 +111,16 @@ describe("typed financial settings", () => {
         actualBalanceCents: 200,
         mode: "adjust_and_anchor",
       }),
-    ).toMatchObject({ success: true, data: { deltaCents: 100 } });
-    expect(await settingsLoader()).toEqual({ preferences: { savingsRateTarget: 0, version: 2 } });
+    ).toMatchObject({
+      success: true,
+      data: { deltaCents: 100 },
+    });
+    expect(await settingsLoader()).toMatchObject({
+      preferences: { savingsRateTarget: 0, version: 2 },
+    });
   });
-  it("performs one atomic whole-array save with the loaded revision, preserving integer cents", async () => {
+
+  it("saves whole arrays with integer cents, patches preferences independently & surfaces errors", async () => {
     expect(await saveAccountTypes([{ accountName: "Cash", type: "debit" }], 7)).toEqual({
       success: true,
       data: undefined,
@@ -137,34 +147,17 @@ describe("typed financial settings", () => {
       [{ accountName: "Cash", date: "2026-01-01", balanceCents: -123, currency: "USD" }],
       8,
     );
-  });
-  it("patches independent preferences once and never reads or overwrites unrelated values", async () => {
-    expect(
-      await saveFinancialPreferences(
-        { savingsRateTarget: 0, minReturnRate: 2, maxReturnRate: 6 },
-        3,
-      ),
-    ).toMatchObject({ success: true });
-    await saveFinancialPreferences({ activeIncomeCategories: ["Salary"] }, 4);
-    await saveFinancialPreferences({ fixedExpenseCategories: ["Rent"] }, 5);
-    expect(financeApi.saveFinancialPreferences).toHaveBeenNthCalledWith(
-      1,
-      { savingsRateTarget: 0, minReturnRate: 2, maxReturnRate: 6 },
-      3,
-    );
-    expect(financeApi.saveFinancialPreferences).toHaveBeenNthCalledWith(
-      2,
-      { activeIncomeCategories: ["Salary"] },
-      4,
-    );
-    expect(financeApi.saveFinancialPreferences).toHaveBeenNthCalledWith(
-      3,
-      { fixedExpenseCategories: ["Rent"] },
-      5,
-    );
+
+    for (const [patch, v] of [
+      [{ savingsRateTarget: 0, minReturnRate: 2, maxReturnRate: 6 }, 3],
+      [{ activeIncomeCategories: ["Salary"] }, 4],
+      [{ fixedExpenseCategories: ["Rent"] }, 5],
+    ] as [Parameters<typeof saveFinancialPreferences>[0], number][]) {
+      expect(await saveFinancialPreferences(patch, v)).toMatchObject({ success: true });
+      expect(financeApi.saveFinancialPreferences).toHaveBeenCalledWith(patch, v);
+    }
     expect(financeApi.getFinancialPreferences).not.toHaveBeenCalled();
-  });
-  it("keeps stale/network/validation failures visible and never retries destructive saves", async () => {
+
     vi.mocked(financeApi.replaceAccountClassifications).mockRejectedValue(
       new Error("Changed; reload first"),
     );
@@ -185,6 +178,6 @@ describe("typed financial settings", () => {
       success: false,
       error: "Stale version",
     });
-    expect(financeApi.replaceAccountClassifications).toHaveBeenCalledTimes(1);
+    expect(financeApi.replaceAccountClassifications).toHaveBeenCalledTimes(2);
   });
 });

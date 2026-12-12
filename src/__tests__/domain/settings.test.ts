@@ -25,7 +25,7 @@ import {
 } from "@/domain/settings";
 
 describe("settings domain", () => {
-  test("account-types merge, updates, grouping & anchor grouping", () => {
+  test("account types, anchors, api keys & financial helpers", () => {
     expect(
       mergeAccountNames(
         ["B", "A"],
@@ -58,17 +58,15 @@ describe("settings domain", () => {
         ],
       ),
     ).toMatchObject({ debit: ["A"], unclassified: ["B"], credit: [] });
-    const grouped = groupAnchorsByAccount([
-      { accountName: "A", date: "2024-01-01", balance: 100 },
-      { accountName: "A", date: "2024-01-10", balance: 150 },
-    ]);
-    expect(grouped.A?.[0]?.date).toBe("2024-01-10");
-  });
+    expect(
+      groupAnchorsByAccount([
+        { accountName: "A", date: "2024-01-01", balance: 100 },
+        { accountName: "A", date: "2024-01-10", balance: 150 },
+      ]).A?.[0]?.date,
+    ).toBe("2024-01-10");
 
-  test("api-keys presets, validation & status precedence", () => {
     for (const preset of Object.values(KEY_PRESETS)) {
-      expect(preset.length).toBeGreaterThan(0);
-      expect(new Set(preset).size).toBe(preset.length);
+      expect(preset.length > 0 && new Set(preset).size === preset.length).toBe(true);
       expect(preset.every((s) => API_SCOPES.includes(s))).toBe(true);
       expect(preset.some((s) => s.endsWith(":delete") || s === "data:replace")).toBe(false);
     }
@@ -89,25 +87,22 @@ describe("settings domain", () => {
     ]);
     expect(toggleScope(["analyses:read"], "analyses:read")).toEqual([]);
     const key = { expiresAt: "2026-10-21T00:00:00Z", revokedAt: null } as ApiKeyInfo;
-    expect(getKeyStatus(key, Date.parse("2026-10-20T00:00:00Z"))).toBe("active");
-    expect(getKeyStatus(key, Date.parse(key.expiresAt))).toBe("expired");
-    expect(
+    expect([
+      getKeyStatus(key, Date.parse("2026-10-20T00:00:00Z")),
+      getKeyStatus(key, Date.parse(key.expiresAt)),
       getKeyStatus(
         { ...key, revokedAt: "2026-10-19T00:00:00Z" },
         Date.parse("2026-10-20T00:00:00Z"),
       ),
-    ).toBe("revoked");
-  });
+    ]).toEqual(["active", "expired", "revoked"]);
 
-  test("categories, return-rate & savings-rate helpers", () => {
     expect(toggleFixedExpenseCategory([], "房贷")).toEqual(["房贷"]);
     expect(toggleFixedExpenseCategory(["房贷", "保险"], "房贷")).toEqual(["保险"]);
     expect(getExpenseTypeDescription(true)).toContain("必须");
     expect(getExpenseTypeDescription(false)).toContain("控制");
     expect(toggleActiveIncomeCategory([], "工资")).toEqual(["工资"]);
     expect(toggleActiveIncomeCategory(["工资", "奖金"], "工资")).toEqual(["奖金"]);
-    expect(getIncomeTypeDescription(true)).toBeTruthy();
-    expect(getIncomeTypeDescription(false)).toBeTruthy();
+    expect(Boolean(getIncomeTypeDescription(true) && getIncomeTypeDescription(false))).toBe(true);
     expect([
       clampMinReturnRate(-1),
       clampMinReturnRate(20),
@@ -120,11 +115,9 @@ describe("settings domain", () => {
       getReturnRateStatus(3, 1, 5),
       getReturnRateStatus(8, 1, 5),
     ]).toEqual(["low", "normal", "high"]);
-    expect(
-      ["low", "normal", "high"]
-        .map((s) => getReturnRateTextClass(s as "low" | "normal" | "high"))
-        .every(Boolean),
-    ).toBe(true);
+    expect((["low", "normal", "high"] as const).map(getReturnRateTextClass).every(Boolean)).toBe(
+      true,
+    );
     expect(DEFAULT_MIN_RETURN_RATE).toBeLessThan(DEFAULT_MAX_RETURN_RATE);
     expect([
       clampSavingsRate(-10),

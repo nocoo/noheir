@@ -1,63 +1,45 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { cleanupUser } from "./helpers/cleanup";
-import { api, rawFetch, TEST_USER_A } from "./helpers/client";
+import { delA, getA, postA, rawFetch, TEST_USER_A } from "./helpers/client";
 import { makeContributionLog, makeProduct, makeUnit } from "./helpers/seed";
 
-beforeEach(async () => {
-  await cleanupUser(TEST_USER_A);
-});
+beforeEach(() => cleanupUser(TEST_USER_A));
 
 describe("E2E: Products, units, atomic commit, contribution logs & recurring plan", () => {
   test("products, units, atomic commit & contribution logs lifecycle", async () => {
-    const { product: p1 } = await api<{ product: { id: string; version: number } }>({
-      method: "POST",
-      path: "/api/products",
-      userId: TEST_USER_A,
-      body: makeProduct({ name: "Prod 1" }),
-    });
-    const { product: p2 } = await api<{ product: { id: string; version: number } }>({
-      method: "POST",
-      path: "/api/products",
-      userId: TEST_USER_A,
-      body: makeProduct({ name: "Prod 2", code: "P2" }),
-    });
+    const { product: p1 } = await postA<{ product: { id: string; version: number } }>(
+      "/api/products",
+      makeProduct({ name: "Prod 1" }),
+    );
+    const { product: p2 } = await postA<{ product: { id: string; version: number } }>(
+      "/api/products",
+      makeProduct({ name: "Prod 2", code: "P2" }),
+    );
+    const { unit } = await postA<{ unit: { id: string; version: number } }>(
+      "/api/units",
+      makeUnit({ productId: p1.id, amountCents: 100000 }),
+    );
+    expect((await getA<{ units: unknown[] }>("/api/units?with_products=true")).units).toHaveLength(
+      1,
+    );
 
-    const { unit } = await api<{ unit: { id: string; version: number; amountCents: number } }>({
-      method: "POST",
-      path: "/api/units",
-      userId: TEST_USER_A,
-      body: makeUnit({ productId: p1.id, amountCents: 100000 }),
-    });
-    const list = await api<{ units: unknown[] }>({
-      path: "/api/units?with_products=true",
-      userId: TEST_USER_A,
-    });
-    expect(list.units).toHaveLength(1);
-
-    // Atomic commit: switch product + set available date; stale If-Match rejected
-    const snapshot = await api<{ version: number; expected: Record<string, unknown> }>({
-      path: `/api/units/${unit.id}/logs`,
-      userId: TEST_USER_A,
-    });
+    const snap = await getA<{ version: number; expected: Record<string, unknown> }>(
+      `/api/units/${unit.id}/logs`,
+    );
     expect(
       (
         await rawFetch({
           method: "POST",
           path: `/api/units/${unit.id}/commit`,
-          userId: TEST_USER_A,
-          version: snapshot.version + 9,
-          body: { expected: snapshot.expected, metadata: { unitNote: "stale" } },
+          version: snap.version + 9,
+          body: { expected: snap.expected, metadata: { unitNote: "stale" } },
         })
       ).status,
     ).toBe(412);
-
-    const committed = await api<{ unit: { version: number; productId: string } }>({
-      method: "POST",
-      path: `/api/units/${unit.id}/commit`,
-      userId: TEST_USER_A,
-      version: snapshot.version,
-      body: {
-        expected: snapshot.expected,
+    const committed = await postA<{ unit: { version: number; productId: string } }>(
+      `/api/units/${unit.id}/commit`,
+      {
+        expected: snap.expected,
         operations: [
           { kind: "switch_product", toProductId: p2.id, pnlCents: 1200 },
           { kind: "set_available_date", availableDate: "2026-08-01" },
@@ -65,52 +47,37 @@ describe("E2E: Products, units, atomic commit, contribution logs & recurring pla
         operationDate: "2026-04-15",
         commitNote: "rebalance",
       },
-    });
+      snap.version,
+    );
     expect(committed.unit.productId).toBe(p2.id);
 
-    // Contribution log create, search, soft-delete, restore
-    const { log } = await api<{ log: { id: string; version: number } }>({
-      method: "POST",
-      path: "/api/contribution-logs",
-      userId: TEST_USER_A,
-      body: makeContributionLog({ unitId: unit.id, productId: p2.id }),
-    });
-    const searched = await api<{ total: number }>({
-      method: "POST",
-      path: "/api/contribution-logs/search",
-      userId: TEST_USER_A,
-      body: { unitId: unit.id },
-    });
-    expect(searched.total).toBeGreaterThan(0);
-
-    await api({
-      method: "DELETE",
-      path: `/api/contribution-logs/${log.id}`,
-      version: log.version,
-      userId: TEST_USER_A,
-    });
-    const restored = await api<{ log: { deletedAt: number | null } }>({
-      method: "POST",
-      path: `/api/contribution-logs/${log.id}/restore`,
-      version: log.version + 1,
-      userId: TEST_USER_A,
-      body: {},
-    });
-    expect(restored.log.deletedAt).toBeNull();
+    const { log } = await postA<{ log: { id: string; version: number } }>(
+      "/api/contribution-logs",
+      makeContributionLog({ unitId: unit.id, productId: p2.id }),
+    );
+    expect(
+      (await postA<{ total: number }>("/api/contribution-logs/search", { unitId: unit.id })).total,
+    ).toBeGreaterThan(0);
+    await delA(`/api/contribution-logs/${log.id}`, log.version);
+    expect(
+      (
+        await postA<{ log: { deletedAt: number | null } }>(
+          `/api/contribution-logs/${log.id}/restore`,
+          {},
+          log.version + 1,
+        )
+      ).log.deletedAt,
+    ).toBeNull();
   });
 
   test("expense categories and recurring expenses state machine guard", async () => {
-    const { category } = await api<{ category: { id: string; version: number } }>({
-      method: "POST",
-      path: "/api/expense-categories",
-      userId: TEST_USER_A,
-      body: { name: "订阅", colorToken: "chart-2" },
-    });
-    const { rule } = await api<{ rule: { id: string; version: number; status: string } }>({
-      method: "POST",
-      path: "/api/recurring-expenses",
-      userId: TEST_USER_A,
-      body: {
+    const { category } = await postA<{ category: { id: string; version: number } }>(
+      "/api/expense-categories",
+      { name: "订阅", colorToken: "chart-2" },
+    );
+    const { rule } = await postA<{ rule: { id: string; version: number; status: string } }>(
+      "/api/recurring-expenses",
+      {
         name: "Cloud",
         amountCents: 9900,
         currency: "CNY",
@@ -119,52 +86,27 @@ describe("E2E: Products, units, atomic commit, contribution logs & recurring pla
         dayOfMonth: 5,
         startDate: "2026-01-01",
       },
-    });
+    );
     expect(rule.status).toBe("active");
-
-    // active -> pause -> resume -> end; ended cannot resume
-    await api({
-      method: "POST",
-      path: `/api/recurring-expenses/${rule.id}/state`,
-      version: 1,
-      userId: TEST_USER_A,
-      body: { transition: "pause" },
-    });
-    await api({
-      method: "POST",
-      path: `/api/recurring-expenses/${rule.id}/state`,
-      version: 2,
-      userId: TEST_USER_A,
-      body: { transition: "resume" },
-    });
-    await api({
-      method: "POST",
-      path: `/api/recurring-expenses/${rule.id}/state`,
-      version: 3,
-      userId: TEST_USER_A,
-      body: { transition: "end" },
-    });
+    for (const [transition, v] of [
+      ["pause", 1],
+      ["resume", 2],
+      ["end", 3],
+    ] as const)
+      await postA(`/api/recurring-expenses/${rule.id}/state`, { transition }, v);
     expect(
       (
         await rawFetch({
           method: "POST",
           path: `/api/recurring-expenses/${rule.id}/state`,
           version: 4,
-          userId: TEST_USER_A,
           body: { transition: "resume" },
         })
       ).status,
     ).toBe(409);
-
     expect(
-      (
-        await rawFetch({
-          method: "DELETE",
-          path: `/api/recurring-expenses/${rule.id}`,
-          version: 4,
-          userId: TEST_USER_A,
-        })
-      ).status,
+      (await rawFetch({ method: "DELETE", path: `/api/recurring-expenses/${rule.id}`, version: 4 }))
+        .status,
     ).toBe(204);
     expect(
       (
@@ -172,7 +114,6 @@ describe("E2E: Products, units, atomic commit, contribution logs & recurring pla
           method: "DELETE",
           path: `/api/expense-categories/${category.id}`,
           version: 1,
-          userId: TEST_USER_A,
         })
       ).status,
     ).toBe(204);

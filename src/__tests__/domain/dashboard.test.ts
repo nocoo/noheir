@@ -66,7 +66,7 @@ const makeTr = (over: Partial<DomainTransfer> = {}): DomainTransfer => ({
   note: "转账",
   ...over,
 });
-const sampleTx: DomainTransaction[] = [
+const sampleTx = [
   makeTx(),
   makeTx({
     id: "t2",
@@ -89,7 +89,7 @@ const sampleTx: DomainTransaction[] = [
 ];
 
 describe("dashboard domain", () => {
-  test("account analysis summaries, groups, pie & chart data", () => {
+  test("account analysis, detail entries & anchors", () => {
     const data = buildAccountData(sampleTx);
     expect(data.find((i) => i.name === "平安-主卡")).toMatchObject({
       income: 1000,
@@ -104,14 +104,14 @@ describe("dashboard domain", () => {
     expect(buildPieData(data, 99)[0]?.name).toBe("其他");
     expect(buildPieData([], 1)).toEqual([]);
     expect(buildChartData(data)[0]).toHaveProperty("income");
-  });
 
-  test("account detail entries & anchors", () => {
     const entries = buildBalanceEntries(sampleTx.slice(0, 2), [makeTr()]);
     expect(entries).toHaveLength(4);
     expect(buildUniqueAccounts(entries)).toContain("平安-主卡");
-    expect(buildAccountDetailData(entries, "", 2024, []).summary).toBeNull();
-    expect(buildAccountDetailData(entries, "不存在", 2024, []).summary).toBeNull();
+    expect([
+      buildAccountDetailData(entries, "", 2024, []).summary,
+      buildAccountDetailData(entries, "不存在", 2024, []).summary,
+    ]).toEqual([null, null]);
     expect(buildAccountDetailData(entries, "平安-主卡", 2024, undefined).summary).toMatchObject({
       totalIncome: 1000,
       totalExpense: 200,
@@ -138,17 +138,25 @@ describe("dashboard domain", () => {
       activeIncome: 1000,
       passiveIncome: 500,
     });
-    expect(buildFreedomSummary(200, 500).isFree).toBe(true);
-    expect(buildFreedomSummary(0, 0).freedomRatio).toBe(0);
-    expect(buildReduceExpenseScenario(1000, 800, 20).isAchieved).toBe(true);
-    expect(buildReduceExpenseScenario(0, 0, 20).percentage).toBe(0);
-    expect(buildIncreaseIncomeScenario(1000, 500, 100).isAchieved).toBe(true);
-    expect(buildIncreaseIncomeScenario(0, 500, 50).percentage).toBe(0);
-
-    expect(buildSafeMonthlyData([])).toEqual([]);
-    expect(buildSafeTotalIncome(Number.NaN)).toBe(0);
-    expect(buildFinancialHealthResult([], [], 0, []).maxScore).toBe(100);
-    expect([buildSavingsRate(0, 100), buildSavingsRate(1000, 200)]).toEqual([0, 80]);
+    expect([buildFreedomSummary(200, 500).isFree, buildFreedomSummary(0, 0).freedomRatio]).toEqual([
+      true,
+      0,
+    ]);
+    expect([
+      buildReduceExpenseScenario(1000, 800, 20).isAchieved,
+      buildReduceExpenseScenario(0, 0, 20).percentage,
+    ]).toEqual([true, 0]);
+    expect([
+      buildIncreaseIncomeScenario(1000, 500, 100).isAchieved,
+      buildIncreaseIncomeScenario(0, 500, 50).percentage,
+    ]).toEqual([true, 0]);
+    expect([
+      buildSafeMonthlyData([]),
+      buildSafeTotalIncome(Number.NaN),
+      buildFinancialHealthResult([], [], 0, []).maxScore,
+      buildSavingsRate(0, 100),
+      buildSavingsRate(1000, 200),
+    ]).toEqual([[], 0, 100, 0, 80]);
 
     const sr = buildSavingsRateChartData([
       { month: "1月", income: 1000, expense: 400, balance: 600 },
@@ -160,27 +168,30 @@ describe("dashboard domain", () => {
     expect(
       buildSavingsRateSummary(buildSavingsRateChartData([]).totals, 30).annualSavingsRate,
     ).toBe(0);
-
-    expect(
+    expect([
       sumCurrency([
         { amount: 10, currency: "CNY" },
         { amount: 200, currency: "USD" },
         { amount: -2, currency: "CNY" },
       ]),
-    ).toBe(8);
-    expect(sumCurrency([{ amount: 200, currency: "USD" }], "USD")).toBe(200);
-    expect(sumCurrency([], "HKD")).toBe(0);
+      sumCurrency([{ amount: 200, currency: "USD" }], "USD"),
+      sumCurrency([], "HKD"),
+    ]).toEqual([8, 200, 0]);
 
     const inc = buildFilteredTransactions(sampleTx, "income");
-    expect(inc).toHaveLength(2);
-    expect(buildTotalAmount(inc)).toBe(1500);
-    expect(buildTopTransactions(sampleTx, 1)).toHaveLength(1);
-    expect(buildTransactionLabels("income").total).toBe("总收入");
-    expect(buildTransactionLabels("expense").total).toBe("总支出");
+    expect([inc.length, buildTotalAmount(inc), buildTopTransactions(sampleTx, 1).length]).toEqual([
+      2, 1500, 1,
+    ]);
+    expect([
+      buildTransactionLabels("income").total,
+      buildTransactionLabels("expense").total,
+    ]).toEqual(["总收入", "总支出"]);
     const m = [{ month: "1月", income: 1000, expense: 200, balance: 800 }];
-    expect(buildAverageMonthly(buildMonthlyFiltered(m, "income"), "income")).toBe(1000);
-    expect(buildAverageMonthly(buildMonthlyFiltered(m, "expense"), "expense")).toBe(200);
-    expect(buildAverageMonthly([], "expense")).toBe(0);
+    expect([
+      buildAverageMonthly(buildMonthlyFiltered(m, "income"), "income"),
+      buildAverageMonthly(buildMonthlyFiltered(m, "expense"), "expense"),
+      buildAverageMonthly([], "expense"),
+    ]).toEqual([1000, 200, 0]);
 
     const yvy = buildYearVsYearData(
       [

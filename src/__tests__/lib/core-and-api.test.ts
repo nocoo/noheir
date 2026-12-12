@@ -37,10 +37,9 @@ import { WorkerDbClient } from "@/lib/worker-db-client";
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("palette, chart-config, local-date & navigation", () => {
-  test("palette tokens, color helpers & hashing", () => {
-    expect(CHART_TOKENS).toHaveLength(24);
-    expect(CHART_COLORS).toHaveLength(24);
+describe("core utilities, theme bootstrap & WorkerDbClient", () => {
+  test("palette, chart-config, local-date, navigation & basalt theme", () => {
+    expect([CHART_TOKENS.length, CHART_COLORS.length]).toEqual([24, 24]);
     expect(withAlpha("chart-1", 0.5)).toBe("hsl(var(--chart-1) / 0.5)");
     expect(shadeChartColor("chart-1", 5)).toContain("calc(l + 5)");
     expect(chartVar("chart-1")).toBe("hsl(var(--chart-1))");
@@ -65,22 +64,21 @@ describe("palette, chart-config, local-date & navigation", () => {
     ])
       expect(tok).toMatch(/^chart-/);
     expect(strategyColor("长期理财")).toContain("var(--");
-  });
 
-  test("chart-config, local-date, navigation & basalt theme bootstrap", () => {
-    expect(formatCurrency(1234.56)).toBe("¥1,234.56");
-    expect(formatCurrencyFull(1234.56)).toBe("¥1,234.56");
-    expect(formatCurrencyK(15000)).toBe("¥15.00k");
-    expect(formatCents(12345, "CNY", true)).toBe("+CNY 123.45");
-    expect(formatCents(-500, "USD")).toBe("-USD 5.00");
+    expect([
+      formatCurrency(1234.56),
+      formatCurrencyFull(1234.56),
+      formatCurrencyK(15000),
+      formatCents(12345, "CNY", true),
+      formatCents(-500, "USD"),
+    ]).toEqual(["¥1,234.56", "¥1,234.56", "¥15.00k", "+CNY 123.45", "-USD 5.00"]);
     expect(formatDate("2026-03-15")).toContain("2026");
-
-    expect(getLocalDateString(new Date("2026-04-10T18:00:00Z"))).toBe("2026-04-11");
-    expect(formatOperationDate("2026-04-10T12:00:00Z")).toBe("2026-04-10");
-    expect(formatOperationDate("")).toBe("");
-
-    expect(FEATURE_PLAN_CALENDAR).toBe(true);
-    expect(NAV_GROUPS.some((g) => g.label === "资金计划")).toBe(true);
+    expect([
+      getLocalDateString(new Date("2026-04-10T18:00:00Z")),
+      formatOperationDate("2026-04-10T12:00:00Z"),
+      formatOperationDate(""),
+    ]).toEqual(["2026-04-11", "2026-04-10", ""]);
+    expect(FEATURE_PLAN_CALENDAR && NAV_GROUPS.some((g) => g.label === "资金计划")).toBe(true);
     expect([
       isNavItemActive("/", "/"),
       isNavItemActive("/funds", "/"),
@@ -120,16 +118,15 @@ describe("palette, chart-config, local-date & navigation", () => {
     );
     expect(css).toContain('--basalt-font-sans: "Inter Variable"');
   });
-});
 
-describe("transaction-mappers & WorkerDbClient boundary", () => {
-  test("parseTags, toDomainTransaction, toDomainTransfer & buildMonthlyData", () => {
-    expect(parseTags(["a", 1, "b"])).toEqual(["a", "b"]);
-    expect(parseTags('["a","b"]')).toEqual(["a", "b"]);
-    expect(parseTags("{}")).toEqual([]);
-    expect(parseTags("bad-json")).toEqual([]);
-    expect(parseTags(null)).toEqual([]);
-
+  test("transaction-mappers & WorkerDbClient If-Match guard", async () => {
+    expect([
+      parseTags(["a", 1, "b"]),
+      parseTags('["a","b"]'),
+      parseTags("{}"),
+      parseTags("bad"),
+      parseTags(null),
+    ]).toEqual([["a", "b"], ["a", "b"], [], [], []]);
     const tx = toDomainTransaction({
       id: "t1",
       date: "2026-03-10",
@@ -151,23 +148,24 @@ describe("transaction-mappers & WorkerDbClient boundary", () => {
       currency: "CNY",
       secondaryCategory: null,
     });
-    const tr = toDomainTransfer({
-      id: "tr1",
-      date: "2026-03-10",
-      year: 2026,
-      month: 3,
-      day: 10,
-      primaryCategory: "转账",
-      secondaryCategory: "内部",
-      transactionType: "转出",
-      inflowAmountCents: 1000,
-      outflowAmountCents: 500,
-      account: "招行",
-      currency: "CNY",
-      tags: '["a"]',
-      note: "t",
-    });
-    expect(tr).toMatchObject({ inflowAmount: 10, outflowAmount: 5 });
+    expect(
+      toDomainTransfer({
+        id: "tr1",
+        date: "2026-03-10",
+        year: 2026,
+        month: 3,
+        day: 10,
+        primaryCategory: "转账",
+        secondaryCategory: "内部",
+        transactionType: "转出",
+        inflowAmountCents: 1000,
+        outflowAmountCents: 500,
+        account: "招行",
+        currency: "CNY",
+        tags: '["a"]',
+        note: "t",
+      }),
+    ).toMatchObject({ inflowAmount: 10, outflowAmount: 5 });
     expect(toDomainTransfer({ id: "tr2", date: "2026-03-10" })).toMatchObject({
       inflowAmount: 0,
       outflowAmount: 0,
@@ -175,9 +173,7 @@ describe("transaction-mappers & WorkerDbClient boundary", () => {
     expect(
       buildMonthlyData([tx, { ...tx, id: "t2", type: "income", amount: 100 }])[2],
     ).toMatchObject({ income: 100, expense: 35.5, balance: 64.5 });
-  });
 
-  test("WorkerDbClient enforces numeric If-Match and recurring endpoints", async () => {
     const mockFetch = vi.fn().mockImplementation(
       async () =>
         new Response(

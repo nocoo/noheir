@@ -6,19 +6,18 @@ import {
   type ApiScope,
 } from "../../../src/domain/api-contract";
 import { cleanupUser } from "./helpers/cleanup";
-import { api, BASE_URL, rawFetch, TEST_USER_A, TEST_USER_B } from "./helpers/client";
+import { BASE_URL, delA, postA, rawFetch, TEST_USER_A, TEST_USER_B } from "./helpers/client";
 import { makeProduct } from "./helpers/seed";
 
-async function issue(scopes: readonly ApiScope[] = API_SCOPES, userId = TEST_USER_A) {
-  return (
-    await api<ApiEnvelope<{ id: string; token: string }>>({
-      path: "/api/api-keys",
-      method: "POST",
+const issue = async (scopes: readonly ApiScope[] = API_SCOPES, userId = TEST_USER_A) =>
+  (
+    await postA<ApiEnvelope<{ id: string; token: string }>>(
+      "/api/api-keys",
+      { label: "E2E key", scopes, expiresInDays: 1 },
+      undefined,
       userId,
-      body: { label: "E2E key", scopes, expiresInDays: 1 },
-    })
+    )
   ).data;
-}
 
 const v1 = (
   token: string,
@@ -76,49 +75,39 @@ describe("E2E: Scoped /api/v1 boundary over live Worker", () => {
     expect(spec.openapi).toBe("3.1.0");
     expect(Object.keys(spec.paths).some((p) => p.includes("agent"))).toBe(false);
 
-    // Access cookie/JWT cannot enter /api/v1; Bearer cannot enter human admin routes
-    for (const p of ["/api/v1/me", "/api/v1/transactions"]) {
-      expect((await rawFetch({ path: p })).status).toBe(401);
-    }
-
+    for (const path of ["/api/v1/me", "/api/v1/transactions"])
+      expect((await rawFetch({ path })).status).toBe(401);
     const key = await issue();
     for (const [p, m, allow] of [
       ["/me", "POST", "GET"],
       ["/summaries/cash-flow", "POST", "GET"],
       ["/financial-preferences", "POST", "PATCH"],
-    ]) {
-      const r = await v1(key.token, p ?? "", m);
+    ] as const) {
+      const r = await v1(key.token, p, m);
       expect(r.status).toBe(405);
       expect(r.headers.get("allow")).toContain(allow);
     }
-    for (const p of ["/api/api-keys", "/api/settings"]) {
+    for (const path of ["/api/api-keys", "/api/settings"])
       expect(
-        (await rawFetch({ path: p, headers: { Authorization: `Bearer ${key.token}` } })).status,
+        (await rawFetch({ path, headers: { Authorization: `Bearer ${key.token}` } })).status,
       ).toBe(401);
-    }
 
-    // Revocation blocks subsequent calls
-    await api({ path: `/api/api-keys/${key.id}`, method: "DELETE", userId: TEST_USER_A });
+    await delA(`/api/api-keys/${key.id}`);
     expect((await v1(key.token, "/me")).status).toBe(401);
   });
 
   test("idempotency replay, If-Match concurrency, audit cursors, reports & balance sheet", async () => {
     const key = await issue();
     const other = await issue();
-
-    // Idempotency replay returns identical receipt; payload conflict returns 409
     const idem = crypto.randomUUID();
     const first = await v1Write(key.token, "/transactions", tx("Main"), "POST", undefined, idem);
     expect(first.status).toBe(201);
     const created = (await first.json()) as ApiEnvelope<ApiMutation>;
     const replay = await v1Write(key.token, "/transactions", tx("Main"), "POST", undefined, idem);
-    expect(replay.status).toBe(201);
-    expect((await replay.json()).data.id).toBe(created.data.id);
+    expect([replay.status, (await replay.json()).data.id]).toEqual([201, created.data.id]);
     expect(
       (await v1Write(key.token, "/transactions", tx("Diff"), "POST", undefined, idem)).status,
     ).toBe(409);
-
-    // Patch with stale vs matching If-Match
     expect(
       (await v1Write(key.token, `/transactions/${created.data.id}`, { note: "x" }, "PATCH", 9))
         .status,
@@ -128,8 +117,7 @@ describe("E2E: Scoped /api/v1 boundary over live Worker", () => {
         .status,
     ).toBe(200);
 
-    // Audit cursor binds caller and detects new events
-    await api({ path: "/api/products", method: "POST", userId: TEST_USER_A, body: makeProduct() });
+    await postA("/api/products", makeProduct());
     const page1 = (await (await v1(key.token, "/audit-events?limit=1")).json()) as ApiEnvelope<
       unknown[]
     >;
@@ -137,7 +125,6 @@ describe("E2E: Scoped /api/v1 boundary over live Worker", () => {
     const cursorUrl = `/audit-events?limit=1&cursor=${encodeURIComponent(page1.meta.nextCursor ?? "")}`;
     expect((await v1(other.token, cursorUrl)).status).toBe(400);
 
-    // Analysis report creation invalidates audit cursor
     const rep = await v1Write(key.token, "/analyses", {
       title: "E2E Report",
       markdown: "# Summary",
@@ -149,8 +136,6 @@ describe("E2E: Scoped /api/v1 boundary over live Worker", () => {
     });
     expect(rep.status).toBe(201);
     expect((await v1(key.token, cursorUrl)).status).toBe(409);
-
-    // Balance sheet + cash flow summary work end-to-end
     expect(
       (
         await v1(

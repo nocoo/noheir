@@ -60,25 +60,25 @@ vi.mock("@/lib/worker-db-client", () => ({
 
 beforeEach(() => vi.resetAllMocks());
 
-describe("deployment & retirement architectural invariants", () => {
-  test("cloudflare.config enforces runWorkerFirst, no workersDev/previews, no local bypass", () => {
+describe("architectural invariants, actions & single-currency guards", () => {
+  test("cloudflare.config & retirement boundaries hold", () => {
     const w = cloudflareConfig.worker;
     const env = w?.env as Record<string, { value?: string }> | undefined;
-    expect(w?.assets?.runWorkerFirst).toBe(true);
-    expect(w?.workersDev).toBe(false);
-    expect(w?.previewUrls).toBe(false);
-    expect(env?.ENVIRONMENT?.value).toBe("production");
+    expect([
+      w?.assets?.runWorkerFirst,
+      w?.workersDev,
+      w?.previewUrls,
+      env?.ENVIRONMENT?.value,
+    ]).toEqual([true, false, false, "production"]);
     expect(env).not.toHaveProperty("LOCAL_USER_EMAIL");
     expect(env?.CF_ACCESS_AUD?.value).toBe(
       "19d100ea22080f644154aad7b35785c1381874d27dec7fd238a2cb8fd7d640ee",
     );
     expect(cloudflareConfig).not.toHaveProperty("environments");
-  });
 
-  test("retired AI/MCP packages, files, routes & seeds stay deleted", () => {
-    const manifest = JSON.parse(readFileSync("package.json", "utf8"));
-    expect(manifest.dependencies["@modelcontextprotocol/sdk"]).toBeUndefined();
-    expect(manifest.dependencies["@nocoo/base-mcp"]).toBeUndefined();
+    const deps = JSON.parse(readFileSync("package.json", "utf8")).dependencies;
+    expect(deps["@modelcontextprotocol/sdk"]).toBeUndefined();
+    expect(deps["@nocoo/base-mcp"]).toBeUndefined();
     for (const p of [
       "worker/src/mcp.ts",
       "src/lib/mcp",
@@ -87,22 +87,17 @@ describe("deployment & retirement architectural invariants", () => {
       "src/app/mcp-tokens",
       "src/domain/settings/ai-config.ts",
       "src/domain/settings/mcp-config.ts",
-    ]) {
+    ])
       expect(existsSync(p), p).toBe(false);
-    }
     const paths = NAV_GROUPS.flatMap((g) => g.items.map((i) => i.href));
-    expect(paths).toContain("/api-keys");
-    expect(paths).toContain("/analyses");
-    expect(paths).toContain("/plan/calendar");
+    for (const p of ["/api-keys", "/analyses", "/plan/calendar"]) expect(paths).toContain(p);
     expect(readFileSync("src/routes.tsx", "utf8")).not.toMatch(/ai-insight|ai-settings|mcp-tokens/);
     expect(readFileSync("scripts/demo-catalog.ts", "utf8")).not.toMatch(
       /mcp_clients|mcp_tokens|ai_config/,
     );
   });
-});
 
-describe("actions & single-currency loader guards", () => {
-  test("data, category, recurring & state actions handle success and failure", async () => {
+  test("data, category & recurring actions handle success and validation failure", async () => {
     vi.mocked(workerDbClient.exportData).mockResolvedValue({
       transactions: [],
       transfers: [],
@@ -111,12 +106,10 @@ describe("actions & single-currency loader guards", () => {
       settings: null,
       exported_at: "2026-01-01",
     });
-    expect((await exportBackup()).success).toBe(true);
     vi.mocked(workerDbClient.importData).mockResolvedValue({
       transactions_imported: 0,
       transfers_imported: 0,
     });
-    expect((await restoreBackup({ transactions: [], transfers: [] })).success).toBe(true);
     vi.mocked(workerDbClient.listProducts).mockResolvedValue({
       products: [{ id: "p1", version: 1 }],
       total_returned: 1,
@@ -137,38 +130,12 @@ describe("actions & single-currency loader guards", () => {
       data: { version: 1 },
       meta: {},
     } as never);
-    expect((await clearAllData()).success).toBe(true);
-
-    vi.mocked(workerDbClient.createExpenseCategory).mockResolvedValue({
-      category: {
-        id: "c1",
-        version: 1,
-        name: "A",
-        colorToken: "chart-1",
-        sortOrder: 0,
-        createdAt: 1,
-        updatedAt: 1,
-      },
-    } as never);
+    const cat = { id: "c1", version: 1, name: "A", colorToken: "chart-1", sortOrder: 0 };
+    vi.mocked(workerDbClient.createExpenseCategory).mockResolvedValue({ category: cat } as never);
     vi.mocked(workerDbClient.updateExpenseCategory).mockResolvedValue({
-      category: {
-        id: "c1",
-        version: 2,
-        name: "B",
-        colorToken: "chart-1",
-        sortOrder: 0,
-        createdAt: 1,
-        updatedAt: 1,
-      },
+      category: { ...cat, version: 2, name: "B" },
     } as never);
     vi.mocked(workerDbClient.deleteExpenseCategory).mockResolvedValue(undefined);
-    expect((await createExpenseCategory({ name: "A", colorToken: "chart-1" })).success).toBe(true);
-    expect((await createExpenseCategory({ name: "", colorToken: "bad" })).success).toBe(false);
-    expect(
-      (await updateExpenseCategory("c1", { name: "B", colorToken: "chart-1" }, 1)).success,
-    ).toBe(true);
-    expect((await deleteExpenseCategory("c1", 2)).success).toBe(true);
-
     const rule = {
       id: "r1",
       version: 1,
@@ -187,15 +154,21 @@ describe("actions & single-currency loader guards", () => {
       status: "active",
       endedAt: null,
       note: null,
-      createdAt: 1,
-      updatedAt: 1,
     };
     vi.mocked(workerDbClient.createRecurringExpense).mockResolvedValue({ rule } as never);
     vi.mocked(workerDbClient.updateRecurringExpense).mockResolvedValue({ rule } as never);
     vi.mocked(workerDbClient.deleteRecurringExpense).mockResolvedValue(undefined);
     vi.mocked(workerDbClient.transitionRecurringExpense).mockResolvedValue({ success: true });
-    expect(
-      (
+
+    for (const [res, ok] of [
+      [await exportBackup(), true],
+      [await restoreBackup({ transactions: [], transfers: [] }), true],
+      [await clearAllData(), true],
+      [await createExpenseCategory({ name: "A", colorToken: "chart-1" }), true],
+      [await createExpenseCategory({ name: "", colorToken: "bad" }), false],
+      [await updateExpenseCategory("c1", { name: "B", colorToken: "chart-1" }, 1), true],
+      [await deleteExpenseCategory("c1", 2), true],
+      [
         await createRecurringExpense({
           name: "Rent",
           amount: 10,
@@ -204,11 +177,10 @@ describe("actions & single-currency loader guards", () => {
           interval: 1,
           dayOfMonth: 1,
           startDate: "2026-01-01",
-        })
-      ).success,
-    ).toBe(true);
-    expect(
-      (
+        }),
+        true,
+      ],
+      [
         await createRecurringExpense({
           name: "",
           amount: 0,
@@ -216,14 +188,16 @@ describe("actions & single-currency loader guards", () => {
           frequency: "monthly",
           interval: 1,
           startDate: "2026-01-01",
-        })
-      ).success,
-    ).toBe(false);
-    expect((await updateRecurringExpense("r1", { name: "Rent2" }, 1)).success).toBe(true);
-    expect((await deleteRecurringExpense("r1", 1)).success).toBe(true);
-    expect((await pauseRecurringExpense("r1", 1)).success).toBe(true);
-    expect((await resumeRecurringExpense("r1", 2)).success).toBe(true);
-    expect((await endRecurringExpense("r1", 3)).success).toBe(true);
+        }),
+        false,
+      ],
+      [await updateRecurringExpense("r1", { name: "Rent2" }, 1), true],
+      [await deleteRecurringExpense("r1", 1), true],
+      [await pauseRecurringExpense("r1", 1), true],
+      [await resumeRecurringExpense("r1", 2), true],
+      [await endRecurringExpense("r1", 3), true],
+    ] as const)
+      expect(res.success).toBe(ok);
   });
 
   test("single-currency loaders filter mixed raw rows defensively", async () => {
@@ -273,12 +247,8 @@ describe("actions & single-currency loader guards", () => {
       meta: {},
     } as never);
 
-    expect((await overviewLoader({ request })).transactions.map((r) => r.currency)).toEqual([
-      "CNY",
-    ]);
-    for (const loader of [incomeLoader, expenseLoader, freedomLoader]) {
+    for (const loader of [overviewLoader, incomeLoader, expenseLoader, freedomLoader])
       expect((await loader({ request })).transactions.map((r) => r.currency)).toEqual(["CNY"]);
-    }
     await financialHealthLoader({ request });
     expect((await accountDetailLoader({ request })).summary).toMatchObject({
       initialBalance: 10,
