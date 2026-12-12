@@ -899,9 +899,10 @@ describe("account management, bidirectional balances, reconcile & balance sheet"
       ...rw("transfers"),
       ...rw("products"),
       ...rw("units"),
-      ...sc(
-        "contribution-logs:read account-classifications:read balance-anchors:read financial-preferences:read data:export",
-      ),
+      ...rw("account-classifications"),
+      ...rw("balance-anchors"),
+      ...rw("financial-preferences"),
+      ...sc("contribution-logs:read data:export"),
     ]);
 
     await eq(h(`/api-keys/${k.id}/pause`, "POST"), 200);
@@ -919,9 +920,60 @@ describe("account management, bidirectional balances, reconcile & balance sheet"
     const u = await jd(
       p(
         "/units",
-        { ...baseUnit, status: "已成立", productId: prod.id, startDate: "2026-06-01" },
+        { ...baseUnit, status: "已成立", productId: prod.id, startDate: "2024-06-01" },
         k.token,
       ),
+    );
+    const uLater = await jd(
+      p(
+        "/units",
+        {
+          ...baseUnit,
+          unitCode: "U2",
+          status: "已成立",
+          productId: prod.id,
+          startDate: "2099-05-01",
+        },
+        k.token,
+      ),
+    );
+    const uSooner = await jd(
+      p(
+        "/units",
+        {
+          ...baseUnit,
+          unitCode: "U3",
+          status: "已成立",
+          productId: prod.id,
+          startDate: "2099-02-01",
+        },
+        k.token,
+      ),
+    );
+    await jd(
+      p(
+        "/units",
+        {
+          ...baseUnit,
+          unitCode: "U4",
+          status: "已归档",
+          productId: prod.id,
+          startDate: "2099-01-01",
+        },
+        k.token,
+      ),
+    );
+    await eq(
+      pa(
+        "/financial-preferences",
+        {
+          fixedExpenseCategories: ["大额支出", "生活缴费", "日常支出"],
+          activeIncomeCategories: ["薪资收入"],
+        },
+        k.token,
+        0,
+      ),
+      200,
     );
     await p(
       "/transactions/batch",
@@ -931,44 +983,115 @@ describe("account management, bidirectional balances, reconcile & balance sheet"
             ...tx,
             date: "2026-06-01",
             type: "income",
-            primaryCategory: "Salary",
-            secondaryCategory: "Work",
-            tertiaryCategory: "Base",
+            primaryCategory: "日常收入",
+            secondaryCategory: "薪资收入",
+            tertiaryCategory: "工资",
             amountCents: 100_000,
+            account: "ActiveAnchored",
           },
           {
             ...tx,
             date: "2026-06-02",
             type: "expense",
-            primaryCategory: "Food",
+            primaryCategory: "日常支出",
+            secondaryCategory: "大额支出",
+            tertiaryCategory: "房贷房租",
+            amountCents: 30_000,
+            account: "ActiveUnanchored",
+          },
+          {
+            ...tx,
+            date: "2026-06-03",
+            type: "expense",
+            primaryCategory: "日常支出",
+            secondaryCategory: "生活缴费",
+            tertiaryCategory: "通信费",
+            amountCents: 5_000,
+            account: "ArchivedCard",
+          },
+          {
+            ...tx,
+            date: "2026-06-04",
+            type: "expense",
+            primaryCategory: "日常支出",
+            secondaryCategory: null,
             tertiaryCategory: "Lunch",
             amountCents: 0,
-            secondaryCategory: null,
+            account: "ArchivedUnclassified",
+          },
+          {
+            ...tx,
+            date: "2026-06-05",
+            type: "expense",
+            primaryCategory: "日常支出",
+            secondaryCategory: "日常吃喝",
+            tertiaryCategory: "吃饭",
+            amountCents: 10_000,
+            account: "ActiveUnclassified",
           },
         ],
       },
       k.token,
     );
+    await eq(p("/account-classifications", cls("ActiveAnchored", "debit"), k.token), 201);
+    await eq(p("/account-classifications", cls("ActiveUnanchored", "debit"), k.token), 201);
+    await eq(
+      p("/account-classifications", cls("ActiveUnclassified", "unclassified"), k.token),
+      201,
+    );
+    await eq(
+      p("/account-classifications", cls("ArchivedCard", "debit", { status: "archived" }), k.token),
+      201,
+    );
+    await eq(
+      p(
+        "/account-classifications",
+        cls("ArchivedUnclassified", "unclassified", { status: "archived" }),
+        k.token,
+      ),
+      201,
+    );
+    await eq(p("/balance-anchors", anc("ActiveAnchored", 100_000), k.token), 201);
 
     const gd = (path: string) => jd(g(path, k.token));
     expect((await gd("/summaries/yearly?year=2026")).totals.income).toBe(100_000);
-    expect((await gd("/summaries/categories?year=2026&month=6")).categories).toHaveLength(2);
+    expect((await gd("/summaries/categories?year=2026&month=6")).categories).toHaveLength(5);
     expect((await gd("/summaries/accounts?year=2026")).accounts.length).toBeGreaterThan(0);
     expect((await gd("/summaries/flow?year=2026")).account_to_category.length).toBeGreaterThan(0);
-    expect((await gd("/summaries/financial-health?year=2026")).maxScore).toBe(100);
+    const health = await gd("/summaries/financial-health?year=2026");
+    expect(health).toMatchObject({
+      maxScore: 100,
+      dimensions: {
+        rigidity: {
+          details: { fixedExpenseAmount: 350, fixedExpenseRatio: 0.35 },
+        },
+      },
+    });
     const liq = await gd("/summaries/liquidity?currency=CNY");
-    expect([liq.summary.total_count, liq.upcoming.length]).toEqual([1, 1]);
+    expect([
+      liq.summary.total_count,
+      liq.summary.availability.available_now.count,
+      liq.upcoming.map((item: { id: string }) => item.id),
+    ]).toEqual([4, 1, [uSooner.id, uLater.id]]);
+    expect(
+      liq.upcoming.every((item: { daysUntilAvailable: number }) => item.daysUntilAvailable >= 0),
+    ).toBe(true);
     const qual = await gd("/summaries/quality?year=2026");
     expect(qual).toMatchObject({
-      transactionCount: 2,
+      transactionCount: 5,
       zeroAmountCount: 1,
       missingSecondaryCount: 1,
+      unclassifiedAccounts: ["ActiveUnclassified"],
+      unanchoredAccounts: [
+        { account: "ActiveUnanchored", currency: "CNY" },
+        { account: "ActiveUnclassified", currency: "CNY" },
+      ],
     });
     expect(qual.unmappedTertiaryCategories).toContain("Lunch");
     expect((await gd(`/summaries/contribution-logs?unitId=${u.id}`)).logCount).toBe(1);
 
     const exp = await gd("/data/export");
-    expect([exp.transactions.length, exp.products.length, exp.units.length]).toEqual([2, 1, 1]);
+    expect([exp.transactions.length, exp.products.length, exp.units.length]).toEqual([5, 1, 4]);
     expect(exp).not.toHaveProperty("apiKeys");
     await eq(g("/data/export", (await key(["transactions:read"])).token), 403);
 

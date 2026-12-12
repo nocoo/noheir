@@ -139,6 +139,10 @@ describe("dashboard domain", () => {
       activeIncome: 1000,
       passiveIncome: 500,
     });
+    expect(buildIncomeBreakdown(sampleTx, ["本职", "月薪", "投资"])).toMatchObject({
+      activeIncome: 1000,
+      passiveIncome: 500,
+    });
     expect([
       buildFreedomSummary(200, 500).isFree,
       buildFreedomSummary(0, 0).freedomRatio,

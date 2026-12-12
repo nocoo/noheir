@@ -550,7 +550,7 @@ Machine API: per-row CRUD + atomic idempotent batch upsert (`POST /balance-ancho
 
 ## Financial preferences
 
-Singleton per owner (`id` = owner user id). Fields: `savingsRateTarget`, `expectedReturnRate`, `minReturnRate`, `maxReturnRate`, `activeIncomeCategories`, `fixedExpenseCategories` (string arrays max 500). `minReturnRate <= maxReturnRate`.
+Singleton per owner (`id` = owner user id). Fields: `savingsRateTarget`, `expectedReturnRate`, `minReturnRate`, `maxReturnRate`, `activeIncomeCategories`, `fixedExpenseCategories` (string arrays max 500; match either `tertiaryCategory` or `secondaryCategory`, never coarse `primaryCategory`). `minReturnRate <= maxReturnRate`.
 
 <!-- route: GET /api/v1/financial-preferences -->
 
@@ -691,7 +691,7 @@ Singleton per owner (`id` = owner user id). Fields: `savingsRateTarget`, `expect
 
 | Scopes | `products:read`, `units:read`, `contribution-logs:read` |
 | Query | `currency?` (`CNY` default) |
-| Response | Portfolio `summary` (`by_strategy`, `by_status`, `by_tactics`, `availability` buckets) + sorted `upcoming[]` liquidity ladder |
+| Response | Portfolio `summary` (`by_strategy`, `by_status`, `by_tactics`, `availability` buckets, including `available_now` for `daysUntilAvailable <= 0`) + ascending `upcoming[]` liquidity ladder (`已成立` units with `daysUntilAvailable >= 0`) |
 
 <!-- route: GET /api/v1/summaries/quality -->
 
@@ -699,7 +699,7 @@ Singleton per owner (`id` = owner user id). Fields: `savingsRateTarget`, `expect
 
 | Scopes | `transactions:read`, `transfers:read`, `account-classifications:read`, `balance-anchors:read` |
 | Query | `year?` (optional 1900–2100) |
-| Response | Data completeness diagnostics: `transactionCount`, `transferCount`, `zeroAmountCount`, `missingSecondaryCount`, `unmappedTertiaryCategories[]`, `unclassifiedAccounts[]`, `unanchoredAccounts[]` |
+| Response | Data completeness diagnostics: `transactionCount`, `transferCount`, `zeroAmountCount`, `missingSecondaryCount`, `unmappedTertiaryCategories[]`, `unclassifiedAccounts[]` (active accounts only), `unanchoredAccounts[]` (active accounts only; excludes `status = 'archived'`) |
 
 <!-- route: GET /api/v1/summaries/contribution-logs -->
 

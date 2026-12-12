@@ -3,6 +3,7 @@ export interface HealthTransaction {
   type: "income" | "expense";
   amount: number;
   primaryCategory: string;
+  secondaryCategory?: string | null;
   tertiaryCategory: string;
 }
 export interface HealthMonth {
@@ -78,7 +79,12 @@ function calculateRigidityScore(
   const fixedSet = new Set(fixedExpenseCategories);
   let fixedExpenseAmount = 0;
   for (const t of transactions ?? [])
-    if (t.type === "expense" && fixedSet.has(t.tertiaryCategory)) fixedExpenseAmount += t.amount;
+    if (
+      t.type === "expense" &&
+      (fixedSet.has(t.tertiaryCategory) ||
+        (t.secondaryCategory != null && fixedSet.has(t.secondaryCategory)))
+    )
+      fixedExpenseAmount += t.amount;
   const ratio = totalIncome > 0 ? fixedExpenseAmount / totalIncome : 0;
   const score = ratio <= 0.3 ? 25 : ratio <= 0.4 ? 20 : ratio <= 0.5 ? 15 : ratio <= 0.6 ? 10 : 5;
   return dim(score, 25 as const, {

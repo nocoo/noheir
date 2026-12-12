@@ -1889,6 +1889,7 @@ function registerQueries(app: Hono<AppEnv>) {
         type: (r.type === "income" ? "income" : "expense") as "income" | "expense",
         amount: Number(r.amountCents ?? 0) / 100,
         primaryCategory: String(r.primaryCategory ?? ""),
+        secondaryCategory: r.secondaryCategory ? String(r.secondaryCategory) : null,
         tertiaryCategory: String(r.tertiaryCategory ?? ""),
       }));
     return {
@@ -1917,8 +1918,18 @@ function registerQueries(app: Hono<AppEnv>) {
       currency: q.currency,
       summary: buildUnitsSummary(enriched as unknown as UnitSummaryInput[], q.currency),
       upcoming: enriched
-        .filter((u) => u.availableDate !== null && u.daysUntilAvailable !== null)
-        .sort((a, b) => Number(a.daysUntilAvailable) - Number(b.daysUntilAvailable))
+        .filter(
+          (u) =>
+            (u as Row).status === "已成立" &&
+            u.availableDate !== null &&
+            u.daysUntilAvailable !== null &&
+            u.daysUntilAvailable >= 0,
+        )
+        .sort(
+          (a, b) =>
+            Number(a.daysUntilAvailable) - Number(b.daysUntilAvailable) ||
+            String(a.availableDate).localeCompare(String(b.availableDate)),
+        )
         .map((u) => {
           const r = u as Row;
           return {
@@ -1952,12 +1963,12 @@ function registerQueries(app: Hono<AppEnv>) {
       },
       { sql: `SELECT count(*) total FROM transfers WHERE user_id=?${ySql}`, params: yParams },
       {
-        sql: "WITH ledger AS (SELECT DISTINCT account FROM transactions WHERE user_id=? UNION SELECT DISTINCT account FROM transfers WHERE user_id=?) SELECT account v FROM ledger WHERE account NOT IN (SELECT account_name FROM account_classifications WHERE user_id=?) ORDER BY account LIMIT 100",
+        sql: "WITH ledger AS (SELECT DISTINCT account FROM transactions WHERE user_id=? UNION SELECT DISTINCT account FROM transfers WHERE user_id=?) SELECT account v FROM ledger l WHERE NOT EXISTS (SELECT 1 FROM account_classifications ac WHERE ac.user_id=? AND ac.account_name=l.account AND (ac.status='archived' OR ac.type!='unclassified')) ORDER BY account LIMIT 100",
         params: [owner, owner, owner],
       },
       {
-        sql: "WITH ledger AS (SELECT DISTINCT account,currency FROM transactions WHERE user_id=? UNION SELECT DISTINCT account,currency FROM transfers WHERE user_id=?) SELECT account,currency FROM ledger l WHERE NOT EXISTS (SELECT 1 FROM balance_anchors b WHERE b.user_id=? AND b.account_name=l.account AND b.currency=l.currency) ORDER BY account,currency LIMIT 100",
-        params: [owner, owner, owner],
+        sql: "WITH ledger AS (SELECT DISTINCT account,currency FROM transactions WHERE user_id=? UNION SELECT DISTINCT account,currency FROM transfers WHERE user_id=?) SELECT account,currency FROM ledger l WHERE NOT EXISTS (SELECT 1 FROM balance_anchors b WHERE b.user_id=? AND b.account_name=l.account AND b.currency=l.currency) AND NOT EXISTS (SELECT 1 FROM account_classifications ac WHERE ac.user_id=? AND ac.account_name=l.account AND ac.status='archived') ORDER BY account,currency LIMIT 100",
+        params: [owner, owner, owner, owner],
       },
     ]);
     const stats = read.results[0]?.[0] ?? {};

@@ -124,13 +124,16 @@ export const buildIncomeBreakdown = (
   let totalIncome = 0;
   let activeIncome = 0;
   let passiveIncome = 0;
+  const activeSet = new Set(activeIncomeCategories);
   const activeByCategory = new Map<string, number>();
   const passiveByCategory = new Map<string, number>();
   for (const t of transactions) {
     if (t.type !== "income") continue;
     totalIncome += t.amount;
     const key = t.secondaryCategory ?? t.tertiaryCategory;
-    const active = activeIncomeCategories.includes(t.tertiaryCategory);
+    const active =
+      activeSet.has(t.tertiaryCategory) ||
+      (t.secondaryCategory != null && activeSet.has(t.secondaryCategory));
     if (active) activeIncome += t.amount;
     else passiveIncome += t.amount;
     const bucket = active ? activeByCategory : passiveByCategory;

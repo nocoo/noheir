@@ -100,6 +100,39 @@ describe("financial-health-algorithm", () => {
           ["房贷"],
         ).score,
       ).toBeGreaterThanOrEqual(0);
+    // Matches secondaryCategory and tertiaryCategory without double-counting, never coarse primaryCategory.
+    expect(
+      ha.calculateRigidityScore(
+        [
+          tx({
+            id: "r1",
+            type: "expense",
+            amount: 3000,
+            primaryCategory: "日常支出",
+            secondaryCategory: "大额支出",
+            tertiaryCategory: "房贷房租",
+          }),
+          tx({
+            id: "r2",
+            type: "expense",
+            amount: 500,
+            primaryCategory: "日常支出",
+            secondaryCategory: "生活缴费",
+            tertiaryCategory: "通信费",
+          }),
+          tx({
+            id: "r3",
+            type: "expense",
+            amount: 1000,
+            primaryCategory: "日常支出",
+            secondaryCategory: "日常吃喝",
+            tertiaryCategory: "吃饭",
+          }),
+        ],
+        10000,
+        ["大额支出", "房贷房租", "生活缴费", "日常支出"],
+      ).details,
+    ).toMatchObject({ fixedExpenseAmount: 3500, fixedExpenseRatio: 0.35 });
     expect(
       ha.calculateQualityScore([
         tx({ amount: 50, tertiaryCategory: "A" }),
