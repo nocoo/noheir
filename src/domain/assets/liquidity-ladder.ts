@@ -9,8 +9,11 @@ export type MonthlyAvailability = {
   amount: number;
 };
 
+const monthLabelOf = (month: string) =>
+  format(new Date(`${month}-01`), "yyyy年M月", { locale: zhCN });
+
 export const buildMonthlyAvailability = (units: UnitDisplayInfo[], monthsAhead = 24) => {
-  if (!units || units.length === 0) {
+  if (!units?.length) {
     return {
       monthlyAvailability: [] as MonthlyAvailability[],
       strategies: [] as string[],
@@ -18,109 +21,75 @@ export const buildMonthlyAvailability = (units: UnitDisplayInfo[], monthsAhead =
     };
   }
 
-  const establishedUnits = units.filter(
-    (unit) => unit.status === "已成立" && unit.availableDate && unit.product,
-  );
   const today = new Date();
-  const months: string[] = [];
+  const thisMonth = startOfMonth(today);
+  const months = Array.from({ length: monthsAhead }, (_, i) =>
+    format(startOfMonth(addMonths(today, i)), "yyyy-MM"),
+  );
   const strategySet = new Set<string>();
-
-  for (let i = 0; i < monthsAhead; i++) {
-    const monthDate = startOfMonth(addMonths(today, i));
-    months.push(format(monthDate, "yyyy-MM"));
-  }
-
   const monthlyMap = new Map<string, Map<string, number>>();
 
-  establishedUnits.forEach((unit) => {
-    if (!unit.availableDate || !unit.strategy) return;
-    const availableDate = new Date(unit.availableDate);
-    const monthKey = format(availableDate, "yyyy-MM");
-    const strategy = unit.strategy;
-
-    if (isBefore(startOfMonth(availableDate), startOfMonth(today))) return;
-
-    if (!monthlyMap.has(monthKey)) {
-      monthlyMap.set(monthKey, new Map());
-    }
-    const monthData = monthlyMap.get(monthKey);
-    if (!monthData) return;
-    monthData.set(strategy, (monthData.get(strategy) ?? 0) + unit.amount);
-    strategySet.add(strategy);
-  });
+  for (const unit of units) {
+    if (unit.status !== "已成立" || !unit.availableDate || !unit.product || !unit.strategy)
+      continue;
+    const avail = new Date(unit.availableDate);
+    if (isBefore(startOfMonth(avail), thisMonth)) continue;
+    const key = format(avail, "yyyy-MM");
+    const byStrategy = monthlyMap.get(key) ?? new Map<string, number>();
+    byStrategy.set(unit.strategy, (byStrategy.get(unit.strategy) ?? 0) + unit.amount);
+    monthlyMap.set(key, byStrategy);
+    strategySet.add(unit.strategy);
+  }
 
   const monthlyAvailability: MonthlyAvailability[] = [];
-  monthlyMap.forEach((strategyMap, month) => {
-    const monthDate = new Date(`${month}-01`);
-    const monthLabel = format(monthDate, "yyyy年M月", { locale: zhCN });
-
-    strategyMap.forEach((amount, strategy) => {
-      monthlyAvailability.push({ month, monthLabel, strategy, amount });
-    });
-  });
-
-  months.forEach((month) => {
-    const monthDate = new Date(`${month}-01`);
-    const monthLabel = format(monthDate, "yyyy年M月", { locale: zhCN });
-    strategySet.forEach((strategy) => {
-      if (!monthlyAvailability.find((m) => m.month === month && m.strategy === strategy)) {
-        monthlyAvailability.push({ month, monthLabel, strategy, amount: 0 });
+  for (const [month, byStrategy] of monthlyMap) {
+    const label = monthLabelOf(month);
+    for (const [strategy, amount] of byStrategy) {
+      monthlyAvailability.push({ month, monthLabel: label, strategy, amount });
+    }
+  }
+  for (const month of months) {
+    const label = monthLabelOf(month);
+    for (const strategy of strategySet) {
+      if (!monthlyMap.get(month)?.has(strategy)) {
+        monthlyAvailability.push({ month, monthLabel: label, strategy, amount: 0 });
       }
-    });
-  });
+    }
+  }
 
-  return {
-    monthlyAvailability,
-    strategies: Array.from(strategySet).sort(),
-    months,
-  };
+  return { monthlyAvailability, strategies: Array.from(strategySet).sort(), months };
 };
 
-export const buildSeries = (monthlyData: {
+export const buildSeries = (data: {
   monthlyAvailability: MonthlyAvailability[];
   strategies: string[];
   months: string[];
-}) => {
-  return monthlyData.strategies.map((strategy) => ({
+}) =>
+  data.strategies.map((strategy) => ({
     name: strategy,
     type: "bar" as const,
     stack: "total",
-    data: monthlyData.months.map((month) => {
-      const item = monthlyData.monthlyAvailability.find(
-        (m) => m.month === month && m.strategy === strategy,
-      );
-      return item?.amount ?? 0;
-    }),
+    data: data.months.map(
+      (month) =>
+        data.monthlyAvailability.find((m) => m.month === month && m.strategy === strategy)
+          ?.amount ?? 0,
+    ),
   }));
-};
 
-export const buildSummaryStats = (monthlyData: {
+export const buildSummaryStats = (data: {
   monthlyAvailability: MonthlyAvailability[];
   months: string[];
 }) => {
-  const next12Months = monthlyData.months.slice(0, 12);
-  const total = next12Months.reduce((sum, month) => {
-    const monthTotal = monthlyData.monthlyAvailability
+  let total = 0;
+  let peakMonth = { month: "", amount: 0 };
+  for (const month of data.months.slice(0, 12)) {
+    const sum = data.monthlyAvailability
       .filter((m) => m.month === month)
       .reduce((s, m) => s + m.amount, 0);
-    return sum + monthTotal;
-  }, 0);
-
-  const peakMonth = next12Months.reduce(
-    (max, month) => {
-      const monthTotal = monthlyData.monthlyAvailability
-        .filter((m) => m.month === month)
-        .reduce((s, m) => s + m.amount, 0);
-      return monthTotal > max.amount ? { month, amount: monthTotal } : max;
-    },
-    { month: "", amount: 0 },
-  );
-
-  return {
-    total,
-    avgMonth: total / 12,
-    peakMonth,
-  };
+    total += sum;
+    if (sum > peakMonth.amount) peakMonth = { month, amount: sum };
+  }
+  return { total, avgMonth: total / 12, peakMonth };
 };
 
 export type UpcomingUnit = {
@@ -139,45 +108,32 @@ export type UpcomingUnit = {
   daysUntilAvailable: number;
 };
 
-/**
- * Build list of units becoming available in the next N months
- */
 export const buildUpcomingUnits = (units: UnitDisplayInfo[], monthsAhead = 24): UpcomingUnit[] => {
   const today = new Date();
-  const cutoffDate = addMonths(today, monthsAhead);
+  const cutoff = addMonths(today, monthsAhead);
 
   return units
-    .filter((unit) => {
-      if (unit.status !== "已成立") return false;
-      if (!unit.availableDate) return false;
-      const availDate = new Date(unit.availableDate);
-      // Include units available from today onwards, up to cutoff
-      return availDate >= today && availDate <= cutoffDate;
-    })
-    .map((unit) => {
-      // Safe to assert: filter above ensures availableDate exists
-      const availableDateStr = unit.availableDate as string;
-      const availDate = new Date(availableDateStr);
-      const monthKey = format(availDate, "yyyy-MM");
-      const monthLabel = format(availDate, "yyyy年M月", { locale: zhCN });
-      const diffTime = availDate.getTime() - today.getTime();
-      const daysUntilAvailable = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-      return {
-        id: unit.id,
-        unitCode: unit.unitCode,
-        amount: unit.amount,
-        currency: unit.currency,
-        strategy: unit.strategy,
-        tactics: unit.tactics,
-        productName: unit.product?.name ?? null,
-        productChannel: unit.product?.channel ?? null,
-        productCategory: unit.product?.category ?? null,
-        availableDate: availableDateStr,
-        monthKey,
-        monthLabel,
-        daysUntilAvailable,
-      };
+    .flatMap((u): UpcomingUnit[] => {
+      if (u.status !== "已成立" || !u.availableDate) return [];
+      const avail = new Date(u.availableDate);
+      if (avail < today || avail > cutoff) return [];
+      return [
+        {
+          id: u.id,
+          unitCode: u.unitCode,
+          amount: u.amount,
+          currency: u.currency,
+          strategy: u.strategy,
+          tactics: u.tactics,
+          productName: u.product?.name ?? null,
+          productChannel: u.product?.channel ?? null,
+          productCategory: u.product?.category ?? null,
+          availableDate: u.availableDate,
+          monthKey: format(avail, "yyyy-MM"),
+          monthLabel: format(avail, "yyyy年M月", { locale: zhCN }),
+          daysUntilAvailable: Math.ceil((avail.getTime() - today.getTime()) / 86_400_000),
+        },
+      ];
     })
     .sort((a, b) => a.availableDate.localeCompare(b.availableDate));
 };

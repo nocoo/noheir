@@ -10,12 +10,10 @@ import {
   UNIT_STATUSES,
 } from "./enums";
 
-/** YYYY-MM-DD that exists on the Gregorian calendar (rejects 2026-02-31). */
 export function isRealCalendarDay(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00Z`);
-  if (Number.isNaN(parsed.getTime())) return false;
-  return parsed.toISOString().slice(0, 10) === value;
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
 const calendarDay = z
@@ -26,29 +24,20 @@ const calendarDay = z
 const isoDateStr = (label?: string) =>
   z.string().regex(/^\d{4}-\d{2}-\d{2}$/, label ? `${label} must be YYYY-MM-DD` : undefined);
 
-const nonEmptyUpdate = (msg = "At least one field must be provided for update") => ({
-  check: (data: Record<string, unknown>) => Object.keys(data).length > 0,
-  params: { message: msg },
-});
+const nonEmpty = (message = "At least one field must be provided for update") =>
+  [(d: Record<string, unknown>) => Object.keys(d).length > 0, { message }] as const;
 
-export function dateParts(date: string): { year: number; month: number; day: number } {
-  return {
-    year: Number(date.slice(0, 4)),
-    month: Number(date.slice(5, 7)),
-    day: Number(date.slice(8, 10)),
-  };
-}
+export const dateParts = (date: string) => ({
+  year: Number(date.slice(0, 4)),
+  month: Number(date.slice(5, 7)),
+  day: Number(date.slice(8, 10)),
+});
 
 export const updateSettingsSchema = z
   .object({ siteName: z.string().optional(), settings: z.string().optional() })
-  .refine(
-    (d) => Object.keys(d).length > 0,
-    nonEmptyUpdate("At least one settings field must be provided").params,
-  );
+  .refine(...nonEmpty("At least one settings field must be provided"));
 
-// ── Products ──
-
-const productBaseShape = {
+const productShape = {
   name: z.string().min(1, "name is required"),
   code: z.string().optional().nullable(),
   channel: z
@@ -75,32 +64,31 @@ const cyclePairError = {
 
 export const createProductSchema = z
   .object({
-    ...productBaseShape,
-    currency: productBaseShape.currency.default("CNY"),
-    isArchived: productBaseShape.isArchived.default(false),
+    ...productShape,
+    currency: productShape.currency.default("CNY"),
+    isArchived: productShape.isArchived.default(false),
   })
-  .refine(({ openDays, cycleDays }) => {
-    const hasOpen = openDays != null;
-    const hasCycle = cycleDays != null;
-    return hasOpen === hasCycle && (!hasOpen || (cycleDays as number) > (openDays as number));
-  }, cyclePairError);
+  .refine(
+    ({ openDays, cycleDays }) =>
+      (openDays != null) === (cycleDays != null) &&
+      (openDays == null || (cycleDays as number) > openDays),
+    cyclePairError,
+  );
 
 export const updateProductSchema = z
-  .object(productBaseShape)
+  .object(productShape)
   .partial()
-  .refine(nonEmptyUpdate().check, nonEmptyUpdate().params)
+  .refine(...nonEmpty())
   .refine(({ openDays, cycleDays }) => {
-    const hasOpen = openDays !== undefined;
-    const hasCycle = cycleDays !== undefined;
-    if (hasOpen !== hasCycle) return false;
-    if (!hasOpen) return true;
-    if ((openDays === null) !== (cycleDays === null)) return false;
-    return openDays == null || cycleDays == null || cycleDays > openDays;
+    if ((openDays !== undefined) !== (cycleDays !== undefined)) return false;
+    if (openDays === undefined) return true;
+    return (
+      (openDays === null) === (cycleDays === null) &&
+      (openDays == null || (cycleDays as number) > openDays)
+    );
   }, cyclePairError);
 
-// ── Units ──
-
-const unitBaseShape = {
+const unitShape = {
   unitCode: z.string().min(1, "unitCode is required"),
   amountCents: z.number().int().min(0, "amountCents must be non-negative"),
   currency: z.enum(CURRENCIES),
@@ -114,21 +102,18 @@ const unitBaseShape = {
 };
 
 export const createUnitSchema = z.object({
-  ...unitBaseShape,
-  currency: unitBaseShape.currency.default("CNY"),
-  status: unitBaseShape.status.default("已成立"),
+  ...unitShape,
+  currency: unitShape.currency.default("CNY"),
+  status: unitShape.status.default("已成立"),
 });
 
 export const updateUnitSchema = z
-  .object(unitBaseShape)
+  .object(unitShape)
   .partial()
-  .refine(nonEmptyUpdate().check, nonEmptyUpdate().params)
-  .refine(
-    (data) => data.productId === undefined || Object.keys(data).every((key) => key === "productId"),
-    { message: "productId must be updated alone; cannot combine with other fields" },
-  );
-
-// ── Unit Commit ──
+  .refine(...nonEmpty())
+  .refine((d) => d.productId === undefined || Object.keys(d).every((k) => k === "productId"), {
+    message: "productId must be updated alone; cannot combine with other fields",
+  });
 
 export const expectedUnitSchema = z.object({
   unitCode: z.string(),
@@ -144,7 +129,7 @@ export const expectedUnitSchema = z.object({
   availableDateOverride: z.string().nullable(),
 });
 
-const commitOperationSchema = z.discriminatedUnion("kind", [
+const commitOpSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("swap_unit_code"), targetUnitId: z.string().uuid() }),
   z.object({
     kind: z.literal("switch_product"),
@@ -166,12 +151,12 @@ const commitMetadataSchema = z
     endDate: calendarDay.optional().nullable(),
     unitNote: z.string().optional().nullable(),
   })
-  .refine((m) => Object.keys(m).length > 0, { message: "metadata must not be empty" });
+  .refine(...nonEmpty("metadata must not be empty"));
 
 export const commitUnitSchema = z
   .object({
     metadata: commitMetadataSchema.optional(),
-    operations: z.array(commitOperationSchema).max(3).default([]),
+    operations: z.array(commitOpSchema).max(3).default([]),
     operationDate: calendarDay.optional(),
     commitNote: z.string().max(1000).optional().nullable(),
     expected: expectedUnitSchema,
@@ -200,9 +185,7 @@ export const commitUnitSchema = z
     { message: "amount cannot be edited while a product switch is staged" },
   );
 
-// ── Contribution Logs ──
-
-const contributionLogEditableShape = {
+const logEditableShape = {
   operationType: z.enum(CONTRIBUTION_OPERATION_TYPES, {
     message: `operationType must be one of: ${CONTRIBUTION_OPERATION_TYPES.join(", ")}`,
   }),
@@ -217,14 +200,14 @@ export const createContributionLogSchema = z.object({
   unitId: z.string().uuid("unitId must be a valid UUID"),
   productId: z.string().uuid().optional().nullable(),
   productName: z.string().optional().nullable(),
-  ...contributionLogEditableShape,
+  ...logEditableShape,
   source: z.enum(CONTRIBUTION_SOURCES).default("manual"),
 });
 
 export const updateContributionLogSchema = z
-  .object(contributionLogEditableShape)
+  .object(logEditableShape)
   .partial()
-  .refine(nonEmptyUpdate().check, nonEmptyUpdate().params);
+  .refine(...nonEmpty());
 
 export const searchContributionLogsSchema = z.object({
   unitId: z.string().uuid().optional(),
@@ -238,26 +221,23 @@ export const searchContributionLogsSchema = z.object({
   offset: z.number().int().min(0).default(0),
 });
 
-// ── Expense Categories & Recurring Expenses ──
-
-const COLOR_TOKEN_RE = /^chart-(?:[1-9]|1\d|2[0-4])$/;
-const FREQUENCIES = ["daily", "weekly", "monthly", "yearly"] as const;
-
 export const createExpenseCategorySchema = z.object({
   name: z.string().min(1, "name is required").max(50),
-  colorToken: z.string().regex(COLOR_TOKEN_RE, "colorToken must match chart-1 .. chart-24"),
+  colorToken: z
+    .string()
+    .regex(/^chart-(?:[1-9]|1\d|2[0-4])$/, "colorToken must match chart-1 .. chart-24"),
   sortOrder: z.number().int().optional(),
 });
 
 export const updateExpenseCategorySchema = createExpenseCategorySchema.partial();
 
-const recurringExpenseShape = {
+const recurringShape = {
   name: z.string().min(1).max(200),
   categoryId: z.string().uuid().optional().nullable(),
   amountCents: z.number().int().positive(),
   currency: z.string().min(1).max(8),
   account: z.string().max(100).optional().nullable(),
-  frequency: z.enum(FREQUENCIES),
+  frequency: z.enum(["daily", "weekly", "monthly", "yearly"] as const),
   interval: z.number().int().min(1),
   dayOfMonth: z.number().int().min(1).max(31).optional().nullable(),
   monthOfYear: z.number().int().min(1).max(12).optional().nullable(),
@@ -265,56 +245,69 @@ const recurringExpenseShape = {
   startDate: calendarDay,
   endDate: calendarDay.optional().nullable(),
   note: z.string().max(1000).optional().nullable(),
-} as const;
+};
 
 export const createRecurringExpenseSchema = z
   .object({
-    ...recurringExpenseShape,
-    currency: recurringExpenseShape.currency.default("CNY"),
-    interval: recurringExpenseShape.interval.default(1),
+    ...recurringShape,
+    currency: recurringShape.currency.default("CNY"),
+    interval: recurringShape.interval.default(1),
   })
-  .superRefine((data, ctx) => {
-    if (data.frequency === "weekly" && data.weekday == null)
-      ctx.addIssue({ code: "custom", message: "weekday is required for weekly rules" });
-    if (data.frequency === "monthly" && data.dayOfMonth == null)
-      ctx.addIssue({ code: "custom", message: "dayOfMonth is required for monthly rules" });
-    if (data.frequency === "yearly" && (data.monthOfYear == null || data.dayOfMonth == null))
-      ctx.addIssue({
-        code: "custom",
-        message: "monthOfYear and dayOfMonth are required for yearly rules",
-      });
-    if (data.endDate && data.endDate < data.startDate)
-      ctx.addIssue({ code: "custom", message: "endDate must be >= startDate" });
+  .superRefine((d, ctx) => {
+    const fail = (message: string) => ctx.addIssue({ code: "custom", message });
+    if (d.frequency === "weekly" && d.weekday == null) fail("weekday is required for weekly rules");
+    if (d.frequency === "monthly" && d.dayOfMonth == null)
+      fail("dayOfMonth is required for monthly rules");
+    if (d.frequency === "yearly" && (d.monthOfYear == null || d.dayOfMonth == null))
+      fail("monthOfYear and dayOfMonth are required for yearly rules");
+    if (d.endDate && d.endDate < d.startDate) fail("endDate must be >= startDate");
   });
 
-export const updateRecurringExpenseSchema = z.object(recurringExpenseShape).partial();
-
+export const updateRecurringExpenseSchema = z.object(recurringShape).partial();
 export const recurringStateBodySchema = z.object({
   transition: z.enum(["pause", "resume", "end"]),
 });
-
-// ── Imports & Ledger Writes ──
 
 const CURRENCY_ALIASES: Record<string, "CNY" | "USD" | "HKD"> = {
   人民币: "CNY",
   美元: "USD",
   港币: "HKD",
 };
-
 const importCurrencySchema = z
   .enum([...CURRENCIES, "人民币", "美元", "港币"])
   .transform((v) => CURRENCY_ALIASES[v] ?? (v as "CNY" | "USD" | "HKD"));
 
-const importCommonShape = {
+const txSpecific = {
+  primaryCategory: z.string().min(1),
+  secondaryCategory: z.string().optional().nullable(),
+  tertiaryCategory: z.string().min(1),
+  amountCents: z.number().int(),
+  type: z.enum(["income", "expense"]),
+  hasSecondaryMapping: z.boolean().optional(),
+};
+
+const transferSpecific = {
+  primaryCategory: z.string().optional().nullable(),
+  secondaryCategory: z.string().optional().nullable(),
+  transactionType: z.string().optional().nullable(),
+  inflowAmountCents: z.number().int().optional(),
+  outflowAmountCents: z.number().int().optional(),
+};
+
+const commonLedger = {
   date: calendarDay,
-  year: z.number().int(),
-  month: z.number().int().min(1).max(12),
-  day: z.number().int().min(1).max(31),
   account: z.string().min(1),
-  currency: importCurrencySchema.optional(),
   tags: z.string().optional(),
   note: z.string().optional().nullable(),
   rawIndex: z.number().int().optional().nullable(),
+};
+
+const importCommon = {
+  ...commonLedger,
+  year: z.number().int(),
+  month: z.number().int().min(1).max(12),
+  day: z.number().int().min(1).max(31),
+  currency: importCurrencySchema.optional(),
   id: z.string().optional(),
 };
 
@@ -324,26 +317,11 @@ const dateMatchesParts = (d: { date: string; year: number; month: number; day: n
 };
 
 export const importTransactionRowSchema = z
-  .object({
-    ...importCommonShape,
-    primaryCategory: z.string().min(1),
-    secondaryCategory: z.string().optional().nullable(),
-    tertiaryCategory: z.string().min(1),
-    amountCents: z.number().int(),
-    type: z.enum(["income", "expense"]),
-    hasSecondaryMapping: z.boolean().optional(),
-  })
+  .object({ ...importCommon, ...txSpecific })
   .refine(dateMatchesParts, { message: "date does not match year/month/day" });
 
 export const importTransferRowSchema = z
-  .object({
-    ...importCommonShape,
-    primaryCategory: z.string().optional().nullable(),
-    secondaryCategory: z.string().optional().nullable(),
-    transactionType: z.string().optional().nullable(),
-    inflowAmountCents: z.number().int().optional(),
-    outflowAmountCents: z.number().int().optional(),
-  })
+  .object({ ...importCommon, ...transferSpecific })
   .refine(dateMatchesParts, { message: "date does not match year/month/day" });
 
 export const yearImportBodySchema = z.object({
@@ -358,12 +336,9 @@ type DatePartInput = {
   day?: number | undefined;
 };
 
-function checkDateParts(data: DatePartInput, ctx: z.RefinementCtx, requireDate: boolean): void {
-  if (!data.date) {
-    if (
-      !requireDate &&
-      (data.year !== undefined || data.month !== undefined || data.day !== undefined)
-    )
+function checkDateParts(d: DatePartInput, ctx: z.RefinementCtx, requireDate: boolean): void {
+  if (!d.date) {
+    if (!requireDate && (d.year !== undefined || d.month !== undefined || d.day !== undefined))
       ctx.addIssue({
         code: "custom",
         message: "year, month, and day require date",
@@ -371,58 +346,34 @@ function checkDateParts(data: DatePartInput, ctx: z.RefinementCtx, requireDate: 
       });
     return;
   }
-  const derived = dateParts(data.date);
+  const derived = dateParts(d.date);
   for (const key of ["year", "month", "day"] as const) {
-    if (data[key] !== undefined && data[key] !== derived[key]) {
+    if (d[key] !== undefined && d[key] !== derived[key])
       ctx.addIssue({ code: "custom", message: `${key} does not match date`, path: [key] });
-    }
   }
 }
 
-const commonWriteFields = {
-  date: calendarDay,
+const writeCommon = {
+  ...commonLedger,
   year: z.number().int().optional(),
   month: z.number().int().min(1).max(12).optional(),
   day: z.number().int().min(1).max(31).optional(),
-  account: z.string().min(1),
   currency: z.enum(CURRENCIES).optional(),
-  tags: z.string().optional(),
-  note: z.string().optional().nullable(),
-  rawIndex: z.number().int().optional().nullable(),
 };
 
-const transactionWriteFields = {
-  ...commonWriteFields,
-  primaryCategory: z.string().min(1),
-  secondaryCategory: z.string().optional().nullable(),
-  tertiaryCategory: z.string().min(1),
-  amountCents: z.number().int(),
-  type: z.enum(["income", "expense"]),
-  hasSecondaryMapping: z.boolean().optional(),
-};
-
-const transferWriteFields = {
-  ...commonWriteFields,
-  primaryCategory: z.string().optional().nullable(),
-  secondaryCategory: z.string().optional().nullable(),
-  transactionType: z.string().optional().nullable(),
-  inflowAmountCents: z.number().int().optional(),
-  outflowAmountCents: z.number().int().optional(),
-};
-
-const mergeDerivedDateParts = <T extends DatePartInput>(data: T) => {
-  if (!data.date) return data;
-  const derived = dateParts(data.date);
-  return {
-    ...data,
-    year: data.year ?? derived.year,
-    month: data.month ?? derived.month,
-    day: data.day ?? derived.day,
-  };
-};
+const mergeDerived = <T extends DatePartInput>(d: T) =>
+  d.date
+    ? {
+        ...d,
+        ...dateParts(d.date),
+        ...(d.year !== undefined ? { year: d.year } : {}),
+        ...(d.month !== undefined ? { month: d.month } : {}),
+        ...(d.day !== undefined ? { day: d.day } : {}),
+      }
+    : d;
 
 export const createTransactionSchema = z
-  .object(transactionWriteFields)
+  .object({ ...writeCommon, ...txSpecific })
   .superRefine((d, ctx) => checkDateParts(d, ctx, true))
   .transform((d) => ({
     date: d.date,
@@ -441,14 +392,14 @@ export const createTransactionSchema = z
   }));
 
 export const updateTransactionSchema = z
-  .object(transactionWriteFields)
+  .object({ ...writeCommon, ...txSpecific })
   .partial()
   .superRefine((d, ctx) => checkDateParts(d, ctx, false))
-  .refine(nonEmptyUpdate().check, nonEmptyUpdate().params)
-  .transform(mergeDerivedDateParts);
+  .refine(...nonEmpty())
+  .transform(mergeDerived);
 
 export const createTransferSchema = z
-  .object(transferWriteFields)
+  .object({ ...writeCommon, ...transferSpecific })
   .superRefine((d, ctx) => checkDateParts(d, ctx, true))
   .transform((d) => ({
     date: d.date,
@@ -466,11 +417,11 @@ export const createTransferSchema = z
   }));
 
 export const updateTransferSchema = z
-  .object(transferWriteFields)
+  .object({ ...writeCommon, ...transferSpecific })
   .partial()
   .superRefine((d, ctx) => checkDateParts(d, ctx, false))
-  .refine(nonEmptyUpdate().check, nonEmptyUpdate().params)
-  .transform(mergeDerivedDateParts);
+  .refine(...nonEmpty())
+  .transform(mergeDerived);
 
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;

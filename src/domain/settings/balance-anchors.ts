@@ -12,20 +12,12 @@ type DifferenceLevel = "none" | "info" | "warning" | "error" | null;
 
 export const groupAnchorsByAccount = (anchors: BalanceAnchor[]) => {
   const grouped: Record<string, BalanceAnchor[]> = {};
-
-  anchors.forEach((anchor) => {
-    if (!grouped[anchor.accountName]) {
-      grouped[anchor.accountName] = [];
-    }
-    const group = grouped[anchor.accountName];
-    if (group) group.push(anchor);
-  });
-
-  Object.keys(grouped).forEach((account) => {
-    const group = grouped[account];
-    if (group) group.sort((a, b) => b.date.localeCompare(a.date));
-  });
-
+  for (const anchor of anchors) {
+    const list = grouped[anchor.accountName] ?? [];
+    list.push(anchor);
+    grouped[anchor.accountName] = list;
+  }
+  for (const list of Object.values(grouped)) list.sort((a, b) => b.date.localeCompare(a.date));
   return grouped;
 };
 
@@ -37,90 +29,73 @@ export const getDifferenceLevel = (difference: number | null): DifferenceLevel =
   return "error";
 };
 
-export const calculateBalanceAtDate = (params: {
+function replayBalance(
+  account: string,
+  targetDate: string,
+  anchors: BalanceAnchor[],
+  transactions: TransactionLike[],
+  includeTargetAnchor: boolean,
+): number {
+  const prev = anchors
+    .filter(
+      (a) =>
+        a.accountName === account &&
+        (includeTargetAnchor ? a.date <= targetDate : a.date < targetDate),
+    )
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const base = prev[prev.length - 1];
+  let balance = base?.balance ?? 0;
+  const baseDate = base?.date ?? "2000-01-01";
+  for (const t of transactions) {
+    if (t.account !== account) continue;
+    const txDate = t.fullDate ?? t.date ?? "";
+    if (!txDate || txDate <= baseDate || txDate > targetDate) continue;
+    balance += (t.income ?? 0) - (t.expense ?? 0);
+  }
+  return balance;
+}
+
+export const calculateBalanceAtDate = ({
+  account,
+  date,
+  anchors,
+  transactions,
+  inputBalance,
+}: {
   account: string;
   date: string;
   anchors: BalanceAnchor[];
   transactions: TransactionLike[];
   inputBalance?: number | null;
 }) => {
-  const { account, date, anchors, transactions, inputBalance } = params;
-
   if (!account || !date) {
-    return {
-      calculatedBalance: null,
-      balanceDifference: null,
-      differenceLevel: null,
-    } as const;
+    return { calculatedBalance: null, balanceDifference: null, differenceLevel: null } as const;
   }
-
-  const accountAnchors = anchors
-    .filter((a) => a.accountName === account && a.date <= date)
-    .sort((a, b) => a.date.localeCompare(b.date));
-
-  const baseAnchor = accountAnchors.length > 0 ? accountAnchors[accountAnchors.length - 1] : null;
-  const baseBalance = baseAnchor?.balance ?? 0;
-  const baseDate = baseAnchor?.date ?? "2000-01-01";
-
-  const accountTransactions = transactions.filter((t) => t.account === account);
-  let calculated = baseBalance;
-
-  accountTransactions.forEach((t) => {
-    const txDate = t.fullDate ?? t.date ?? "";
-    if (!txDate) return;
-    if (txDate <= baseDate) return;
-    if (txDate > date) return;
-    calculated += t.income ?? 0;
-    calculated -= t.expense ?? 0;
-  });
-
-  const difference =
-    inputBalance !== null && inputBalance !== undefined
-      ? Math.abs(inputBalance - calculated)
-      : null;
-
+  const calculatedBalance = replayBalance(account, date, anchors, transactions, true);
+  const balanceDifference =
+    inputBalance != null ? Math.abs(inputBalance - calculatedBalance) : null;
   return {
-    calculatedBalance: calculated,
-    balanceDifference: difference,
-    differenceLevel: getDifferenceLevel(difference),
+    calculatedBalance,
+    balanceDifference,
+    differenceLevel: getDifferenceLevel(balanceDifference),
   } as const;
 };
 
-export const calculateAnchorDifferences = (params: {
+export const calculateAnchorDifferences = ({
+  anchorsByAccount,
+  anchors,
+  transactions,
+}: {
   anchorsByAccount: Record<string, BalanceAnchor[]>;
   anchors: BalanceAnchor[];
   transactions: TransactionLike[];
 }) => {
-  const { anchorsByAccount, anchors, transactions } = params;
   const differences: Record<string, number> = {};
-
-  Object.entries(anchorsByAccount).forEach(([accountName, accountAnchors]) => {
-    accountAnchors.forEach((anchor) => {
-      const previousAnchors = anchors
-        .filter((a) => a.accountName === accountName && a.date < anchor.date)
-        .sort((a, b) => a.date.localeCompare(b.date));
-
-      const baseAnchor =
-        previousAnchors.length > 0 ? previousAnchors[previousAnchors.length - 1] : null;
-      const baseBalance = baseAnchor?.balance ?? 0;
-      const baseDate = baseAnchor?.date ?? "2000-01-01";
-
-      const accountTransactions = transactions.filter((t) => t.account === accountName);
-      let calculated = baseBalance;
-
-      accountTransactions.forEach((t) => {
-        const txDate = t.fullDate ?? t.date ?? "";
-        if (!txDate) return;
-        if (txDate <= baseDate) return;
-        if (txDate > anchor.date) return;
-        calculated += t.income ?? 0;
-        calculated -= t.expense ?? 0;
-      });
-
-      const diff = Math.abs(anchor.balance - calculated);
-      differences[`${accountName}-${anchor.date}`] = diff;
-    });
-  });
-
+  for (const [account, list] of Object.entries(anchorsByAccount)) {
+    for (const anchor of list) {
+      const calc = replayBalance(account, anchor.date, anchors, transactions, false);
+      differences[`${account}-${anchor.date}`] = Math.abs(anchor.balance - calc);
+    }
+  }
   return differences;
 };

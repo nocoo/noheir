@@ -1,13 +1,15 @@
-/**
- * Domain types for Gen 2.
- *
- * These mirror Gen 1 types but use the canonical field names from the
- * Drizzle schema. The domain layer works with display-ready values
- * (amounts as floats, not cents) — the conversion happens at the
- * data loading boundary (server actions / WorkerDbClient).
- */
+import type {
+  ContributionOperationType,
+  ContributionSource,
+  Currency,
+  Strategy,
+  Tactics,
+  UnitStatus,
+} from "@/lib/capital-enums";
 
-// ── Transaction types ──
+export type { ContributionOperationType, ContributionSource, Currency, UnitStatus };
+export type InvestmentStrategy = Strategy;
+export type InvestmentTactics = Tactics;
 
 export interface DomainTransaction {
   id: string;
@@ -17,7 +19,7 @@ export interface DomainTransaction {
   primaryCategory: string;
   secondaryCategory: string | null;
   tertiaryCategory: string;
-  amount: number; // Display value (cents / 100)
+  amount: number;
   account: string;
   type: "income" | "expense";
   currency: string;
@@ -32,14 +34,6 @@ export interface MonthlyData {
   balance: number;
 }
 
-export interface YearlyComparison {
-  year: number;
-  totalIncome: number;
-  totalExpense: number;
-  balance: number;
-  categoryBreakdown: CategorySummary[];
-}
-
 export interface CategorySummary {
   category: string;
   total: number;
@@ -47,7 +41,13 @@ export interface CategorySummary {
   subcategories: Array<{ name: string; total: number }>;
 }
 
-// ── Transfer types ──
+export interface YearlyComparison {
+  year: number;
+  totalIncome: number;
+  totalExpense: number;
+  balance: number;
+  categoryBreakdown: CategorySummary[];
+}
 
 export interface DomainTransfer {
   id: string;
@@ -58,43 +58,13 @@ export interface DomainTransfer {
   primaryCategory: string | null;
   secondaryCategory: string | null;
   transactionType: string | null;
-  inflowAmount: number; // Display value (cents / 100)
+  inflowAmount: number;
   outflowAmount: number;
   currency: string;
   account: string;
   tags: string[];
   note: string | null;
 }
-
-// ── Asset types ──
-
-export type Currency = "CNY" | "USD" | "HKD";
-
-export type InvestmentStrategy =
-  | "远期理财"
-  | "美元资产"
-  | "36存单"
-  | "长期理财"
-  | "短期理财"
-  | "中期理财"
-  | "进攻计划"
-  | "麻麻理财";
-
-export type InvestmentTactics =
-  | "养老年金"
-  | "个人养老金"
-  | "定期存款"
-  | "理财产品"
-  | "现金产品"
-  | "债券基金"
-  | "偏股基金"
-  | "稳健理财"
-  | "增额寿险"
-  | "货币基金"
-  | "混债基金"
-  | "现金管理";
-
-export type UnitStatus = "已成立" | "计划中" | "筹集中" | "已归档";
 
 export interface DomainProduct {
   version: number;
@@ -115,7 +85,7 @@ export interface DomainUnit {
   version: number;
   id: string;
   unitCode: string;
-  amount: number; // Display value (cents / 100)
+  amount: number;
   currency: Currency;
   status: UnitStatus;
   strategy: InvestmentStrategy;
@@ -128,24 +98,13 @@ export interface DomainUnit {
 }
 
 export interface UnitDisplayInfo extends DomainUnit {
-  /** Computed unlock/window date: override or invest+lock, then cyclic window */
   availableDate: string | null;
   availableDateOverride: string | null;
-  /** Whether the unit is available (today >= availableDate) */
   isAvailable: boolean;
-  /** Days until available (positive = locked, 0 or negative = available since N days) */
   daysUntilAvailable: number | null;
-  /** Days until open window closes (cyclic products in open window only) */
   daysUntilLocked: number | null;
-  /** Most recent invest log operationDate */
   latestInvestDate: string | null;
 }
-
-// ── Contribution Log types ──
-
-export type ContributionOperationType = "invest" | "withdraw" | "adjust";
-/** "mcp" mirrors 132 existing production rows — see docs/003 § Decision K. */
-export type ContributionSource = "manual" | "auto" | "import" | "api" | "mcp";
 
 export interface DomainContributionLog {
   version: number;
@@ -154,9 +113,8 @@ export interface DomainContributionLog {
   productId: string | null;
   productName: string | null;
   operationType: ContributionOperationType;
-  amount: number; // Display value (cents / 100), positive = invest, negative = withdraw
+  amount: number;
   balanceAfter: number | null;
-  /** Realized gain/loss in yuan, independent of `amount`. */
   pnl: number | null;
   operationDate: string;
   source: ContributionSource;
@@ -168,20 +126,14 @@ export interface DomainContributionLog {
 }
 
 export interface ContributionSummary {
-  totalInvested: number; // cents
-  totalWithdrawn: number; // cents
-  netAmount: number; // cents
-  totalPnl: number; // cents
+  totalInvested: number;
+  totalWithdrawn: number;
+  netAmount: number;
+  totalPnl: number;
   logCount: number;
-  unitCount?: number; // only for product summary
+  unitCount?: number;
 }
 
-/**
- * Raw capital_units snapshot used as the optimistic-concurrency anchor for
- * POST /api/units/:id/commit. Mirrors the DB's nullability exactly — it must
- * come straight from the API, never from a mapper that defaults nulls away.
- * See docs/003 § Decision B.
- */
 export interface ExpectedUnitSnapshot {
   unitCode: string;
   amountCents: number;
@@ -196,16 +148,10 @@ export interface ExpectedUnitSnapshot {
   availableDateOverride: string | null;
 }
 
-/** A contribution log with its created_at normalized server-side. */
 export interface UnitTimelineLog extends DomainContributionLog {
   createdAtMs: number | null;
 }
 
-/**
- * Flattened, display-ready unit shape passed from Server Components into the
- * capital client components. Product fields are inlined and availability is
- * precomputed. Distinct from DomainUnit (nested product) and UnitDisplayInfo.
- */
 export interface SerializedUnit {
   version: number;
   id: string;
@@ -230,10 +176,6 @@ export interface SerializedUnit {
   isAvailable?: boolean;
 }
 
-// ── Insight types ──
-
-// ── Settings types ──
-
 export type AccountType = "debit" | "credit" | "prepaid" | "financial" | "unclassified";
 export type AccountStatus = "active" | "archived";
 
@@ -252,8 +194,6 @@ export interface BalanceAnchor {
   date: string;
   balance: number;
 }
-
-// ── Theme & Color types ──
 
 export type Theme = "light" | "dark" | "system";
 export type ColorScheme = "default" | "swapped";

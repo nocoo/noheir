@@ -22,45 +22,33 @@ export interface AccountGroup {
 export type GroupByType = "prefix" | "type";
 
 export const getAccountPrefix = (accountName: string): string => {
-  const hyphenIndex = accountName.indexOf("-");
-  if (hyphenIndex > 0) {
-    return accountName.substring(0, hyphenIndex).trim();
-  }
-  return accountName;
+  const i = accountName.indexOf("-");
+  return i > 0 ? accountName.slice(0, i).trim() : accountName;
 };
 
 export const buildAccountData = (transactions: DomainTransaction[]): AccountSummary[] => {
-  const accountMap = new Map<string, AccountSummary>();
-
+  const map = new Map<string, AccountSummary>();
   for (const t of transactions) {
-    if (!accountMap.has(t.account)) {
-      accountMap.set(t.account, {
+    let acc = map.get(t.account);
+    if (!acc) {
+      acc = {
         name: t.account,
         income: 0,
         expense: 0,
         balance: 0,
         transactionCount: 0,
         categories: new Map(),
-      });
+      };
+      map.set(t.account, acc);
     }
-    const account = accountMap.get(t.account);
-    if (!account) continue;
-    account.transactionCount += 1;
-
-    if (t.type === "income") {
-      account.income += t.amount;
-    } else {
-      account.expense += t.amount;
-    }
-    account.balance = account.income - account.expense;
-
-    const catKey = `${t.type}-${t.primaryCategory}`;
-    account.categories.set(catKey, (account.categories.get(catKey) ?? 0) + t.amount);
+    acc.transactionCount += 1;
+    if (t.type === "income") acc.income += t.amount;
+    else acc.expense += t.amount;
+    acc.balance = acc.income - acc.expense;
+    const key = `${t.type}-${t.primaryCategory}`;
+    acc.categories.set(key, (acc.categories.get(key) ?? 0) + t.amount);
   }
-
-  return Array.from(accountMap.values()).sort(
-    (a, b) => b.income + b.expense - (a.income + a.expense),
-  );
+  return Array.from(map.values()).sort((a, b) => b.income + b.expense - (a.income + a.expense));
 };
 
 export const buildAccountGroups = (
@@ -68,28 +56,27 @@ export const buildAccountGroups = (
   groupBy: GroupByType,
   accountTypes?: AccountTypeConfig[],
 ): AccountGroup[] => {
-  const groupMap = new Map<string, AccountGroup>();
+  const typeByAccount = new Map(accountTypes?.map((c) => [c.accountName, c.type]));
+  const map = new Map<string, AccountGroup>();
 
   for (const acc of accountData) {
-    const groupKey =
+    const key =
       groupBy === "type"
-        ? (accountTypes?.find((c) => c.accountName === acc.name)?.type ?? "unclassified")
+        ? (typeByAccount.get(acc.name) ?? "unclassified")
         : getAccountPrefix(acc.name);
-
-    if (!groupMap.has(groupKey)) {
-      groupMap.set(groupKey, {
-        prefix: groupKey,
+    let group = map.get(key);
+    if (!group) {
+      group = {
+        prefix: key,
         accounts: [],
         totalIncome: 0,
         totalExpense: 0,
         totalBalance: 0,
         totalTransactions: 0,
-        ...(groupBy === "type" ? { accountType: groupKey as AccountType } : {}),
-      });
+        ...(groupBy === "type" ? { accountType: key as AccountType } : {}),
+      };
+      map.set(key, group);
     }
-
-    const group = groupMap.get(groupKey);
-    if (!group) continue;
     group.accounts.push(acc);
     group.totalIncome += acc.income;
     group.totalExpense += acc.expense;
@@ -97,66 +84,36 @@ export const buildAccountGroups = (
     group.totalTransactions += acc.transactionCount;
   }
 
-  return Array.from(groupMap.values()).sort(
+  return Array.from(map.values()).sort(
     (a, b) => b.totalIncome + b.totalExpense - (a.totalIncome + a.totalExpense),
   );
 };
 
-export const buildChartData = (accountData: AccountSummary[]) => {
-  return accountData.map((acc) => ({
-    name: acc.name,
-    income: acc.income,
-    expense: acc.expense,
-    balance: acc.balance,
-  }));
-};
+export const buildChartData = (accountData: AccountSummary[]) =>
+  accountData.map(({ name, income, expense, balance }) => ({ name, income, expense, balance }));
 
 export const buildPieData = (accountData: AccountSummary[], threshold = 5) => {
-  const total = accountData.reduce((sum, acc) => sum + acc.income + acc.expense, 0);
+  const total = accountData.reduce((s, a) => s + a.income + a.expense, 0);
   if (total <= 0) return [];
-
-  const major = accountData.filter((acc) => {
+  const result: Array<{ name: string; value: number; percentage: number }> = [];
+  let others = 0;
+  for (const acc of accountData) {
     const value = acc.income + acc.expense;
-    return (value / total) * 100 >= threshold;
-  });
-
-  const othersTotal = accountData
-    .filter((acc) => {
-      const value = acc.income + acc.expense;
-      return (value / total) * 100 < threshold;
-    })
-    .reduce((sum, acc) => sum + acc.income + acc.expense, 0);
-
-  const result = major.map((acc) => ({
-    name: acc.name,
-    value: acc.income + acc.expense,
-    percentage: ((acc.income + acc.expense) / total) * 100,
-  }));
-
-  if (othersTotal > 0) {
-    result.push({
-      name: "其他",
-      value: othersTotal,
-      percentage: (othersTotal / total) * 100,
-    });
+    const pct = (value / total) * 100;
+    if (pct >= threshold) result.push({ name: acc.name, value, percentage: pct });
+    else others += value;
   }
-
+  if (others > 0) result.push({ name: "其他", value: others, percentage: (others / total) * 100 });
   return result;
 };
 
 export const buildAccountSummaryStats = (
   accountData: AccountSummary[],
   transactions: DomainTransaction[],
-) => {
-  const totalIncome = accountData.reduce((sum, acc) => sum + acc.income, 0);
-  const totalExpense = accountData.reduce((sum, acc) => sum + acc.expense, 0);
-  const totalFlow = transactions.reduce((sum, t) => sum + t.amount, 0);
-
-  return {
-    accountCount: accountData.length,
-    totalTransactions: transactions.length,
-    totalFlow,
-    totalIncome,
-    totalExpense,
-  };
-};
+) => ({
+  accountCount: accountData.length,
+  totalTransactions: transactions.length,
+  totalFlow: transactions.reduce((s, t) => s + t.amount, 0),
+  totalIncome: accountData.reduce((s, a) => s + a.income, 0),
+  totalExpense: accountData.reduce((s, a) => s + a.expense, 0),
+});

@@ -18,6 +18,20 @@ export interface ProductLockInfo {
   cycleDays: number | null;
 }
 
+const parseDay = (day: string): Date => {
+  const ymd = /^\d{4}-\d{2}-\d{2}/.exec(day)?.[0];
+  return ymd ? new Date(`${ymd}T00:00:00Z`) : new Date(Number.NaN);
+};
+
+const addDays = (date: Date, days: number): Date => {
+  const d = new Date(date);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d;
+};
+
+const fmtDate = (d: Date) =>
+  `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+
 export function computeAvailability(
   latestInvestLog: LatestInvestLog | null,
   product: ProductLockInfo | null,
@@ -27,17 +41,7 @@ export function computeAvailability(
   availableDateOverride: string | null = null,
 ): AvailabilityInfo {
   const latestInvestDate = latestInvestLog?.operationDate ?? null;
-
-  if (availableDateOverride) {
-    return fromUnlockDate(
-      parseCalendarDay(availableDateOverride),
-      product,
-      today,
-      latestInvestDate,
-    );
-  }
-
-  if (!product || !latestInvestLog) {
+  if (!availableDateOverride && (!product || !latestInvestLog)) {
     return {
       availableDate: null,
       isAvailable: false,
@@ -47,92 +51,39 @@ export function computeAvailability(
     };
   }
 
-  const lockDays = product.lockPeriodDays ?? 0;
-  const investDate = parseCalendarDay(latestInvestLog.operationDate);
-  return fromUnlockDate(addDays(investDate, lockDays), product, today, latestInvestDate);
-}
+  const initialUnlock = availableDateOverride
+    ? parseDay(availableDateOverride)
+    : addDays(parseDay(latestInvestLog?.operationDate ?? ""), product?.lockPeriodDays ?? 0);
+  const todayStart = parseDay(today.toLocaleDateString("en-CA", { timeZone: "Asia/Shanghai" }));
+  const delta = Math.round((initialUnlock.getTime() - todayStart.getTime()) / 86_400_000);
 
-function fromUnlockDate(
-  initialUnlockDate: Date,
-  product: ProductLockInfo | null,
-  today: Date,
-  latestInvestDate: string | null,
-): AvailabilityInfo {
-  const initialUnlockDateStr = formatDateString(initialUnlockDate);
-  const todayStart = parseCalendarDay(shanghaiCalendarDay(today));
-  const daysToInitialUnlock = Math.round(
-    (initialUnlockDate.getTime() - todayStart.getTime()) / (1000 * 60 * 60 * 24),
-  );
-
-  if (daysToInitialUnlock > 0) {
+  if (delta > 0 || product?.openDays == null || product.cycleDays == null) {
     return {
-      availableDate: initialUnlockDateStr,
-      isAvailable: false,
-      daysUntilAvailable: daysToInitialUnlock,
+      availableDate: fmtDate(initialUnlock),
+      isAvailable: delta <= 0,
+      daysUntilAvailable: delta,
       daysUntilLocked: null,
       latestInvestDate,
     };
   }
 
-  if (product?.openDays == null || product.cycleDays == null) {
+  const pos = -delta % product.cycleDays;
+  if (pos < product.openDays) {
     return {
-      availableDate: initialUnlockDateStr,
-      isAvailable: true,
-      daysUntilAvailable: daysToInitialUnlock,
-      daysUntilLocked: null,
-      latestInvestDate,
-    };
-  }
-
-  const daysSinceUnlock = -daysToInitialUnlock;
-  const positionInCycle = daysSinceUnlock % product.cycleDays;
-
-  if (positionInCycle < product.openDays) {
-    const windowStart = addDays(todayStart, -positionInCycle);
-    return {
-      availableDate: formatDateString(windowStart),
+      availableDate: fmtDate(addDays(todayStart, -pos)),
       isAvailable: true,
       daysUntilAvailable: 0,
-      daysUntilLocked: product.openDays - positionInCycle,
+      daysUntilLocked: product.openDays - pos,
       latestInvestDate,
     };
   }
 
-  const daysUntilNextOpen = product.cycleDays - positionInCycle;
-  const nextOpenDate = addDays(todayStart, daysUntilNextOpen);
+  const nextDays = product.cycleDays - pos;
   return {
-    availableDate: formatDateString(nextOpenDate),
+    availableDate: fmtDate(addDays(todayStart, nextDays)),
     isAvailable: false,
-    daysUntilAvailable: daysUntilNextOpen,
+    daysUntilAvailable: nextDays,
     daysUntilLocked: null,
     latestInvestDate,
   };
-}
-
-/**
- * All date math here runs on calendar days in Asia/Shanghai, anchored to UTC
- * midnight. Some production operation_date values are full ISO timestamps
- * (docs/003 § B2c); only the YYYY-MM-DD prefix is used.
- */
-function parseCalendarDay(day: string): Date {
-  const ymd = /^\d{4}-\d{2}-\d{2}/.exec(day)?.[0];
-  if (!ymd) return new Date(Number.NaN);
-  return new Date(`${ymd}T00:00:00Z`);
-}
-
-function shanghaiCalendarDay(date: Date): string {
-  return date.toLocaleDateString("en-CA", { timeZone: "Asia/Shanghai" });
-}
-
-function addDays(date: Date, days: number): Date {
-  const d = new Date(date);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d;
-}
-
-function formatDateString(date: Date): string {
-  const year = date.getUTCFullYear();
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(date.getUTCDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
 }

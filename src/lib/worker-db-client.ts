@@ -21,12 +21,15 @@ function qs(params: Record<string, string | number | boolean | undefined>): stri
   return s ? `?${s}` : "";
 }
 
+type IdPayload = Record<string, unknown>;
+type Ver = number | undefined;
+
 export class WorkerDbClient {
   private async request<T>(
     method: string,
     path: string,
     body?: unknown,
-    version?: { value: number | undefined },
+    version?: { value: Ver },
   ): Promise<T> {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (version) {
@@ -34,13 +37,16 @@ export class WorkerDbClient {
         typeof version.value !== "number" ||
         !Number.isSafeInteger(version.value) ||
         version.value < 0
-      )
+      ) {
         throw new Error("缺少有效版本，请刷新并核对后重新编辑。");
+      }
       headers["If-Match"] = `"${version.value}"`;
     }
-    const init: RequestInit = { method, headers };
-    if (body !== undefined) init.body = JSON.stringify(body);
-    const res = await environmentFetch(path, init);
+    const res = await environmentFetch(path, {
+      method,
+      headers,
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
     if (!res.ok) {
       const text =
         res.status === 412
@@ -51,133 +57,124 @@ export class WorkerDbClient {
     return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
   }
 
-  getMe() {
-    return this.request<{
-      user: { id: string; email: string; name?: string | null; image?: string | null };
-    }>("GET", "/api/auth/me");
+  private get<T>(path: string) {
+    return this.request<T>("GET", path);
+  }
+  private post<T>(path: string, body?: unknown) {
+    return this.request<T>("POST", path, body);
+  }
+  private postV<T>(path: string, body: unknown, value: Ver) {
+    return this.request<T>("POST", path, body, { value });
+  }
+  private put<T>(path: string, body: unknown) {
+    return this.request<T>("PUT", path, body);
+  }
+  private putV<T>(path: string, body: unknown, value: Ver) {
+    return this.request<T>("PUT", path, body, { value });
+  }
+  private del<T>(path: string, value: Ver) {
+    return this.request<T>("DELETE", path, undefined, { value });
   }
 
-  // Transactions & Transfers
-  searchTransactions(params: Record<string, unknown> = {}) {
-    return this.request<{ transactions: unknown[]; total_returned: number }>(
-      "POST",
+  getMe() {
+    return this.get<{
+      user: { id: string; email: string; name?: string | null; image?: string | null };
+    }>("/api/auth/me");
+  }
+
+  searchTransactions(params: IdPayload = {}) {
+    return this.post<{ transactions: unknown[]; total_returned: number }>(
       "/api/transactions/search",
       params,
     );
   }
   countTransactionsByYear(year: number) {
-    return this.request<{ count: number }>("GET", `/api/transactions/years/${year}/count`);
+    return this.get<{ count: number }>(`/api/transactions/years/${year}/count`);
   }
   getAllTransactionsByYear(year: number) {
-    return this.request<{ transactions: unknown[]; total_returned: number }>(
-      "GET",
+    return this.get<{ transactions: unknown[]; total_returned: number }>(
       `/api/transactions/years/${year}`,
     );
   }
-  importTransactions(year: number, rows: Record<string, unknown>[]) {
-    return this.request<{ imported: number }>("POST", "/api/transactions/import", { year, rows });
+  importTransactions(year: number, rows: IdPayload[]) {
+    return this.post<{ imported: number }>("/api/transactions/import", { year, rows });
   }
   countTransfersByYear(year: number) {
-    return this.request<{ count: number }>("GET", `/api/transfers/years/${year}/count`);
+    return this.get<{ count: number }>(`/api/transfers/years/${year}/count`);
   }
   getAllTransfersByYear(year: number) {
-    return this.request<{ transfers: unknown[]; total_returned: number }>(
-      "GET",
+    return this.get<{ transfers: unknown[]; total_returned: number }>(
       `/api/transfers/years/${year}`,
     );
   }
-  importTransfers(year: number, rows: Record<string, unknown>[]) {
-    return this.request<{ imported: number }>("POST", "/api/transfers/import", { year, rows });
+  importTransfers(year: number, rows: IdPayload[]) {
+    return this.post<{ imported: number }>("/api/transfers/import", { year, rows });
   }
 
-  // Products
-  listProducts(filters?: {
+  listProducts(f?: {
     channel?: string;
     category?: string;
     currency?: string;
     includeArchived?: boolean;
   }) {
-    return this.request<{ products: unknown[]; total_returned: number }>(
-      "GET",
-      `/api/products${qs({
-        channel: filters?.channel,
-        category: filters?.category,
-        currency: filters?.currency,
-        includeArchived: filters?.includeArchived ? "true" : undefined,
-      })}`,
+    return this.get<{ products: unknown[]; total_returned: number }>(
+      `/api/products${qs({ channel: f?.channel, category: f?.category, currency: f?.currency, includeArchived: f?.includeArchived ? "true" : undefined })}`,
     );
   }
-  createProduct(data: Record<string, unknown>) {
-    return this.request<{ product: unknown }>("POST", "/api/products", data);
+  createProduct(data: IdPayload) {
+    return this.post<{ product: unknown }>("/api/products", data);
   }
-  updateProduct(id: string, data: Record<string, unknown>, version: number | undefined) {
-    return this.request<{ product: unknown }>("PUT", `/api/products/${id}`, data, {
-      value: version,
-    });
+  updateProduct(id: string, data: IdPayload, version: Ver) {
+    return this.putV<{ product: unknown }>(`/api/products/${id}`, data, version);
   }
-  deleteProduct(id: string, version: number | undefined) {
-    return this.request<{ success: boolean }>("DELETE", `/api/products/${id}`, undefined, {
-      value: version,
-    });
+  deleteProduct(id: string, version: Ver) {
+    return this.del<{ success: boolean }>(`/api/products/${id}`, version);
   }
 
-  // Units
-  listUnits(filters?: {
+  listUnits(f?: {
     status?: string;
     strategy?: string;
     tactics?: string;
     currency?: string;
     with_products?: boolean;
   }) {
-    return this.request<{ units: unknown[]; total_returned: number }>(
-      "GET",
-      `/api/units${qs({
-        status: filters?.status,
-        strategy: filters?.strategy,
-        tactics: filters?.tactics,
-        currency: filters?.currency,
-        with_products: filters?.with_products ? "true" : undefined,
-      })}`,
+    return this.get<{ units: unknown[]; total_returned: number }>(
+      `/api/units${qs({ status: f?.status, strategy: f?.strategy, tactics: f?.tactics, currency: f?.currency, with_products: f?.with_products ? "true" : undefined })}`,
     );
   }
-  createUnit(data: Record<string, unknown>) {
-    return this.request<{ unit: unknown }>("POST", "/api/units", data);
+  createUnit(data: IdPayload) {
+    return this.post<{ unit: unknown }>("/api/units", data);
   }
-  updateUnit(id: string, data: Record<string, unknown>, version: number | undefined) {
-    return this.request<{ unit: unknown }>("PUT", `/api/units/${id}`, data, { value: version });
+  updateUnit(id: string, data: IdPayload, version: Ver) {
+    return this.putV<{ unit: unknown }>(`/api/units/${id}`, data, version);
   }
-  deleteUnit(id: string, version: number | undefined) {
-    return this.request<{ success: boolean }>("DELETE", `/api/units/${id}`, undefined, {
-      value: version,
-    });
+  deleteUnit(id: string, version: Ver) {
+    return this.del<{ success: boolean }>(`/api/units/${id}`, version);
   }
   listUnitLogs(unitId: string) {
-    return this.request<{
+    return this.get<{
       logs: unknown[];
       version: number;
       expected: ExpectedUnitSnapshot;
       currentProductName: string | null;
       availableDate: string | null;
       latestInvestDate: string | null;
-    }>("GET", `/api/units/${unitId}/logs`);
+    }>(`/api/units/${unitId}/logs`);
   }
   commitUnit(
     unitId: string,
     data: {
       expected: ExpectedUnitSnapshot;
-      metadata?: Record<string, unknown>;
-      operations?: Array<Record<string, unknown>>;
+      metadata?: IdPayload;
+      operations?: IdPayload[];
       operationDate?: string;
       commitNote?: string | null;
     },
-    version: number | undefined,
+    version: Ver,
   ) {
-    return this.request<{ unit: unknown }>("POST", `/api/units/${unitId}/commit`, data, {
-      value: version,
-    });
+    return this.postV<{ unit: unknown }>(`/api/units/${unitId}/commit`, data, version);
   }
 
-  // Contribution Logs
   searchContributionLogs(
     params: {
       unitId?: string;
@@ -191,11 +188,7 @@ export class WorkerDbClient {
       offset?: number;
     } = {},
   ) {
-    return this.request<{ logs: unknown[]; total: number }>(
-      "POST",
-      "/api/contribution-logs/search",
-      params,
-    );
+    return this.post<{ logs: unknown[]; total: number }>("/api/contribution-logs/search", params);
   }
   createContributionLog(data: {
     unitId: string;
@@ -209,7 +202,7 @@ export class WorkerDbClient {
     source?: string;
     note?: string | null;
   }) {
-    return this.request<{ log: unknown }>("POST", "/api/contribution-logs", data);
+    return this.post<{ log: unknown }>("/api/contribution-logs", data);
   }
   updateContributionLog(
     id: string,
@@ -221,32 +214,22 @@ export class WorkerDbClient {
       operationDate?: string;
       note?: string | null;
     },
-    version: number | undefined,
+    version: Ver,
   ) {
-    return this.request<{ log: unknown }>("PUT", `/api/contribution-logs/${id}`, data, {
-      value: version,
-    });
+    return this.putV<{ log: unknown }>(`/api/contribution-logs/${id}`, data, version);
   }
-  deleteContributionLog(id: string, version: number | undefined) {
-    return this.request<{ success: boolean }>("DELETE", `/api/contribution-logs/${id}`, undefined, {
-      value: version,
-    });
+  deleteContributionLog(id: string, version: Ver) {
+    return this.del<{ success: boolean }>(`/api/contribution-logs/${id}`, version);
   }
-  restoreContributionLog(id: string, version: number | undefined) {
-    return this.request<{ log: unknown }>(
-      "POST",
-      `/api/contribution-logs/${id}/restore`,
-      undefined,
-      { value: version },
-    );
+  restoreContributionLog(id: string, version: Ver) {
+    return this.postV<{ log: unknown }>(`/api/contribution-logs/${id}/restore`, undefined, version);
   }
 
-  // Settings & Reports
-  saveSettings(data: Record<string, unknown>) {
-    return this.request<{ settings: unknown }>("PUT", "/api/settings", data);
+  saveSettings(data: IdPayload) {
+    return this.put<{ settings: unknown }>("/api/settings", data);
   }
   getMetadata() {
-    return this.request<{
+    return this.get<{
       years: number[];
       accounts: string[];
       categories: string[];
@@ -256,16 +239,16 @@ export class WorkerDbClient {
       tags: string[];
       transaction_count: number;
       transfer_count: number;
-    }>("GET", "/api/reports/metadata");
+    }>("/api/reports/metadata");
   }
   getYearlySummary(year: number, currency = "CNY") {
-    return this.request<{
+    return this.get<{
       months: Array<{ month: number; income: number; expense: number; count: number }>;
       totals: { income: number; expense: number; count: number };
-    }>("GET", `/api/reports/yearly-summary${qs({ year, currency })}`);
+    }>(`/api/reports/yearly-summary${qs({ year, currency })}`);
   }
   getCategorySummary(year: number, month?: number, type?: string, currency = "CNY") {
-    return this.request<{
+    return this.get<{
       categories: Array<{
         primary_category: string;
         secondary_category: string | null;
@@ -273,15 +256,15 @@ export class WorkerDbClient {
         total: number;
         count: number;
       }>;
-    }>("GET", `/api/reports/category-summary${qs({ year, month, type, currency })}`);
+    }>(`/api/reports/category-summary${qs({ year, month, type, currency })}`);
   }
   getAccountSummary(year: number, currency = "CNY") {
-    return this.request<{
+    return this.get<{
       accounts: Array<{ account: string; type: string; total: number; count: number }>;
-    }>("GET", `/api/reports/account-summary${qs({ year, currency })}`);
+    }>(`/api/reports/account-summary${qs({ year, currency })}`);
   }
   getFlowSummary(year: number, currency = "CNY") {
-    return this.request<{
+    return this.get<{
       account_to_category: Array<{
         type: string;
         account: string;
@@ -294,42 +277,35 @@ export class WorkerDbClient {
         secondary_category: string | null;
         total: number;
       }>;
-    }>("GET", `/api/reports/flow-summary${qs({ year, currency })}`);
+    }>(`/api/reports/flow-summary${qs({ year, currency })}`);
   }
 
-  // Backup / Restore
   exportData() {
-    return this.request<{
+    return this.get<{
       transactions: unknown[];
       transfers: unknown[];
       products: unknown[];
       units: unknown[];
       settings: unknown | null;
       exported_at: string;
-    }>("GET", "/api/data/export");
+    }>("/api/data/export");
   }
-  importData(data: Record<string, unknown>) {
-    return this.request<{ transactions_imported: number; transfers_imported: number }>(
-      "POST",
+  importData(data: IdPayload) {
+    return this.post<{ transactions_imported: number; transfers_imported: number }>(
       "/api/data/import",
       data,
     );
   }
 
-  // Expense Categories & Recurring Expenses
   listExpenseCategories() {
-    return this.request<{ categories: RawExpenseCategory[] }>("GET", "/api/expense-categories");
+    return this.get<{ categories: RawExpenseCategory[] }>("/api/expense-categories");
   }
   createExpenseCategory(payload: {
     name: string;
     colorToken: string;
     sortOrder?: number | undefined;
   }) {
-    return this.request<{ category: RawExpenseCategory }>(
-      "POST",
-      "/api/expense-categories",
-      payload,
-    );
+    return this.post<{ category: RawExpenseCategory }>("/api/expense-categories", payload);
   }
   updateExpenseCategory(
     id: string,
@@ -338,54 +314,39 @@ export class WorkerDbClient {
       colorToken?: string | undefined;
       sortOrder?: number | undefined;
     },
-    version: number | undefined,
+    version: Ver,
   ) {
-    return this.request<{ category: RawExpenseCategory }>(
-      "PUT",
+    return this.putV<{ category: RawExpenseCategory }>(
       `/api/expense-categories/${id}`,
       payload,
-      { value: version },
+      version,
     );
   }
-  async deleteExpenseCategory(id: string, version: number | undefined): Promise<void> {
-    await this.request<unknown>("DELETE", `/api/expense-categories/${id}`, undefined, {
-      value: version,
-    });
+  async deleteExpenseCategory(id: string, version: Ver): Promise<void> {
+    await this.del<unknown>(`/api/expense-categories/${id}`, version);
   }
   listRecurringExpenses() {
-    return this.request<{ rules: RawRecurringExpense[] }>("GET", "/api/recurring-expenses");
+    return this.get<{ rules: RawRecurringExpense[] }>("/api/recurring-expenses");
   }
   createRecurringExpense(payload: RecurringExpenseCreatePayload) {
-    return this.request<{ rule: RawRecurringExpense }>("POST", "/api/recurring-expenses", payload);
+    return this.post<{ rule: RawRecurringExpense }>("/api/recurring-expenses", payload);
   }
-  updateRecurringExpense(
-    id: string,
-    payload: RecurringExpenseUpdatePayload,
-    version: number | undefined,
-  ) {
-    return this.request<{ rule: RawRecurringExpense }>(
-      "PUT",
+  updateRecurringExpense(id: string, payload: RecurringExpenseUpdatePayload, version: Ver) {
+    return this.putV<{ rule: RawRecurringExpense }>(
       `/api/recurring-expenses/${id}`,
       payload,
-      { value: version },
+      version,
     );
   }
-  transitionRecurringExpense(
-    id: string,
-    transition: "pause" | "resume" | "end",
-    version: number | undefined,
-  ) {
-    return this.request<{ success: boolean }>(
-      "POST",
+  transitionRecurringExpense(id: string, transition: "pause" | "resume" | "end", version: Ver) {
+    return this.postV<{ success: boolean }>(
       `/api/recurring-expenses/${id}/state`,
       { transition },
-      { value: version },
+      version,
     );
   }
-  async deleteRecurringExpense(id: string, version: number | undefined): Promise<void> {
-    await this.request<unknown>("DELETE", `/api/recurring-expenses/${id}`, undefined, {
-      value: version,
-    });
+  async deleteRecurringExpense(id: string, version: Ver): Promise<void> {
+    await this.del<unknown>(`/api/recurring-expenses/${id}`, version);
   }
 }
 
