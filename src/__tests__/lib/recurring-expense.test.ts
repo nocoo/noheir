@@ -1,35 +1,27 @@
 import { describe, expect, test } from "vitest";
 import {
+  addDaysIso,
+  categoryInputSchema,
+  computeOccurrences,
+  daysInMonth,
   deriveDisplayStatus,
   describeFrequency,
   formatAmountCompact,
   formatAmountYuan,
-} from "@/lib/recurring-expense/format";
-import {
-  toCategory,
-  toRecurrenceRule,
-  toRecurrenceRuleView,
-} from "@/lib/recurring-expense/mappers";
-import {
-  computeOccurrences,
-  daysInMonth,
   formatIso,
   fromDayNumber,
   parseIso,
-  toDayNumber,
-} from "@/lib/recurring-expense/occurrences";
-import {
-  addDaysIso,
-  sumMonth,
-  sumNextDays,
-  sumWindow,
-} from "@/lib/recurring-expense/occurrences-aggregate";
-import {
-  categoryInputSchema,
   type RecurrenceRule,
   recurringExpenseInputSchema,
   recurringExpenseUpdateSchema,
-} from "@/lib/recurring-expense/rule-types";
+  sumMonth,
+  sumNextDays,
+  sumWindow,
+  toCategory,
+  toDayNumber,
+  toRecurrenceRule,
+  toRecurrenceRuleView,
+} from "@/lib/recurring-expense";
 
 const makeRule = (over: Partial<RecurrenceRule> = {}): RecurrenceRule => ({
   id: "r1",

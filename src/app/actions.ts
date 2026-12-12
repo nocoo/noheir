@@ -19,7 +19,7 @@ import {
   categoryInputSchema,
   recurringExpenseInputSchema,
   recurringExpenseUpdateSchema,
-} from "@/lib/recurring-expense/rule-types";
+} from "@/lib/recurring-expense";
 import {
   type RecurringExpenseUpdatePayload,
   WorkerDbError,

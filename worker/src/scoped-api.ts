@@ -12,8 +12,7 @@ import {
   financialPreferencesSchema,
   reconcileAccountSchema,
 } from "../../src/domain/api-contract";
-import { computeOccurrences } from "../../src/lib/recurring-expense/occurrences";
-import type { RecurrenceRule } from "../../src/lib/recurring-expense/rule-types";
+import { computeOccurrences, type RecurrenceRule } from "../../src/lib/recurring-expense";
 import { commitUnitSchema, expectedUnitSchema, updateUnitSchema } from "../db/validation";
 import { computeAvailability } from "../lib/availability";
 import { isRecurringStatus, patchForTransition } from "../lib/recurring-state";

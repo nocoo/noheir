@@ -1,17 +1,15 @@
 import { Button } from "@nocoo/basalt";
 import { DialogDescription, DialogHeader, DialogTitle } from "@nocoo/basalt/components/dialog";
 import { Input } from "@nocoo/basalt/components/input";
-import { Label } from "@nocoo/basalt/components/label";
 import { Separator } from "@nocoo/basalt/components/separator";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
 import { Info } from "@nocoo/basalt/icons";
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { commitUnit, listUnitContributionLogs } from "@/app/actions";
-import { InvestmentTimeline } from "@/components/capital/investment-timeline";
 import { UnitLogTimeline } from "@/components/capital/unit-log-timeline";
 import { UnitOperationsPanel } from "@/components/capital/unit-operations-panel";
-import { SectionTitle, SelectField } from "@/components/shared/ui-primitives";
+import { Field, SectionTitle, SelectField } from "@/components/shared/ui-primitives";
 import type {
   DomainContributionLog,
   DomainProduct,
@@ -33,6 +31,100 @@ import {
   type UnitFormSnapshot,
   unstageOperation,
 } from "@/lib/unit-commit-plan";
+
+const addDays = (date: Date, days: number) => new Date(date.getTime() + days * 86_400_000);
+const fmtShortDate = (d: Date) => `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+
+function InvestmentTimeline({
+  latestInvestDate,
+  lockPeriodDays,
+  openDays,
+  cycleDays,
+}: {
+  latestInvestDate: string;
+  lockPeriodDays: number;
+  openDays?: number | null;
+  cycleDays?: number | null;
+}) {
+  const { segments, today, start, end } = useMemo(() => {
+    const invest = new Date(`${latestInvestDate.slice(0, 10)}T00:00:00Z`);
+    const unlock = addDays(invest, lockPeriodDays);
+    const now = new Date(`${getLocalDateString()}T00:00:00Z`);
+    const segs: { label: string; startDate: Date; endDate: Date; type: "locked" | "open" }[] = [
+      { label: "初始锁定", startDate: invest, endDate: unlock, type: "locked" },
+    ];
+    if (openDays != null && cycleDays != null && openDays > 0 && cycleDays > 0) {
+      let cursor = unlock;
+      for (let i = 0; i < 3; i++) {
+        const openEnd = addDays(cursor, openDays);
+        const lockEnd = addDays(openEnd, cycleDays - openDays);
+        segs.push(
+          { label: `开放${i + 1}`, startDate: cursor, endDate: openEnd, type: "open" },
+          { label: `锁定${i + 1}`, startDate: openEnd, endDate: lockEnd, type: "locked" },
+        );
+        cursor = lockEnd;
+      }
+    } else {
+      segs.push({ label: "可用", startDate: unlock, endDate: addDays(unlock, 90), type: "open" });
+    }
+    return {
+      segments: segs,
+      today: now,
+      start: segs[0]?.startDate ?? now,
+      end: segs[segs.length - 1]?.endDate ?? now,
+    };
+  }, [latestInvestDate, lockPeriodDays, openDays, cycleDays]);
+
+  const totalMs = end.getTime() - start.getTime();
+  if (totalMs <= 0) return null;
+  const todayOffset = ((today.getTime() - start.getTime()) / totalMs) * 100;
+  const showToday = todayOffset >= 0 && todayOffset <= 100;
+
+  return (
+    <div className="space-y-2">
+      <div className="relative flex h-6 overflow-hidden rounded-basalt-md">
+        {segments.map((seg) => {
+          const width = ((seg.endDate.getTime() - seg.startDate.getTime()) / totalMs) * 100;
+          if (width <= 0) return null;
+          return (
+            <div
+              key={`${seg.type}-${seg.startDate.getTime()}`}
+              className={
+                seg.type === "locked"
+                  ? "flex items-center justify-center bg-basalt-destructive/20 text-basalt-destructive"
+                  : "flex items-center justify-center bg-basalt-success/20 text-basalt-success"
+              }
+              style={{ width: `${width}%` }}
+              title={`${seg.label}: ${fmtShortDate(seg.startDate)} - ${fmtShortDate(seg.endDate)}`}
+            >
+              {width > 8 && (
+                <span className="truncate px-1 text-basalt-sm font-medium">{seg.label}</span>
+              )}
+            </div>
+          );
+        })}
+        {showToday && (
+          <div
+            className="absolute top-0 h-full w-px border-l-2 border-dashed border-basalt-foreground/60"
+            style={{ left: `${todayOffset}%` }}
+          />
+        )}
+      </div>
+      <div className="relative h-4 text-basalt-sm text-basalt-muted-foreground tabular-nums">
+        <span className="absolute left-0">{fmtShortDate(start)}</span>
+        {showToday && (
+          <span
+            className="absolute -translate-x-1/2 font-medium text-basalt-foreground"
+            style={{ left: `${todayOffset}%` }}
+          >
+            今天
+          </span>
+        )}
+        <span className="absolute right-0">{fmtShortDate(end)}</span>
+      </div>
+    </div>
+  );
+}
 
 export function UnitCommitDialog({
   unit,
@@ -106,9 +198,7 @@ export function UnitCommitDialog({
         startDate: initial.startDate ?? "",
         unitNote: initial.note ?? "",
       });
-    } else {
-      toast.danger(res.error);
-    }
+    } else toast.danger(res.error);
     setLoading(false);
   }, [unit.id]);
 
@@ -130,7 +220,6 @@ export function UnitCommitDialog({
     if (!snapshot.expected || !snapshot.initial) return void toast.danger("单元数据尚未加载完成");
     if (!form.unitCode.trim()) return void toast.danger("请输入单位编号");
     if (!form.amount || Number(form.amount) < 0) return void toast.danger("请输入有效金额");
-
     const payload = buildCommitPayload({
       expected: snapshot.expected,
       initial: snapshot.initial,
@@ -156,9 +245,7 @@ export function UnitCommitDialog({
         toast.success("已保存");
         onSuccess();
         onOpenChange(false);
-      } else {
-        toast.danger(res.error);
-      }
+      } else toast.danger(res.error);
     });
   };
 
@@ -196,26 +283,23 @@ export function UnitCommitDialog({
           <div className="grid items-stretch gap-6 lg:grid-cols-3">
             <div className="space-y-3.5">
               <SectionTitle icon={<Info className="size-3" />} label="基础信息" />
-              <div className="space-y-1.5">
-                <Label htmlFor="unitCode" className="text-basalt-xs">
-                  编号
-                </Label>
+              <Field
+                label="编号"
+                htmlFor="unitCode"
+                hint={codeLocked ? "已暂存番号对换，编号不可手改" : undefined}
+              >
                 <Input
                   id="unitCode"
                   value={form.unitCode}
                   onChange={(e) => set("unitCode", e.target.value)}
                   disabled={codeLocked}
                 />
-                {codeLocked && (
-                  <p className="text-basalt-xs text-basalt-muted-foreground">
-                    已暂存番号对换，编号不可手改
-                  </p>
-                )}
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="amount" className="text-basalt-xs">
-                  金额
-                </Label>
+              </Field>
+              <Field
+                label="金额"
+                htmlFor="amount"
+                hint={amountLocked ? "已暂存产品切换，金额不可同时改" : undefined}
+              >
                 <Input
                   id="amount"
                   type="number"
@@ -225,12 +309,7 @@ export function UnitCommitDialog({
                   onChange={(e) => set("amount", e.target.value)}
                   disabled={amountLocked}
                 />
-                {amountLocked && (
-                  <p className="text-basalt-xs text-basalt-muted-foreground">
-                    已暂存产品切换，金额不可同时改
-                  </p>
-                )}
-              </div>
+              </Field>
               <div className="grid grid-cols-2 gap-3">
                 <SelectField
                   label="币种"
@@ -261,21 +340,15 @@ export function UnitCommitDialog({
                 options={TACTICS}
                 onChange={(v) => set("tactics", v)}
               />
-              <div className="space-y-1.5">
-                <Label htmlFor="startDate" className="text-basalt-xs">
-                  开始日期
-                </Label>
+              <Field label="开始日期" htmlFor="startDate">
                 <Input
                   id="startDate"
                   type="date"
                   value={form.startDate}
                   onChange={(e) => set("startDate", e.target.value)}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="unitNote" className="text-basalt-xs">
-                  单元备注
-                </Label>
+              </Field>
+              <Field label="单元备注" htmlFor="unitNote">
                 <Textarea
                   id="unitNote"
                   value={form.unitNote}
@@ -284,7 +357,7 @@ export function UnitCommitDialog({
                   rows={2}
                   className="resize-none text-basalt-sm"
                 />
-              </div>
+              </Field>
             </div>
 
             <div className="space-y-4">
@@ -325,28 +398,22 @@ export function UnitCommitDialog({
           <Separator />
 
           <div className="flex flex-col gap-3 sm:flex-row">
-            <div className="flex-1 space-y-1.5">
-              <Label htmlFor="commitNote" className="text-basalt-xs">
-                本次变更备注
-              </Label>
+            <Field label="本次变更备注" htmlFor="commitNote" className="flex-1">
               <Input
                 id="commitNote"
                 value={commitNote}
                 onChange={(e) => setCommitNote(e.target.value)}
                 placeholder="为什么做这次变更（会写入日志）"
               />
-            </div>
-            <div className="w-full space-y-1.5 sm:w-44">
-              <Label htmlFor="operationDate" className="text-basalt-xs">
-                操作日期
-              </Label>
+            </Field>
+            <Field label="操作日期" htmlFor="operationDate" className="w-full sm:w-44">
               <Input
                 id="operationDate"
                 type="date"
                 value={operationDate}
                 onChange={(e) => setOperationDate(e.target.value)}
               />
-            </div>
+            </Field>
           </div>
         </fieldset>
 

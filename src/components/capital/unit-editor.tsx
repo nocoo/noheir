@@ -1,4 +1,4 @@
-import { Button, CommandItem, DialogClose, LayerCard } from "@nocoo/basalt";
+import { Button, CommandItem, LayerCard } from "@nocoo/basalt";
 import {
   Dialog,
   DialogContent,
@@ -7,16 +7,15 @@ import {
   DialogTitle,
 } from "@nocoo/basalt/components/dialog";
 import { Input } from "@nocoo/basalt/components/input";
-import { Label } from "@nocoo/basalt/components/label";
 import { Separator } from "@nocoo/basalt/components/separator";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
-import { ExternalLink, Package, Plus, X, XIcon } from "@nocoo/basalt/icons";
+import { ExternalLink, Package, Plus, X } from "@nocoo/basalt/icons";
 import { useMemo, useState, useTransition } from "react";
 import { Link } from "react-router";
 import { createProduct, createUnit } from "@/app/actions";
 import { UnitCommitDialog } from "@/components/capital/unit-commit-dialog";
-import { SearchPicker, SelectField } from "@/components/shared/ui-primitives";
+import { Field, ModalClose, SearchPicker, SelectField } from "@/components/shared/ui-primitives";
 import type { DomainProduct, SerializedUnit } from "@/domain/types";
 import {
   CHANNELS,
@@ -68,11 +67,7 @@ export function UnitEditor({
             onSuccess={onSuccess}
           />
         )}
-        <DialogClose asChild>
-          <Button variant="ghost" size="icon" className="absolute right-2 top-2" aria-label="Close">
-            <XIcon aria-hidden="true" />
-          </Button>
-        </DialogClose>
+        <ModalClose />
       </DialogContent>
     </Dialog>
   );
@@ -158,10 +153,7 @@ function CreateUnitForm({
       </DialogHeader>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="unitCode" className="text-basalt-xs">
-              编号 <span className="text-basalt-destructive">*</span>
-            </Label>
+          <Field label="编号" htmlFor="unitCode" required>
             <Input
               id="unitCode"
               value={form.unitCode}
@@ -169,11 +161,8 @@ function CreateUnitForm({
               placeholder="如 CU01-001"
               required
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="amount" className="text-basalt-xs">
-              金额 <span className="text-basalt-destructive">*</span>
-            </Label>
+          </Field>
+          <Field label="金额" htmlFor="amount" required>
             <Input
               id="amount"
               type="number"
@@ -184,7 +173,7 @@ function CreateUnitForm({
               placeholder="10000"
               required
             />
-          </div>
+          </Field>
           <SelectField
             label="币种"
             value={form.currency}
@@ -330,21 +319,15 @@ function CreateUnitForm({
         </div>
         <Separator />
         <div className="space-y-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="startDate" className="text-basalt-xs">
-              开始日期
-            </Label>
+          <Field label="开始日期" htmlFor="startDate">
             <Input
               id="startDate"
               type="date"
               value={form.startDate}
               onChange={(e) => set("startDate", e.target.value)}
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="note" className="text-basalt-xs">
-              备注
-            </Label>
+          </Field>
+          <Field label="备注" htmlFor="note">
             <Textarea
               id="note"
               value={form.note}
@@ -353,7 +336,7 @@ function CreateUnitForm({
               rows={2}
               className="resize-none text-basalt-sm"
             />
-          </div>
+          </Field>
         </div>
         <div className="flex justify-end gap-2 pt-1">
           <Button

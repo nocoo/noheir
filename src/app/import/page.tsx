@@ -23,8 +23,7 @@ import {
   deleteAndImportTransactions,
   deleteAndImportTransfers,
 } from "@/app/actions";
-import { parseChineseCSV } from "@/domain/import/parse-chinese-csv";
-import { parseChineseTransferCSV } from "@/domain/import/parse-chinese-transfer-csv";
+import { parseChineseCSV, parseChineseTransferCSV } from "@/domain/import/chinese-csv";
 
 type ImportStep = "idle" | "parsing" | "validating" | "confirming" | "uploading" | "done" | "error";
 interface ParsedLedger {

@@ -1,4 +1,4 @@
-import { Button, ConfirmDialog, DialogClose, LayerCard } from "@nocoo/basalt";
+import { Button, ConfirmDialog, LayerCard } from "@nocoo/basalt";
 import {
   Dialog,
   DialogContent,
@@ -7,15 +7,18 @@ import {
   DialogTitle,
 } from "@nocoo/basalt/components/dialog";
 import { Empty } from "@nocoo/basalt/components/empty";
+import { Input } from "@nocoo/basalt/components/input";
+import { Label } from "@nocoo/basalt/components/label";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { toast } from "@nocoo/basalt/components/toast";
-import { Pencil, Plus, Trash2, XIcon } from "@nocoo/basalt/icons";
-import { useState } from "react";
+import { Check, Pencil, Plus, Trash2 } from "@nocoo/basalt/icons";
+import * as React from "react";
 import { data, useLoaderData, useRevalidator } from "react-router";
-import { deleteExpenseCategory } from "@/app/actions";
-import { CategoryForm } from "@/components/plan/category-form";
-import { chartTokenColor } from "@/components/shared/ui-primitives";
+import { createExpenseCategory, deleteExpenseCategory, updateExpenseCategory } from "@/app/actions";
+import { chartTokenColor, Field, ModalClose } from "@/components/shared/ui-primitives";
 import { FEATURE_PLAN_CALENDAR } from "@/lib/navigation";
+import { CHART_TOKENS } from "@/lib/palette";
+import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";
 
 export interface CategoryRow {
@@ -52,14 +55,173 @@ export async function planCategoriesLoader(): Promise<PlanCategoriesLoaderData> 
   };
 }
 
+const COLS = 6;
+const swatchNav = (cur: number, key: string, count: number): number | null =>
+  key === "ArrowRight"
+    ? (cur + 1) % count
+    : key === "ArrowLeft"
+      ? (cur - 1 + count) % count
+      : key === "ArrowDown"
+        ? cur + COLS < count
+          ? cur + COLS
+          : cur % COLS
+        : key === "ArrowUp"
+          ? cur >= COLS
+            ? cur - COLS
+            : Math.min(Math.floor((count - 1) / COLS) * COLS + (cur % COLS), count - 1)
+          : key === "Home"
+            ? 0
+            : key === "End"
+              ? count - 1
+              : null;
+
+function CategoryForm({
+  initial,
+  onSuccess,
+  onCancel,
+}: {
+  initial?: CategoryRow;
+  onSuccess: () => void;
+  onCancel: () => void;
+}) {
+  const isEdit = Boolean(initial?.id);
+  const [name, setName] = React.useState(initial?.name ?? "");
+  const [colorToken, setColorToken] = React.useState(
+    initial?.colorToken && CHART_TOKENS.includes(initial.colorToken)
+      ? initial.colorToken
+      : "chart-1",
+  );
+  const [sortOrder, setSortOrder] = React.useState(initial?.sortOrder ?? 0);
+  const [error, setError] = React.useState<string | null>(null);
+  const [isPending, startTransition] = React.useTransition();
+  const refs = React.useRef<(HTMLButtonElement | null)[]>([]);
+  const selectedIdx = Math.max(CHART_TOKENS.indexOf(colorToken), 0);
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed) return void setError("请填写分类名");
+    if (trimmed.length > 50) return void setError("分类名不能超过 50 字");
+    if (!CHART_TOKENS.includes(colorToken)) return void setError("请选择颜色");
+    setError(null);
+    startTransition(async () => {
+      const payload = { name: trimmed, colorToken, sortOrder };
+      const res =
+        isEdit && initial
+          ? await updateExpenseCategory(initial.id, payload, initial.version)
+          : await createExpenseCategory(payload);
+      if (res.success) {
+        toast.success(isEdit ? "分类已更新" : "分类已创建");
+        onSuccess();
+      } else {
+        toast.danger(res.error);
+        setError(res.error);
+      }
+    });
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      noValidate
+      className="space-y-4"
+      aria-label={isEdit ? "编辑分类" : "新建分类"}
+    >
+      <Field label="分类名" htmlFor="category-name" error={error ?? undefined}>
+        <Input
+          id="category-name"
+          name="name"
+          maxLength={50}
+          value={name}
+          disabled={isPending}
+          aria-invalid={error ? true : undefined}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="例如：房贷"
+          autoFocus
+        />
+      </Field>
+      <div className="space-y-2">
+        <Label>颜色</Label>
+        <div
+          role="radiogroup"
+          aria-label="选择分类颜色"
+          aria-disabled={isPending || undefined}
+          className={cn("grid grid-cols-6 gap-2", isPending && "pointer-events-none opacity-50")}
+        >
+          {CHART_TOKENS.map((token, idx) => {
+            const selected = token === colorToken;
+            return (
+              // biome-ignore lint/a11y/useSemanticElements: styled swatch, not a native input radio
+              <button
+                key={token}
+                ref={(el) => {
+                  refs.current[idx] = el;
+                }}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                aria-label={token}
+                data-token={token}
+                tabIndex={isPending ? -1 : idx === selectedIdx ? 0 : -1}
+                disabled={isPending}
+                onClick={() => setColorToken(token)}
+                onKeyDown={(e) => {
+                  const next = isPending ? null : swatchNav(idx, e.key, CHART_TOKENS.length);
+                  if (next === null) return;
+                  e.preventDefault();
+                  refs.current[next]?.focus();
+                  const target = CHART_TOKENS[next];
+                  if (target) setColorToken(target);
+                }}
+                style={{ backgroundColor: `hsl(var(--${token}))` }}
+                className={cn(
+                  "size-8 rounded-basalt-md outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-basalt-ring focus-visible:ring-offset-2 focus-visible:ring-offset-basalt-background",
+                  selected &&
+                    "ring-2 ring-basalt-foreground ring-offset-2 ring-offset-basalt-background",
+                )}
+              >
+                {selected && <Check aria-hidden="true" className="mx-auto size-4 text-white" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <Field label="排序" htmlFor="category-sort">
+        <Input
+          id="category-sort"
+          type="number"
+          min={0}
+          step={1}
+          inputMode="numeric"
+          value={String(sortOrder)}
+          disabled={isPending}
+          onChange={(e) => {
+            const n = Number(e.target.value);
+            setSortOrder(Number.isFinite(n) && n >= 0 ? Math.trunc(n) : 0);
+          }}
+          className="w-24"
+        />
+      </Field>
+      <div className="flex items-center gap-2 pt-1">
+        <Button type="submit" disabled={isPending}>
+          {isPending ? "保存中..." : isEdit ? "保存" : "创建"}
+        </Button>
+        <Button type="button" variant="outline" disabled={isPending} onClick={onCancel}>
+          取消
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 export default function PlanCategoriesPage() {
   const { categories, usage } = useLoaderData<PlanCategoriesLoaderData>();
   const revalidator = useRevalidator();
-  const [formModal, setFormModal] = useState<
+  const [formModal, setFormModal] = React.useState<
     { mode: "create" } | { mode: "edit"; row: CategoryRow } | null
   >(null);
-  const [deleting, setDeleting] = useState<CategoryRow | null>(null);
-  const [deletePending, setDeletePending] = useState(false);
+  const [deleting, setDeleting] = React.useState<CategoryRow | null>(null);
+  const [deletePending, setDeletePending] = React.useState(false);
 
   const handleDelete = async () => {
     if (!deleting) return;
@@ -175,16 +337,7 @@ export default function PlanCategoriesPage() {
               onCancel={() => setFormModal(null)}
             />
           )}
-          <DialogClose asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="absolute right-2 top-2"
-              aria-label="Close"
-            >
-              <XIcon aria-hidden="true" />
-            </Button>
-          </DialogClose>
+          <ModalClose />
         </DialogContent>
       </Dialog>
 

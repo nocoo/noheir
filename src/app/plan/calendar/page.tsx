@@ -1,22 +1,30 @@
-import { Button, DialogClose, LayerCard } from "@nocoo/basalt";
+import { Button, LayerCard } from "@nocoo/basalt";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@nocoo/basalt/components/dialog";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { ChevronLeft, ChevronRight, Plus, XIcon } from "@nocoo/basalt/icons";
+import { ChevronLeft, ChevronRight, Plus } from "@nocoo/basalt/icons";
 import { useMemo, useState } from "react";
 import { data, useLoaderData, useRevalidator } from "react-router";
-import { DayDetailPopover } from "@/components/plan/day-detail-popover";
-import { aggregateOccurrences, PlanCalendar } from "@/components/plan/plan-calendar";
-import { PlanSummaryCards } from "@/components/plan/plan-summary-cards";
+import {
+  aggregateOccurrences,
+  DayDetailPopover,
+  PlanCalendar,
+  PlanSummaryCards,
+  RuleList,
+} from "@/components/plan/plan-calendar";
 import {
   RecurringExpenseForm,
   type RecurringExpenseFormInitial,
 } from "@/components/plan/recurring-expense-form";
-import { RuleList } from "@/components/plan/rule-list";
+import { ModalClose } from "@/components/shared/ui-primitives";
 import { FEATURE_PLAN_CALENDAR } from "@/lib/navigation";
-import { type RecurringExpenseRow, toRecurrenceRule } from "@/lib/recurring-expense/mappers";
-import { formatIso, parseIso } from "@/lib/recurring-expense/occurrences";
-import { addDaysIso } from "@/lib/recurring-expense/occurrences-aggregate";
-import type { RecurrenceRule } from "@/lib/recurring-expense/rule-types";
+import {
+  addDaysIso,
+  formatIso,
+  parseIso,
+  type RecurrenceRule,
+  type RecurringExpenseRow,
+  toRecurrenceRule,
+} from "@/lib/recurring-expense";
 import { workerDbClient } from "@/lib/worker-db-client";
 
 export interface PlanCalendarLoaderData {
@@ -90,7 +98,6 @@ export default function PlanCalendarPage() {
     const rule = rules.find((r) => r.id === id);
     if (rule) setDialogMode({ type: "edit", rule });
   };
-
   const categoryMap = useMemo(
     () =>
       new Map(categories.map((c) => [c.id, { id: c.id, name: c.name, colorToken: c.colorToken }])),
@@ -210,16 +217,7 @@ export default function PlanCalendarPage() {
               onCancel={() => setDialogMode(null)}
             />
           )}
-          <DialogClose asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="absolute right-2 top-2"
-              aria-label="Close"
-            >
-              <XIcon aria-hidden="true" />
-            </Button>
-          </DialogClose>
+          <ModalClose />
         </DialogContent>
       </Dialog>
     </div>

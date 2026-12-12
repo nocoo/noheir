@@ -5,17 +5,8 @@ import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
 import * as React from "react";
 import { createRecurringExpense, updateRecurringExpense } from "@/app/actions";
-import {
-  FrequencyPicker,
-  type FrequencyPickerErrors,
-  type FrequencyValue,
-} from "@/components/plan/frequency-picker";
-import { SelectField } from "@/components/shared/ui-primitives";
-
-export interface CategoryOption {
-  id: string;
-  name: string;
-}
+import { Field, SelectField } from "@/components/shared/ui-primitives";
+import { RECURRENCE_FREQUENCIES, type RecurrenceFrequency } from "@/lib/recurring-expense";
 
 export interface RecurringExpenseFormInitial {
   version?: number;
@@ -24,7 +15,7 @@ export interface RecurringExpenseFormInitial {
   amount?: number;
   categoryId?: string | null;
   account?: string | null;
-  frequency?: FrequencyValue["frequency"];
+  frequency?: RecurrenceFrequency;
   interval?: number;
   dayOfMonth?: number | null;
   monthOfYear?: number | null;
@@ -34,34 +25,105 @@ export interface RecurringExpenseFormInitial {
   note?: string | null;
 }
 
-export interface RecurringExpenseFormProps {
-  initial?: RecurringExpenseFormInitial;
-  categories: CategoryOption[];
-  onSuccess?: (result: { id?: string }) => void;
-  onCancel?: () => void;
-}
-
-interface FieldErrors {
-  name?: string;
-  amount?: string;
-  startDate?: string;
-  endDate?: string;
-  frequency?: FrequencyPickerErrors;
-  form?: string;
-}
-
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const parseYuan = (raw: string) => {
-  const n = Number(raw);
-  return raw.trim() && Number.isFinite(n) && n > 0 ? n : null;
+const FREQ_META: Record<RecurrenceFrequency, { label: string; unit: string }> = {
+  daily: { label: "每天", unit: "天" },
+  weekly: { label: "每周", unit: "周" },
+  monthly: { label: "每月", unit: "月" },
+  yearly: { label: "每年", unit: "年" },
 };
+const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const arrowToIndex = (cur: number, key: string, count: number): number | null =>
+  key === "ArrowRight" || key === "ArrowDown"
+    ? (cur + 1) % count
+    : key === "ArrowLeft" || key === "ArrowUp"
+      ? (cur - 1 + count) % count
+      : key === "Home"
+        ? 0
+        : key === "End"
+          ? count - 1
+          : null;
+
+const parseIntInRange = (raw: string, min: number, max: number) => {
+  if (!raw.trim()) return null;
+  const n = Math.trunc(Number(raw));
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
+};
+
+function RadioButtons({
+  id,
+  ariaLabel,
+  ariaLabelledBy,
+  items,
+  selectedIdx,
+  disabled,
+  onSelect,
+}: {
+  id?: string;
+  ariaLabel?: string;
+  ariaLabelledBy?: string;
+  items: { key: string; label: string; dataAttr: Record<string, string | number> }[];
+  selectedIdx: number;
+  disabled: boolean;
+  onSelect: (idx: number) => void;
+}) {
+  const refs = React.useRef<(HTMLButtonElement | null)[]>([]);
+  const tabIdx = Math.max(selectedIdx, 0);
+  return (
+    <div
+      id={id}
+      role="radiogroup"
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
+      aria-disabled={disabled || undefined}
+      className="flex flex-wrap gap-2"
+    >
+      {items.map((item, idx) => {
+        const selected = idx === selectedIdx;
+        return (
+          <Button
+            key={item.key}
+            ref={(el) => {
+              refs.current[idx] = el;
+            }}
+            type="button"
+            variant={selected ? "secondary" : "outline"}
+            role="radio"
+            aria-checked={selected}
+            data-state={selected ? "checked" : "unchecked"}
+            aria-label={item.label}
+            tabIndex={disabled ? -1 : idx === tabIdx ? 0 : -1}
+            disabled={disabled}
+            {...item.dataAttr}
+            onClick={() => !disabled && onSelect(idx)}
+            onKeyDown={(e) => {
+              const target = disabled ? null : arrowToIndex(idx, e.key, items.length);
+              if (target === null) return;
+              e.preventDefault();
+              refs.current[target]?.focus();
+              onSelect(target);
+            }}
+          >
+            {item.label}
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
 
 export function RecurringExpenseForm({
   initial,
   categories,
   onSuccess,
   onCancel,
-}: RecurringExpenseFormProps): React.ReactElement {
+}: {
+  initial?: RecurringExpenseFormInitial;
+  categories: { id: string; name: string }[];
+  onSuccess?: (result: { id?: string }) => void;
+  onCancel?: () => void;
+}): React.ReactElement {
   const isEdit = Boolean(initial?.id);
   const [form, setForm] = React.useState({
     name: initial?.name ?? "",
@@ -71,25 +133,25 @@ export function RecurringExpenseForm({
     startDate: initial?.startDate ?? "",
     endDate: initial?.endDate ?? "",
     note: initial?.note ?? "",
-  });
-  const [freq, setFreq] = React.useState<FrequencyValue>({
-    frequency: initial?.frequency ?? "monthly",
+    frequency: (initial?.frequency ?? "monthly") as RecurrenceFrequency,
     interval: initial?.interval ?? 1,
+    intervalText: String(initial?.interval ?? 1),
     dayOfMonth: initial?.dayOfMonth ?? null,
     monthOfYear: initial?.monthOfYear ?? null,
     weekday: initial?.weekday ?? null,
   });
-  const [errors, setErrors] = React.useState<FieldErrors>({});
+  const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [isPending, startTransition] = React.useTransition();
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const next: FieldErrors = {};
+    const next: Record<string, string> = {};
     if (!form.name.trim()) next.name = "请填写名称";
     else if (form.name.trim().length > 200) next.name = "名称不能超过 200 字";
-    const amount = parseYuan(form.amountText);
+    const amt = Number(form.amountText);
+    const amount = form.amountText.trim() && Number.isFinite(amt) && amt > 0 ? amt : null;
     if (amount == null) next.amount = "请填写有效金额";
     if (!ISO_DATE_RE.test(form.startDate)) next.startDate = "请填写开始日期";
     if (form.endDate) {
@@ -97,15 +159,13 @@ export function RecurringExpenseForm({
       else if (ISO_DATE_RE.test(form.startDate) && form.endDate < form.startDate)
         next.endDate = "结束日期不能早于开始日期";
     }
-    const fe: FrequencyPickerErrors = {};
-    if (freq.interval < 1) fe.interval = "至少为 1";
-    if (freq.frequency === "weekly" && freq.weekday == null) fe.weekday = "请选择周几";
-    if (freq.frequency === "monthly" && freq.dayOfMonth == null) fe.dayOfMonth = "请填写日";
-    if (freq.frequency === "yearly") {
-      if (freq.monthOfYear == null) fe.monthOfYear = "请填写月份";
-      if (freq.dayOfMonth == null) fe.dayOfMonth = "请填写日";
+    if (form.interval < 1) next.interval = "至少为 1";
+    if (form.frequency === "weekly" && form.weekday == null) next.weekday = "请选择周几";
+    if (form.frequency === "monthly" && form.dayOfMonth == null) next.dayOfMonth = "请填写日";
+    if (form.frequency === "yearly") {
+      if (form.monthOfYear == null) next.monthOfYear = "请填写月份";
+      if (form.dayOfMonth == null) next.dayOfMonth = "请填写日";
     }
-    if (Object.keys(fe).length) next.frequency = fe;
     if (Object.keys(next).length) return void setErrors(next);
     setErrors({});
     if (amount == null) return;
@@ -114,17 +174,17 @@ export function RecurringExpenseForm({
       const payload: Record<string, unknown> = {
         name: form.name.trim(),
         amount,
-        frequency: freq.frequency,
-        interval: freq.interval,
+        frequency: form.frequency,
+        interval: form.interval,
         startDate: form.startDate,
         categoryId: form.categoryId || null,
         account: form.account.trim() || null,
         endDate: form.endDate || null,
         note: form.note.trim() || null,
-        ...(freq.frequency === "weekly" ? { weekday: freq.weekday } : {}),
-        ...(freq.frequency === "monthly" ? { dayOfMonth: freq.dayOfMonth } : {}),
-        ...(freq.frequency === "yearly"
-          ? { monthOfYear: freq.monthOfYear, dayOfMonth: freq.dayOfMonth }
+        ...(form.frequency === "weekly" ? { weekday: form.weekday } : {}),
+        ...(form.frequency === "monthly" ? { dayOfMonth: form.dayOfMonth } : {}),
+        ...(form.frequency === "yearly"
+          ? { monthOfYear: form.monthOfYear, dayOfMonth: form.dayOfMonth }
           : {}),
       };
       const res =
@@ -142,13 +202,6 @@ export function RecurringExpenseForm({
     });
   };
 
-  const errMsg = (id: string, text?: string) =>
-    text ? (
-      <p id={`${id}-error`} role="alert" className="text-basalt-xs text-basalt-destructive">
-        {text}
-      </p>
-    ) : null;
-
   return (
     <form
       onSubmit={handleSubmit}
@@ -157,23 +210,24 @@ export function RecurringExpenseForm({
       aria-label={isEdit ? "编辑周期支出" : "新建周期支出"}
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="rx-name">名称</Label>
+        <Field label="名称" htmlFor="rx-name" error={errors.name} errorId="rx-name-error">
           <Input
             id="rx-name"
             maxLength={200}
             value={form.name}
             disabled={isPending}
             aria-invalid={errors.name ? true : undefined}
-            aria-describedby={errors.name ? "rx-name-error" : undefined}
             onChange={(e) => set("name", e.target.value)}
             placeholder="例如：Netflix"
             autoFocus
           />
-          {errMsg("rx-name", errors.name)}
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="rx-amount">金额 (元)</Label>
+        </Field>
+        <Field
+          label="金额 (元)"
+          htmlFor="rx-amount"
+          error={errors.amount}
+          errorId="rx-amount-error"
+        >
           <Input
             id="rx-amount"
             type="number"
@@ -183,12 +237,10 @@ export function RecurringExpenseForm({
             value={form.amountText}
             disabled={isPending}
             aria-invalid={errors.amount ? true : undefined}
-            aria-describedby={errors.amount ? "rx-amount-error" : undefined}
             onChange={(e) => set("amountText", e.target.value)}
             placeholder="0.00"
           />
-          {errMsg("rx-amount", errors.amount)}
-        </div>
+        </Field>
         <SelectField
           label="分类"
           value={form.categoryId || "uncategorized"}
@@ -197,8 +249,7 @@ export function RecurringExpenseForm({
           options={categories.map((c) => ({ value: c.id, label: c.name }))}
           onChange={(v) => set("categoryId", v === "uncategorized" ? "" : v)}
         />
-        <div className="space-y-1.5">
-          <Label htmlFor="rx-account">账户</Label>
+        <Field label="账户" htmlFor="rx-account">
           <Input
             id="rx-account"
             maxLength={100}
@@ -207,48 +258,155 @@ export function RecurringExpenseForm({
             onChange={(e) => set("account", e.target.value)}
             placeholder="可选"
           />
-        </div>
+        </Field>
       </div>
 
-      <FrequencyPicker
-        value={freq}
-        onChange={setFreq}
-        disabled={isPending}
-        {...(errors.frequency ? { errors: errors.frequency } : {})}
-        idPrefix="rx-freq"
-      />
+      <div className="space-y-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="rx-freq-radiogroup" className="text-basalt-xs">
+            频率
+          </Label>
+          <RadioButtons
+            id="rx-freq-radiogroup"
+            ariaLabel="频率"
+            items={RECURRENCE_FREQUENCIES.map((f) => ({
+              key: f,
+              label: FREQ_META[f].label,
+              dataAttr: { "data-frequency": f },
+            }))}
+            selectedIdx={RECURRENCE_FREQUENCIES.indexOf(form.frequency)}
+            disabled={isPending}
+            onSelect={(idx) => {
+              const next = RECURRENCE_FREQUENCIES[idx];
+              if (next && next !== form.frequency)
+                setForm((f) => ({
+                  ...f,
+                  frequency: next,
+                  dayOfMonth: next === "monthly" || next === "yearly" ? f.dayOfMonth : null,
+                  monthOfYear: next === "yearly" ? f.monthOfYear : null,
+                  weekday: next === "weekly" ? f.weekday : null,
+                }));
+            }}
+          />
+        </div>
+        <div className="flex flex-wrap items-start gap-4">
+          <Field label="每隔" htmlFor="rx-freq-interval" error={errors.interval}>
+            <div className="flex items-center gap-2">
+              <Input
+                id="rx-freq-interval"
+                type="number"
+                min={1}
+                step={1}
+                inputMode="numeric"
+                value={form.intervalText}
+                disabled={isPending}
+                aria-invalid={errors.interval ? true : undefined}
+                onChange={(e) => {
+                  const n = Math.trunc(Number(e.target.value));
+                  setForm((f) => ({
+                    ...f,
+                    intervalText: e.target.value,
+                    interval: e.target.value.trim() && Number.isFinite(n) ? Math.max(n, 1) : 1,
+                  }));
+                }}
+                className="w-24"
+              />
+              <span className="text-basalt-sm text-basalt-muted-foreground">
+                {FREQ_META[form.frequency].unit}
+              </span>
+            </div>
+          </Field>
+          {form.frequency === "yearly" && (
+            <Field label="月份" htmlFor="rx-freq-month" error={errors.monthOfYear}>
+              <Input
+                id="rx-freq-month"
+                type="number"
+                min={1}
+                max={12}
+                step={1}
+                inputMode="numeric"
+                placeholder="1-12"
+                value={form.monthOfYear?.toString() ?? ""}
+                disabled={isPending}
+                aria-invalid={errors.monthOfYear ? true : undefined}
+                onChange={(e) => set("monthOfYear", parseIntInRange(e.target.value, 1, 12))}
+                className="w-24"
+              />
+            </Field>
+          )}
+          {(form.frequency === "monthly" || form.frequency === "yearly") && (
+            <Field label="日" htmlFor="rx-freq-day" error={errors.dayOfMonth}>
+              <Input
+                id="rx-freq-day"
+                type="number"
+                min={1}
+                max={31}
+                step={1}
+                inputMode="numeric"
+                placeholder="1-31"
+                value={form.dayOfMonth?.toString() ?? ""}
+                disabled={isPending}
+                aria-invalid={errors.dayOfMonth ? true : undefined}
+                onChange={(e) => set("dayOfMonth", parseIntInRange(e.target.value, 1, 31))}
+                className="w-24"
+              />
+            </Field>
+          )}
+        </div>
+        {form.frequency === "weekly" && (
+          <div className="space-y-1.5">
+            <Label id="rx-freq-weekday-label" className="text-basalt-xs">
+              周几
+            </Label>
+            <RadioButtons
+              ariaLabelledBy="rx-freq-weekday-label"
+              items={WEEKDAYS.map((label, w) => ({
+                key: label,
+                label,
+                dataAttr: { "data-weekday": w },
+              }))}
+              selectedIdx={form.weekday ?? -1}
+              disabled={isPending}
+              onSelect={(weekday) => set("weekday", weekday)}
+            />
+            {errors.weekday && (
+              <p role="alert" className="text-basalt-xs text-basalt-destructive">
+                {errors.weekday}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="rx-start">开始日期</Label>
+        <Field
+          label="开始日期"
+          htmlFor="rx-start"
+          error={errors.startDate}
+          errorId="rx-start-error"
+        >
           <Input
             id="rx-start"
             type="date"
             value={form.startDate}
             disabled={isPending}
             aria-invalid={errors.startDate ? true : undefined}
-            aria-describedby={errors.startDate ? "rx-start-error" : undefined}
             onChange={(e) => set("startDate", e.target.value)}
           />
-          {errMsg("rx-start", errors.startDate)}
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="rx-end">结束日期</Label>
+        </Field>
+        <Field label="结束日期" htmlFor="rx-end" error={errors.endDate} errorId="rx-end-error">
           <Input
             id="rx-end"
             type="date"
             value={form.endDate}
             disabled={isPending}
             aria-invalid={errors.endDate ? true : undefined}
-            aria-describedby={errors.endDate ? "rx-end-error" : undefined}
             onChange={(e) => set("endDate", e.target.value)}
           />
-          {errMsg("rx-end", errors.endDate)}
-        </div>
+        </Field>
       </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="rx-note">备注</Label>
+      <Field label="备注" htmlFor="rx-note">
         <Textarea
           id="rx-note"
           maxLength={1000}
@@ -258,14 +416,13 @@ export function RecurringExpenseForm({
           onChange={(e) => set("note", e.target.value)}
           placeholder="可选"
         />
-      </div>
+      </Field>
 
       {errors.form && (
         <p role="alert" className="text-basalt-sm text-basalt-destructive">
           {errors.form}
         </p>
       )}
-
       <div className="flex items-center gap-2 pt-1">
         <Button type="submit" disabled={isPending}>
           {isPending ? "保存中..." : isEdit ? "保存" : "创建"}

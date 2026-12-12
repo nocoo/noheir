@@ -1,4 +1,4 @@
-import { Button, DialogClose } from "@nocoo/basalt";
+import { Button } from "@nocoo/basalt";
 import {
   Dialog,
   DialogContent,
@@ -7,13 +7,11 @@ import {
   DialogTitle,
 } from "@nocoo/basalt/components/dialog";
 import { Input } from "@nocoo/basalt/components/input";
-import { Label } from "@nocoo/basalt/components/label";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
-import { XIcon } from "@nocoo/basalt/icons";
 import { useState, useTransition } from "react";
 import { createContributionLog, updateContributionLog } from "@/app/actions";
-import { SearchPicker, SelectField } from "@/components/shared/ui-primitives";
+import { Field, ModalClose, SearchPicker, SelectField } from "@/components/shared/ui-primitives";
 import type {
   ContributionOperationType,
   DomainContributionLog,
@@ -54,11 +52,7 @@ export function ContributionLogForm({
           onOpenChange={onOpenChange}
           onSuccess={onSuccess}
         />
-        <DialogClose asChild>
-          <Button variant="ghost" size="icon" className="absolute right-2 top-2" aria-label="Close">
-            <XIcon aria-hidden="true" />
-          </Button>
-        </DialogClose>
+        <ModalClose />
       </DialogContent>
     </Dialog>
   );
@@ -174,10 +168,11 @@ function LogFormInner({
           options={OPERATION_TYPES}
           onChange={(v) => set("operationType", v as ContributionOperationType)}
         />
-        <div className="space-y-1.5">
-          <Label>
-            金额（元） <span className="text-basalt-destructive">*</span>
-          </Label>
+        <Field
+          label="金额（元）"
+          required
+          hint={form.operationType === "withdraw" ? "取出金额将自动记为负数" : "投入金额记为正数"}
+        >
           <Input
             type="number"
             step="0.01"
@@ -186,12 +181,12 @@ function LogFormInner({
             onChange={(e) => set("amount", e.target.value)}
             placeholder="0.00"
           />
-          <p className="text-basalt-xs text-basalt-muted-foreground">
-            {form.operationType === "withdraw" ? "取出金额将自动记为负数" : "投入金额记为正数"}
-          </p>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="log-pnl">损益（元，可选）</Label>
+        </Field>
+        <Field
+          label="损益（元，可选）"
+          htmlFor="log-pnl"
+          hint="本金流动记在金额，已实现收益记在这里"
+        >
           <Input
             id="log-pnl"
             type="number"
@@ -200,29 +195,22 @@ function LogFormInner({
             onChange={(e) => set("pnl", e.target.value)}
             placeholder="如 500 或 -200"
           />
-          <p className="text-basalt-xs text-basalt-muted-foreground">
-            本金流动记在金额，已实现收益记在这里
-          </p>
-        </div>
-        <div className="space-y-1.5">
-          <Label>
-            操作日期 <span className="text-basalt-destructive">*</span>
-          </Label>
+        </Field>
+        <Field label="操作日期" required>
           <Input
             type="date"
             value={form.operationDate}
             onChange={(e) => set("operationDate", e.target.value)}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label>备注</Label>
+        </Field>
+        <Field label="备注">
           <Textarea
             value={form.note}
             onChange={(e) => set("note", e.target.value)}
             placeholder="可选备注..."
             rows={2}
           />
-        </div>
+        </Field>
       </div>
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={() => onOpenChange(false)}>

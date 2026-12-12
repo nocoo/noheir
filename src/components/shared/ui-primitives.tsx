@@ -8,6 +8,7 @@ import {
   CommandPalette,
   CommandPaletteTrigger,
   CommandSeparator,
+  DialogClose,
   Label,
   LayerCard,
 } from "@nocoo/basalt";
@@ -19,10 +20,55 @@ import {
   SelectValue,
 } from "@nocoo/basalt/components/select";
 import { TableHead, TableSortableHeader } from "@nocoo/basalt/components/table";
-import { Check, ChevronsUpDown } from "@nocoo/basalt/icons";
+import { Check, ChevronsUpDown, XIcon } from "@nocoo/basalt/icons";
 import { type ComponentType, type ReactNode, useState } from "react";
 import { CHART_TOKENS } from "@/lib/palette";
 import { cn } from "@/lib/utils";
+
+export function ModalClose() {
+  return (
+    <DialogClose asChild>
+      <Button variant="ghost" size="icon" className="absolute right-2 top-2" aria-label="Close">
+        <XIcon aria-hidden="true" />
+      </Button>
+    </DialogClose>
+  );
+}
+
+export function Field({
+  label,
+  htmlFor,
+  required,
+  hint,
+  error,
+  errorId,
+  className,
+  children,
+}: {
+  label: ReactNode;
+  htmlFor?: string;
+  required?: boolean;
+  hint?: ReactNode;
+  error?: string | undefined;
+  errorId?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cn("space-y-1.5", className)}>
+      <Label {...(htmlFor ? { htmlFor } : {})} className="text-basalt-xs">
+        {label} {required && <span className="text-basalt-destructive">*</span>}
+      </Label>
+      {children}
+      {hint && <p className="text-basalt-xs text-basalt-muted-foreground">{hint}</p>}
+      {error && (
+        <p id={errorId} role="alert" className="text-basalt-xs text-basalt-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
 
 export function PageTitle({
   icon: Icon,

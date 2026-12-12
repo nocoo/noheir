@@ -19,9 +19,9 @@ import {
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_INCOME_CATEGORIES,
   findSecondaryCategory,
-} from "@/domain/import/category-mapping";
-import { parseChineseCSV } from "@/domain/import/parse-chinese-csv";
-import { parseChineseTransferCSV } from "@/domain/import/parse-chinese-transfer-csv";
+  parseChineseCSV,
+  parseChineseTransferCSV,
+} from "@/domain/import/chinese-csv";
 import type { DomainTransaction, DomainTransfer } from "@/domain/types";
 
 const makeTx = (over: Partial<DomainTransaction> = {}): DomainTransaction => ({
