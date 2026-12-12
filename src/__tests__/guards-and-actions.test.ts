@@ -15,10 +15,9 @@ import {
   updateExpenseCategory,
   updateRecurringExpense,
 } from "@/app/actions";
-import { expenseLoader } from "@/app/expense/page";
 import { financialHealthLoader } from "@/app/financial-health/page";
 import { freedomLoader } from "@/app/freedom/page";
-import { incomeLoader } from "@/app/income/page";
+import { expenseLoader, incomeLoader } from "@/app/income/page";
 import { overviewLoader } from "@/app/page";
 import { financeApi } from "@/lib/finance-api";
 import { NAV_GROUPS } from "@/lib/navigation";

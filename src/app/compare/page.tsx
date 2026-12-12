@@ -209,35 +209,34 @@ export default function ComparePage() {
             description="选择两个月份，对比收支与储蓄率"
             actions={
               <div className="flex flex-wrap items-center gap-2">
-                <SelectField
-                  value={String(monthA.y)}
-                  onChange={(v) => setMonthA((s) => ({ ...s, y: Number(v) }))}
-                  options={yearOptions}
-                  placeholder="年份"
-                  triggerClassName="w-[100px]"
-                />
-                <SelectField
-                  value={String(monthA.i)}
-                  onChange={(v) => setMonthA((s) => ({ ...s, i: Number(v) }))}
-                  options={monthOptions}
-                  placeholder="月份"
-                  triggerClassName="w-[90px]"
-                />
-                <span className="text-basalt-sm font-medium text-basalt-muted-foreground">vs</span>
-                <SelectField
-                  value={String(monthB.y)}
-                  onChange={(v) => setMonthB((s) => ({ ...s, y: Number(v) }))}
-                  options={yearOptions}
-                  placeholder="年份"
-                  triggerClassName="w-[100px]"
-                />
-                <SelectField
-                  value={String(monthB.i)}
-                  onChange={(v) => setMonthB((s) => ({ ...s, i: Number(v) }))}
-                  options={monthOptions}
-                  placeholder="月份"
-                  triggerClassName="w-[90px]"
-                />
+                {(
+                  [
+                    [monthA, setMonthA, "a"],
+                    [monthB, setMonthB, "b"],
+                  ] as const
+                ).map(([m, setM, key], idx) => (
+                  <div key={key} className="contents">
+                    {idx === 1 && (
+                      <span className="text-basalt-sm font-medium text-basalt-muted-foreground">
+                        vs
+                      </span>
+                    )}
+                    <SelectField
+                      value={String(m.y)}
+                      onChange={(v) => setM((s) => ({ ...s, y: Number(v) }))}
+                      options={yearOptions}
+                      placeholder="年份"
+                      triggerClassName="w-[100px]"
+                    />
+                    <SelectField
+                      value={String(m.i)}
+                      onChange={(v) => setM((s) => ({ ...s, i: Number(v) }))}
+                      options={monthOptions}
+                      placeholder="月份"
+                      triggerClassName="w-[90px]"
+                    />
+                  </div>
+                ))}
               </div>
             }
           >
@@ -248,22 +247,22 @@ export default function ComparePage() {
               barCategoryGap="25%"
               targetSavingsRate={targetSavingsRate}
             >
-              <Bar
-                yAxisId="left"
-                dataKey="income"
-                name="收入"
-                fill="var(--color-income)"
-                radius={[4, 4, 0, 0]}
-                isAnimationActive={false}
-              />
-              <Bar
-                yAxisId="left"
-                dataKey="expense"
-                name="支出"
-                fill="var(--color-expense)"
-                radius={[4, 4, 0, 0]}
-                isAnimationActive={false}
-              />
+              {(
+                [
+                  ["income", "收入", "var(--color-income)"],
+                  ["expense", "支出", "var(--color-expense)"],
+                ] as const
+              ).map(([dataKey, name, fill]) => (
+                <Bar
+                  key={dataKey}
+                  yAxisId="left"
+                  dataKey={dataKey}
+                  name={name}
+                  fill={fill}
+                  radius={[4, 4, 0, 0]}
+                  isAnimationActive={false}
+                />
+              ))}
               <Line
                 yAxisId="right"
                 type="monotone"

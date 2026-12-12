@@ -1,4 +1,14 @@
-import { ContentIsland } from "@nocoo/basalt";
+import {
+  CommandPalette as BasaltCommandPalette,
+  Button,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+  ContentIsland,
+} from "@nocoo/basalt";
 import { AppHeader, AppHeaderMenuButton, ProjectLinks } from "@nocoo/basalt/components/app-header";
 import {
   AppMain,
@@ -7,20 +17,27 @@ import {
 } from "@nocoo/basalt/components/app-shell";
 import { Badge } from "@nocoo/basalt/components/badge";
 import { SidebarDrawer } from "@nocoo/basalt/components/sidebar";
+import { Toaster } from "@nocoo/basalt/components/toast";
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from "@nocoo/basalt/components/tooltip";
+import { AlertCircle, RefreshCw } from "@nocoo/basalt/icons";
 import { Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Outlet, useLoaderData, useLocation } from "react-router";
-import { EnvironmentSwitch } from "@/components/environment-switch";
-import { useIsMobile } from "@/hooks/use-mobile";
+import {
+  isRouteErrorResponse,
+  Outlet,
+  useLoaderData,
+  useLocation,
+  useNavigate,
+  useRouteError,
+} from "react-router";
+import { ModalClose } from "@/components/shared/ui-primitives";
 import { ALL_NAV_ITEMS, isNavItemActive, NAV_GROUPS } from "@/lib/navigation";
 import { GlobalYearSelector } from "./global-year-selector";
-import { PersistedSidebarProvider, Sidebar } from "./sidebar";
-import { ThemeToggle } from "./theme-toggle";
+import { EnvironmentSwitch, PersistedSidebarProvider, Sidebar, ThemeToggle } from "./sidebar";
 import { YearProvider } from "./year-context";
 
 const CNY_SUMMARY_ROUTES = new Set(
@@ -28,6 +45,18 @@ const CNY_SUMMARY_ROUTES = new Set(
     " ",
   ),
 );
+
+function useIsMobile() {
+  const [mobile, setMobile] = useState(false);
+  useEffect(() => {
+    const mql = window.matchMedia("(max-width: 767px)");
+    const sync = () => setMobile(window.innerWidth < 768);
+    mql.addEventListener("change", sync);
+    sync();
+    return () => mql.removeEventListener("change", sync);
+  }, []);
+  return mobile;
+}
 
 function buildBreadcrumbs(pathname: string): { label: string; href?: string }[] {
   const navItem = ALL_NAV_ITEMS.find((item) => isNavItemActive(pathname, item.href));
@@ -37,6 +66,76 @@ function buildBreadcrumbs(pathname: string): { label: string; href?: string }[] 
     ...(group && group.label !== navItem.label ? [{ label: group.label }] : []),
     { label: navItem.label },
   ];
+}
+
+export function RootLayout() {
+  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        setOpen((prev) => !prev);
+      }
+    };
+    document.addEventListener("keydown", down);
+    return () => document.removeEventListener("keydown", down);
+  }, []);
+  return (
+    <>
+      <Outlet />
+      <BasaltCommandPalette open={open} onOpenChange={setOpen}>
+        <CommandInput placeholder="搜索页面或功能..." className="pr-10" />
+        <CommandList>
+          <CommandEmpty>未找到匹配结果</CommandEmpty>
+          {NAV_GROUPS.map((group, i) => (
+            <div key={group.label}>
+              {i > 0 && <CommandSeparator />}
+              <CommandGroup heading={group.label}>
+                {group.items.map((item) => (
+                  <CommandItem
+                    key={item.href}
+                    value={`${group.label} ${item.label}`}
+                    onSelect={() => {
+                      setOpen(false);
+                      navigate(item.href);
+                    }}
+                  >
+                    <item.icon className="mr-2 size-4" />
+                    {item.label}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </div>
+          ))}
+        </CommandList>
+        <ModalClose />
+      </BasaltCommandPalette>
+      <Toaster />
+    </>
+  );
+}
+
+export function RouteErrorBoundary() {
+  const error = useRouteError();
+  const message = isRouteErrorResponse(error)
+    ? error.data?.message || `请求失败 (${error.status}): ${error.statusText}`
+    : error instanceof Error
+      ? error.message
+      : "加载财务数据失败，请重试。";
+  return (
+    <div className="flex min-h-[400px] flex-col items-center justify-center p-6 text-center">
+      <div className="mb-4 rounded-full bg-basalt-destructive/10 p-4 text-basalt-destructive">
+        <AlertCircle className="size-8" />
+      </div>
+      <h2 className="mb-2 text-xl font-bold">数据加载失败</h2>
+      <p className="mb-6 max-w-md text-basalt-sm text-basalt-muted-foreground">{message}</p>
+      <Button onClick={() => window.location.reload()} variant="outline" className="gap-2">
+        <RefreshCw className="size-4" />
+        重新加载
+      </Button>
+    </div>
+  );
 }
 
 function AppShellInner() {

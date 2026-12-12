@@ -5,8 +5,7 @@ import { TooltipProvider } from "@nocoo/basalt/components/tooltip";
 import { Shield } from "@nocoo/basalt/icons";
 import { Suspense } from "react";
 import { useSearchParams } from "react-router";
-import { EnvironmentSwitch } from "@/components/environment-switch";
-import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { EnvironmentSwitch, ThemeToggle } from "@/components/layout/sidebar";
 
 const BARS = [2, 1, 3, 1, 2, 1, 1, 3, 1, 2, 1, 3, 2, 1, 1, 2, 3, 1, 2, 1];
 

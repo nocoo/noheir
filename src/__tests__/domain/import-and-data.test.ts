@@ -90,8 +90,7 @@ describe("CSV import, data-management, analyses & contract", () => {
         "2025-02-06,支出,吃饭,0,10,人民币,,,no-acc",
       ].join("\n"),
     );
-    expect(r.transactions.length).toBeGreaterThanOrEqual(6);
-    expect(r.errors.length).toBeGreaterThanOrEqual(1);
+    expect([r.transactions.length >= 6, r.errors.length >= 1]).toEqual([true, true]);
     expect(r.transactions[0]).toMatchObject({
       type: "expense",
       amountCents: 3550,
@@ -153,8 +152,10 @@ describe("CSV import, data-management, analyses & contract", () => {
       netAmount: 650000,
       monthsCovered: [3, 4],
     });
-    expect(buildDataSummary(txs, [makeTr()]).years).toEqual([2026, 2025]);
-    expect(getHealthScore(buildDataHealthMetrics([]))).toBe(100);
+    expect([
+      buildDataSummary(txs, [makeTr()]).years,
+      getHealthScore(buildDataHealthMetrics([])),
+    ]).toEqual([[2026, 2025], 100]);
     const metrics = buildDataHealthMetrics(txs.slice(0, 3));
     expect(metrics).toMatchObject({
       zeroAmounts: 1,

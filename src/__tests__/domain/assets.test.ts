@@ -66,19 +66,17 @@ describe("assets domain", () => {
       makeU({ amount: 100 }),
       makeU({ currency: "USD", amount: 50 }),
     ]);
+    const pair = [makeU({ amount: 100 }), makeU({ amount: 50 })];
     expect([
       totals.CNY,
       buildTotalAssetsAll(totals),
       buildDeploymentRate({ total_assets: 100, invested_amount: 20 }),
       buildDeploymentRate({ total_assets: 0, invested_amount: 0 }),
-    ]).toEqual([100, 150, 20, 0]);
-    expect(buildIdleUnits([makeU(), makeU({ product: makeP() })])).toHaveLength(1);
-    const pair = [makeU({ amount: 100 }), makeU({ amount: 50 })];
-    expect([
+      buildIdleUnits([makeU(), makeU({ product: makeP() })]).length,
       buildCurrencyDistribution(pair, 150)[0]?.percentage,
       buildCurrencyDistribution(pair, 0)[0]?.percentage,
       buildStatusDistribution(pair, 150)[0]?.amount,
-    ]).toEqual([100, 0, 150]);
+    ]).toEqual([100, 150, 20, 0, 1, 100, 0, 150]);
     expect(
       buildAvailabilityDistribution(
         [
@@ -156,8 +154,8 @@ describe("assets domain", () => {
       ladder.months.length,
       buildSeries(ladder).length,
       buildSummaryStats(ladder).total,
-    ]).toEqual([24, 2, 15000]);
-    expect(buildUpcomingUnits(lUnits, 6).map((u) => u.id)).toEqual(["1", "3", "2"]);
+      buildUpcomingUnits(lUnits, 6).map((u) => u.id),
+    ]).toEqual([24, 2, 15000, ["1", "3", "2"]]);
 
     expect(buildStrategyHierarchy([], "资产")).toEqual({ id: "资产", name: "资产", children: [] });
     const sUnits = [
@@ -173,10 +171,9 @@ describe("assets domain", () => {
       }),
       makeU({ id: "5", status: "计划中", amount: 99999 }),
     ];
-    expect(buildStrategyHierarchy(sUnits, "资产").children?.map((c) => c.currencyCode)).toEqual([
-      "CNY",
-      "USD",
-    ]);
-    expect(buildTotalAmount(sUnits)).toBe(19000);
+    expect([
+      buildStrategyHierarchy(sUnits, "资产").children?.map((c) => c.currencyCode),
+      buildTotalAmount(sUnits),
+    ]).toEqual([["CNY", "USD"], 19000]);
   });
 });

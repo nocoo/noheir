@@ -3,9 +3,8 @@ import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { BarChart3, Clock, Percent, PiggyBank, X } from "@nocoo/basalt/icons";
 import { useMemo, useState } from "react";
 import { useLoaderData } from "react-router";
-import { StatRow } from "@/components/shared/stat-card";
 import { DonutChart } from "@/components/shared/transaction-charts";
-import { PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
+import { PageTitle, SectionCard, SelectField, StatRow } from "@/components/shared/ui-primitives";
 import {
   buildAvailabilityDistribution,
   buildCurrencyDistribution,
@@ -26,13 +25,10 @@ export async function capitalDashboardLoader() {
   return { units: result.units.map((raw) => toUnitDisplayInfo(raw as Record<string, unknown>)) };
 }
 
-interface DistributionItem {
-  name: string;
-  value: number;
-  percentage: number;
-}
 const PIE_COLORS = [...CHART_COLORS.slice(0, 5), chart.steel];
 const EMPTY_FILTERS = { status: "all", strategy: "all", tactics: "all", currency: "all" };
+const toPie = <T extends { amount: number; percentage: number }>(list: T[], key: keyof T) =>
+  list.map((d) => ({ name: String(d[key]), value: d.amount, percentage: d.percentage }));
 
 export default function CapitalDashboardPage() {
   const { units } = useLoaderData<typeof capitalDashboardLoader>();
@@ -55,34 +51,22 @@ export default function CapitalDashboardPage() {
       totalAll: total,
       idleUnits: buildIdleUnits(cnyUnits),
       distributions: [
-        {
-          title: "币种分布",
-          description: "CNY 资产配置；其他币种金额单独列示",
-          data: buildCurrencyDistribution(cnyUnits, total).map((d) => ({
-            name: d.currency,
-            value: d.amount,
-            percentage: d.percentage,
-          })),
-        },
-        {
-          title: "状态分布",
-          description: "CNY 按单位状态的配置",
-          data: buildStatusDistribution(cnyUnits, total).map((d) => ({
-            name: d.status,
-            value: d.amount,
-            percentage: d.percentage,
-          })),
-        },
-        {
-          title: "可用性分布",
-          description: "CNY 按可用时间的配置",
-          data: buildAvailabilityDistribution(cnyUnits, total).map((d) => ({
-            name: d.period,
-            value: d.amount,
-            percentage: d.percentage,
-          })),
-        },
-      ],
+        [
+          "币种分布",
+          "CNY 资产配置；其他币种金额单独列示",
+          toPie(buildCurrencyDistribution(cnyUnits, total), "currency"),
+        ],
+        [
+          "状态分布",
+          "CNY 按单位状态的配置",
+          toPie(buildStatusDistribution(cnyUnits, total), "status"),
+        ],
+        [
+          "可用性分布",
+          "CNY 按可用时间的配置",
+          toPie(buildAvailabilityDistribution(cnyUnits, total), "period"),
+        ],
+      ] as const,
     };
   }, [units, filters]);
 
@@ -187,43 +171,30 @@ export default function CapitalDashboardPage() {
       )}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {distributions.map((dist) => (
-          <DistributionPie key={dist.title} {...dist} />
+        {distributions.map(([title, description, data]) => (
+          <SectionCard
+            key={title}
+            title={title}
+            description={description}
+            headerClassName="pb-2"
+            bodyClassName="space-y-2 pb-3"
+          >
+            <DonutChart data={data} />
+            <div className="flex flex-wrap gap-x-3 gap-y-1">
+              {data.map((item, i) => (
+                <div key={item.name} className="flex items-center gap-1.5 text-basalt-xs">
+                  <span
+                    className="size-2.5 rounded-full"
+                    style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] ?? chart.steel }}
+                  />
+                  <span className="text-basalt-muted-foreground">{item.name}</span>
+                  <span className="font-medium tabular-nums">{item.percentage.toFixed(0)}%</span>
+                </div>
+              ))}
+            </div>
+          </SectionCard>
         ))}
       </div>
     </div>
-  );
-}
-
-function DistributionPie({
-  title,
-  description,
-  data,
-}: {
-  title: string;
-  description: string;
-  data: DistributionItem[];
-}) {
-  return (
-    <SectionCard
-      title={title}
-      description={description}
-      headerClassName="pb-2"
-      bodyClassName="space-y-2 pb-3"
-    >
-      <DonutChart data={data} />
-      <div className="flex flex-wrap gap-x-3 gap-y-1">
-        {data.map((item, i) => (
-          <div key={item.name} className="flex items-center gap-1.5 text-basalt-xs">
-            <span
-              className="size-2.5 rounded-full"
-              style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] ?? chart.steel }}
-            />
-            <span className="text-basalt-muted-foreground">{item.name}</span>
-            <span className="font-medium tabular-nums">{item.percentage.toFixed(0)}%</span>
-          </div>
-        ))}
-      </div>
-    </SectionCard>
   );
 }

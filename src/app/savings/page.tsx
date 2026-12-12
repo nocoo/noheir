@@ -8,13 +8,17 @@ import {
   ComposedChart,
   Line,
   ReferenceLine,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { StatRow } from "@/components/shared/stat-card";
-import { ChartTip, PageTitle, SectionCard } from "@/components/shared/ui-primitives";
+import {
+  ChartBox,
+  ChartTip,
+  PageTitle,
+  SectionCard,
+  StatRow,
+} from "@/components/shared/ui-primitives";
 import { buildSavingsRateChartData, buildSavingsRateSummary } from "@/domain/dashboard/metrics";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";
@@ -85,117 +89,115 @@ export default function SavingsPage() {
       />
 
       <SectionCard title="月度储蓄率趋势" description="柱状图为储蓄额，折线为储蓄率">
-        <div className="h-[350px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={chartData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
-              <XAxis
-                dataKey="month"
-                tick={{ fontSize: 12 }}
-                className="text-basalt-muted-foreground"
-              />
-              <YAxis
-                yAxisId="left"
-                tick={{ fontSize: 12 }}
-                className="text-basalt-muted-foreground"
-                tickFormatter={(v: number) => `${v}%`}
-                domain={[-50, 100]}
-              />
-              <YAxis
-                yAxisId="right"
-                orientation="right"
-                tick={{ fontSize: 12 }}
-                className="text-basalt-muted-foreground"
-                tickFormatter={formatCurrencyK}
-              />
-              <Tooltip
-                content={({ active, payload, label }) =>
-                  active && payload?.length ? (
-                    <ChartTip>
-                      <p className="mb-1 font-medium">{label}</p>
-                      {payload.map((entry) => {
-                        const key = String(entry.dataKey ?? "");
-                        const val = Number(entry.value ?? 0);
-                        if (key === "savingsRate")
-                          return (
-                            <p
-                              key={key}
-                              style={{
-                                color: val >= 0 ? "var(--color-income)" : "var(--color-expense)",
-                              }}
-                            >
-                              储蓄率: {val.toFixed(1)}%
-                            </p>
-                          );
-                        if (key === "savings")
-                          return (
-                            <p key={key} className="text-basalt-muted-foreground">
-                              储蓄额: {formatCurrencyFull(val)}
-                            </p>
-                          );
-                        return null;
-                      })}
-                    </ChartTip>
-                  ) : null
-                }
-              />
-              <ReferenceLine
-                yAxisId="left"
-                y={0}
-                stroke="hsl(var(--basalt-destructive))"
-                strokeDasharray="3 3"
-              />
-              <ReferenceLine
-                yAxisId="left"
-                y={summary.annualSavingsRate}
-                stroke="hsl(var(--chart-1))"
-                strokeDasharray="5 5"
-                label={{
-                  value: `年度 ${summary.annualSavingsRate.toFixed(1)}%`,
-                  fill: "hsl(var(--chart-1))",
-                  fontSize: 11,
-                }}
-              />
-              <ReferenceLine
-                yAxisId="left"
-                y={targetSavingsRate}
-                stroke="hsl(var(--chart-3))"
-                strokeDasharray="3 3"
-                strokeWidth={2}
-                label={{
-                  value: `目标 ${targetSavingsRate}%`,
-                  fill: "hsl(var(--chart-3))",
-                  fontSize: 11,
-                  position: "insideTopRight",
-                }}
-              />
-              <Bar
-                yAxisId="right"
-                dataKey="savings"
-                opacity={0.6}
-                radius={[4, 4, 0, 0]}
-                isAnimationActive={false}
-              >
-                {chartData.map((entry) => (
-                  <Cell
-                    key={entry.month}
-                    fill={entry.savings >= 0 ? "var(--color-income)" : "var(--color-expense)"}
-                  />
-                ))}
-              </Bar>
-              <Line
-                yAxisId="left"
-                type="monotone"
-                dataKey="savingsRate"
-                stroke="hsl(var(--chart-1))"
-                strokeWidth={3}
-                dot={{ fill: "hsl(var(--chart-1))", strokeWidth: 2, r: 4 }}
-                activeDot={{ r: 6, fill: "hsl(var(--chart-1))" }}
-                isAnimationActive={false}
-              />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </div>
+        <ChartBox>
+          <ComposedChart data={chartData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+            <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
+            <XAxis
+              dataKey="month"
+              tick={{ fontSize: 12 }}
+              className="text-basalt-muted-foreground"
+            />
+            <YAxis
+              yAxisId="left"
+              tick={{ fontSize: 12 }}
+              className="text-basalt-muted-foreground"
+              tickFormatter={(v: number) => `${v}%`}
+              domain={[-50, 100]}
+            />
+            <YAxis
+              yAxisId="right"
+              orientation="right"
+              tick={{ fontSize: 12 }}
+              className="text-basalt-muted-foreground"
+              tickFormatter={formatCurrencyK}
+            />
+            <Tooltip
+              content={({ active, payload, label }) =>
+                active && payload?.length ? (
+                  <ChartTip>
+                    <p className="mb-1 font-medium">{label}</p>
+                    {payload.map((entry) => {
+                      const key = String(entry.dataKey ?? "");
+                      const val = Number(entry.value ?? 0);
+                      if (key === "savingsRate")
+                        return (
+                          <p
+                            key={key}
+                            style={{
+                              color: val >= 0 ? "var(--color-income)" : "var(--color-expense)",
+                            }}
+                          >
+                            储蓄率: {val.toFixed(1)}%
+                          </p>
+                        );
+                      if (key === "savings")
+                        return (
+                          <p key={key} className="text-basalt-muted-foreground">
+                            储蓄额: {formatCurrencyFull(val)}
+                          </p>
+                        );
+                      return null;
+                    })}
+                  </ChartTip>
+                ) : null
+              }
+            />
+            <ReferenceLine
+              yAxisId="left"
+              y={0}
+              stroke="hsl(var(--basalt-destructive))"
+              strokeDasharray="3 3"
+            />
+            <ReferenceLine
+              yAxisId="left"
+              y={summary.annualSavingsRate}
+              stroke="hsl(var(--chart-1))"
+              strokeDasharray="5 5"
+              label={{
+                value: `年度 ${summary.annualSavingsRate.toFixed(1)}%`,
+                fill: "hsl(var(--chart-1))",
+                fontSize: 11,
+              }}
+            />
+            <ReferenceLine
+              yAxisId="left"
+              y={targetSavingsRate}
+              stroke="hsl(var(--chart-3))"
+              strokeDasharray="3 3"
+              strokeWidth={2}
+              label={{
+                value: `目标 ${targetSavingsRate}%`,
+                fill: "hsl(var(--chart-3))",
+                fontSize: 11,
+                position: "insideTopRight",
+              }}
+            />
+            <Bar
+              yAxisId="right"
+              dataKey="savings"
+              opacity={0.6}
+              radius={[4, 4, 0, 0]}
+              isAnimationActive={false}
+            >
+              {chartData.map((entry) => (
+                <Cell
+                  key={entry.month}
+                  fill={entry.savings >= 0 ? "var(--color-income)" : "var(--color-expense)"}
+                />
+              ))}
+            </Bar>
+            <Line
+              yAxisId="left"
+              type="monotone"
+              dataKey="savingsRate"
+              stroke="hsl(var(--chart-1))"
+              strokeWidth={3}
+              dot={{ fill: "hsl(var(--chart-1))", strokeWidth: 2, r: 4 }}
+              activeDot={{ r: 6, fill: "hsl(var(--chart-1))" }}
+              isAnimationActive={false}
+            />
+          </ComposedChart>
+        </ChartBox>
       </SectionCard>
     </div>
   );

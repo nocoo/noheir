@@ -1,26 +1,19 @@
 import { Button, ConfirmDialog, LayerCard } from "@nocoo/basalt";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@nocoo/basalt/components/dialog";
 import { Empty } from "@nocoo/basalt/components/empty";
-import { Input } from "@nocoo/basalt/components/input";
 import { Label } from "@nocoo/basalt/components/label";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { toast } from "@nocoo/basalt/components/toast";
 import { Check, Pencil, Plus, Trash2 } from "@nocoo/basalt/icons";
-import * as React from "react";
+import { type FormEvent, useRef, useState, useTransition } from "react";
 import { data, useLoaderData, useRevalidator } from "react-router";
 import { createExpenseCategory, deleteExpenseCategory, updateExpenseCategory } from "@/app/actions";
 import {
   chartTokenColor,
-  Field,
   FormActions,
+  FormDialog,
   IconBtn,
-  ModalClose,
+  InputField,
+  useRunAction,
 } from "@/components/shared/ui-primitives";
 import { FEATURE_PLAN_CALENDAR } from "@/lib/navigation";
 import { CHART_TOKENS } from "@/lib/palette";
@@ -58,24 +51,16 @@ export async function planCategoriesLoader() {
 }
 
 const COLS = 6;
-const swatchNav = (cur: number, key: string, count: number): number | null =>
-  key === "ArrowRight"
-    ? (cur + 1) % count
-    : key === "ArrowLeft"
-      ? (cur - 1 + count) % count
-      : key === "ArrowDown"
-        ? cur + COLS < count
-          ? cur + COLS
-          : cur % COLS
-        : key === "ArrowUp"
-          ? cur >= COLS
-            ? cur - COLS
-            : Math.min(Math.floor((count - 1) / COLS) * COLS + (cur % COLS), count - 1)
-          : key === "Home"
-            ? 0
-            : key === "End"
-              ? count - 1
-              : null;
+const swatchNav = (cur: number, key: string, n: number): number | null =>
+  ({
+    ArrowRight: (cur + 1) % n,
+    ArrowLeft: (cur - 1 + n) % n,
+    ArrowDown: cur + COLS < n ? cur + COLS : cur % COLS,
+    ArrowUp:
+      cur >= COLS ? cur - COLS : Math.min(Math.floor((n - 1) / COLS) * COLS + (cur % COLS), n - 1),
+    Home: 0,
+    End: n - 1,
+  })[key] ?? null;
 
 function CategoryForm({
   initial,
@@ -87,19 +72,19 @@ function CategoryForm({
   onCancel: () => void;
 }) {
   const isEdit = Boolean(initial?.id);
-  const [name, setName] = React.useState(initial?.name ?? "");
-  const [colorToken, setColorToken] = React.useState(
+  const [name, setName] = useState(initial?.name ?? "");
+  const [colorToken, setColorToken] = useState(
     initial?.colorToken && CHART_TOKENS.includes(initial.colorToken)
       ? initial.colorToken
       : "chart-1",
   );
-  const [sortOrder, setSortOrder] = React.useState(initial?.sortOrder ?? 0);
-  const [error, setError] = React.useState<string | null>(null);
-  const [isPending, startTransition] = React.useTransition();
-  const refs = React.useRef<(HTMLButtonElement | null)[]>([]);
+  const [sortOrder, setSortOrder] = useState(initial?.sortOrder ?? 0);
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const selectedIdx = Math.max(CHART_TOKENS.indexOf(colorToken), 0);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return void setError("请填写分类名");
@@ -129,18 +114,18 @@ function CategoryForm({
       className="space-y-4"
       aria-label={isEdit ? "编辑分类" : "新建分类"}
     >
-      <Field label="分类名" htmlFor="category-name" error={error}>
-        <Input
-          id="category-name"
-          name="name"
-          maxLength={50}
-          value={name}
-          disabled={isPending}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="例如：房贷"
-          autoFocus
-        />
-      </Field>
+      <InputField
+        id="category-name"
+        label="分类名"
+        name="name"
+        error={error}
+        maxLength={50}
+        value={name}
+        disabled={isPending}
+        onChange={setName}
+        placeholder="例如：房贷"
+        autoFocus
+      />
       <div className="space-y-2">
         <Label>颜色</Label>
         <div
@@ -187,22 +172,21 @@ function CategoryForm({
           })}
         </div>
       </div>
-      <Field label="排序" htmlFor="category-sort">
-        <Input
-          id="category-sort"
-          type="number"
-          min={0}
-          step={1}
-          inputMode="numeric"
-          value={String(sortOrder)}
-          disabled={isPending}
-          onChange={(e) => {
-            const n = Number(e.target.value);
-            setSortOrder(Number.isFinite(n) && n >= 0 ? Math.trunc(n) : 0);
-          }}
-          className="w-24"
-        />
-      </Field>
+      <InputField
+        id="category-sort"
+        label="排序"
+        type="number"
+        min={0}
+        step={1}
+        inputMode="numeric"
+        value={String(sortOrder)}
+        disabled={isPending}
+        onChange={(v) => {
+          const n = Number(v);
+          setSortOrder(Number.isFinite(n) && n >= 0 ? Math.trunc(n) : 0);
+        }}
+        inputClassName="w-24"
+      />
       <FormActions
         align="start"
         onCancel={onCancel}
@@ -216,25 +200,19 @@ function CategoryForm({
 export default function PlanCategoriesPage() {
   const { categories, usage } = useLoaderData<typeof planCategoriesLoader>();
   const revalidator = useRevalidator();
-  const [formModal, setFormModal] = React.useState<
+  const [formModal, setFormModal] = useState<
     { mode: "create" } | { mode: "edit"; row: CategoryRow } | null
   >(null);
-  const [deleting, setDeleting] = React.useState<CategoryRow | null>(null);
-  const [deletePending, setDeletePending] = React.useState(false);
+  const [deleting, setDeleting] = useState<CategoryRow | null>(null);
+  const { isPending: deletePending, run } = useRunAction(() => revalidator.revalidate());
 
-  const handleDelete = async () => {
-    if (!deleting) return;
-    setDeletePending(true);
-    try {
-      const res = await deleteExpenseCategory(deleting.id, deleting.version);
-      if (res.success) {
-        toast.success("分类已删除");
-        setDeleting(null);
-        revalidator.revalidate();
-      } else toast.danger(res.error);
-    } finally {
-      setDeletePending(false);
-    }
+  const handleDelete = () => {
+    if (deleting)
+      run(
+        () => deleteExpenseCategory(deleting.id, deleting.version),
+        "分类已删除",
+        () => setDeleting(null),
+      );
   };
 
   return (
@@ -307,32 +285,28 @@ export default function PlanCategoriesPage() {
         </LayerCard>
       )}
 
-      <Dialog open={formModal !== null} onOpenChange={(open) => !open && setFormModal(null)}>
-        <DialogContent size="lg" className="grid gap-4">
-          <DialogHeader>
-            <DialogTitle className="pr-8">
-              {formModal?.mode === "edit" ? "编辑分类" : "新建分类"}
-            </DialogTitle>
-            <DialogDescription>
-              {formModal?.mode === "edit"
-                ? "修改名称、颜色或排序。"
-                : "选择一个名称和颜色标记。颜色用于日历和列表的可视化。"}
-            </DialogDescription>
-          </DialogHeader>
-          {formModal && (
-            <CategoryForm
-              key={formModal.mode === "edit" ? formModal.row.id : "create"}
-              {...(formModal.mode === "edit" ? { initial: formModal.row } : {})}
-              onSuccess={() => {
-                setFormModal(null);
-                revalidator.revalidate();
-              }}
-              onCancel={() => setFormModal(null)}
-            />
-          )}
-          <ModalClose />
-        </DialogContent>
-      </Dialog>
+      <FormDialog
+        open={formModal !== null}
+        onOpenChange={(open) => !open && setFormModal(null)}
+        title={formModal?.mode === "edit" ? "编辑分类" : "新建分类"}
+        description={
+          formModal?.mode === "edit"
+            ? "修改名称、颜色或排序。"
+            : "选择一个名称和颜色标记。颜色用于日历和列表的可视化。"
+        }
+      >
+        {formModal && (
+          <CategoryForm
+            key={formModal.mode === "edit" ? formModal.row.id : "create"}
+            {...(formModal.mode === "edit" ? { initial: formModal.row } : {})}
+            onSuccess={() => {
+              setFormModal(null);
+              revalidator.revalidate();
+            }}
+            onCancel={() => setFormModal(null)}
+          />
+        )}
+      </FormDialog>
 
       <ConfirmDialog
         open={deleting !== null}

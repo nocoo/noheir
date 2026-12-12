@@ -4,21 +4,14 @@ import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { TableBody, TableCell, TableRow } from "@nocoo/basalt/components/table";
 import { CreditCard } from "@nocoo/basalt/icons";
 import { useLoaderData, useNavigate, useSearchParams } from "react-router";
+import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { StatRow } from "@/components/shared/stat-card";
-import {
-  ChartTip,
+  ChartBox,
+  CurrencyTooltip,
   PageTitle,
   SectionCard,
   SelectField,
+  StatRow,
   TableHeads,
   TableScroll,
 } from "@/components/shared/ui-primitives";
@@ -187,51 +180,36 @@ export default function AccountDetailPage() {
       />
 
       <SectionCard title="余额变化" description={`${selectedAccount} 的日均余额趋势`}>
-        <div className="h-[350px]">
-          {dailyBalances.length > 0 ? (
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={dailyBalances} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
-                <XAxis
-                  dataKey="date"
-                  tick={{ fontSize: 11 }}
-                  className="text-basalt-muted-foreground"
-                />
-                <YAxis
-                  tick={{ fontSize: 12 }}
-                  className="text-basalt-muted-foreground"
-                  tickFormatter={formatCurrencyK}
-                />
-                <Tooltip
-                  content={({ active, payload, label }) =>
-                    active && payload?.length ? (
-                      <ChartTip>
-                        <p className="mb-1 font-medium">{label}</p>
-                        {payload.map((entry) => (
-                          <p key={String(entry.dataKey)} className="text-basalt-muted-foreground">
-                            {entry.name}: {formatCurrencyFull(Number(entry.value ?? 0))}
-                          </p>
-                        ))}
-                      </ChartTip>
-                    ) : null
-                  }
-                />
-                <Line
-                  type="monotone"
-                  dataKey="balance"
-                  name="余额"
-                  stroke="hsl(var(--chart-1))"
-                  strokeWidth={2}
-                  dot={false}
-                  activeDot={{ r: 4 }}
-                  isAnimationActive={false}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          ) : (
-            <Empty icon={<CreditCard className="size-8" />} title="暂无余额数据" />
-          )}
-        </div>
+        {dailyBalances.length > 0 ? (
+          <ChartBox>
+            <LineChart data={dailyBalances} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+              <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
+              <XAxis
+                dataKey="date"
+                tick={{ fontSize: 11 }}
+                className="text-basalt-muted-foreground"
+              />
+              <YAxis
+                tick={{ fontSize: 12 }}
+                className="text-basalt-muted-foreground"
+                tickFormatter={formatCurrencyK}
+              />
+              <CurrencyTooltip />
+              <Line
+                type="monotone"
+                dataKey="balance"
+                name="余额"
+                stroke="hsl(var(--chart-1))"
+                strokeWidth={2}
+                dot={false}
+                activeDot={{ r: 4 }}
+                isAnimationActive={false}
+              />
+            </LineChart>
+          </ChartBox>
+        ) : (
+          <Empty icon={<CreditCard className="size-8" />} title="暂无余额数据" />
+        )}
       </SectionCard>
 
       <SectionCard

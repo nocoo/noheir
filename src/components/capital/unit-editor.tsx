@@ -1,11 +1,4 @@
 import { Button, CommandItem, LayerCard } from "@nocoo/basalt";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@nocoo/basalt/components/dialog";
 import { Input } from "@nocoo/basalt/components/input";
 import { Separator } from "@nocoo/basalt/components/separator";
 import { Textarea } from "@nocoo/basalt/components/textarea";
@@ -18,8 +11,8 @@ import { UnitCommitDialog } from "@/components/capital/unit-commit-dialog";
 import {
   Field,
   FormActions,
+  FormDialog,
   InputField,
-  ModalClose,
   SearchPicker,
   SelectField,
 } from "@/components/shared/ui-primitives";
@@ -52,31 +45,30 @@ export function UnitEditor({
   onSuccess: () => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        size="lg"
-        className={cn("grid max-h-[90vh] gap-4", unit ? "sm:w-full sm:max-w-6xl" : "max-w-lg")}
-      >
-        {unit ? (
-          <UnitCommitDialog
-            key={unit.id}
-            unit={unit}
-            products={products}
-            units={units}
-            onOpenChange={onOpenChange}
-            onSuccess={onSuccess}
-          />
-        ) : (
-          <CreateUnitForm
-            key="new"
-            products={products}
-            onOpenChange={onOpenChange}
-            onSuccess={onSuccess}
-          />
-        )}
-        <ModalClose />
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      {...(unit ? {} : { title: "新增资本单位", description: "创建新的资本单位并关联投资产品" })}
+      className={cn("max-h-[90vh]", unit ? "sm:w-full sm:max-w-6xl" : "max-w-lg")}
+    >
+      {unit ? (
+        <UnitCommitDialog
+          key={unit.id}
+          unit={unit}
+          products={products}
+          units={units}
+          onOpenChange={onOpenChange}
+          onSuccess={onSuccess}
+        />
+      ) : (
+        <CreateUnitForm
+          key="new"
+          products={products}
+          onOpenChange={onOpenChange}
+          onSuccess={onSuccess}
+        />
+      )}
+    </FormDialog>
   );
 }
 
@@ -153,186 +145,180 @@ function CreateUnitForm({
   };
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle className="pr-8">新增资本单位</DialogTitle>
-        <DialogDescription>创建新的资本单位并关联投资产品</DialogDescription>
-      </DialogHeader>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-2 gap-3">
-          <InputField
-            id="unitCode"
-            label="编号"
-            value={form.unitCode}
-            onChange={(v) => set("unitCode", v)}
-            placeholder="如 CU01-001"
-            required
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="grid grid-cols-2 gap-3">
+        <InputField
+          id="unitCode"
+          label="编号"
+          value={form.unitCode}
+          onChange={(v) => set("unitCode", v)}
+          placeholder="如 CU01-001"
+          required
+        />
+        <InputField
+          id="amount"
+          label="金额"
+          type="number"
+          step="0.01"
+          min="0"
+          value={form.amount}
+          onChange={(v) => set("amount", v)}
+          placeholder="10000"
+          required
+        />
+        {(
+          [
+            ["currency", "币种", undefined, CURRENCIES, false],
+            ["status", "状态", undefined, UNIT_STATUSES, false],
+            ["strategy", "策略", "选择策略", STRATEGIES, true],
+            ["tactics", "战术", "选择战术", TACTICS, true],
+          ] as const
+        ).map(([k, label, placeholder, options, required]) => (
+          <SelectField
+            key={k}
+            label={label}
+            required={required}
+            {...(placeholder ? { placeholder } : {})}
+            value={form[k]}
+            options={options}
+            onChange={(v) => set(k, v)}
           />
-          <InputField
-            id="amount"
-            label="金额"
-            type="number"
-            step="0.01"
-            min="0"
-            value={form.amount}
-            onChange={(v) => set("amount", v)}
-            placeholder="10000"
-            required
-          />
-          {(
-            [
-              ["currency", "币种", undefined, CURRENCIES, false],
-              ["status", "状态", undefined, UNIT_STATUSES, false],
-              ["strategy", "策略", "选择策略", STRATEGIES, true],
-              ["tactics", "战术", "选择战术", TACTICS, true],
-            ] as const
-          ).map(([k, label, placeholder, options, required]) => (
-            <SelectField
-              key={k}
-              label={label}
-              required={required}
-              {...(placeholder ? { placeholder } : {})}
-              value={form[k]}
-              options={options}
-              onChange={(v) => set(k, v)}
-            />
-          ))}
-        </div>
-        <Separator />
-        <div className="space-y-2">
-          <SearchPicker
-            label="关联产品"
-            placeholder={form.productId ? "新建产品 (刷新后显示)" : "选择产品..."}
-            searchPlaceholder="搜索产品..."
-            emptyText="未找到产品"
-            value={form.productId ?? ""}
-            triggerContent={
-              selectedProduct ? (
-                <span className="flex items-center gap-2">
-                  <Package className="size-3.5 text-basalt-muted-foreground" />
-                  <span>{selectedProduct.name}</span>
-                  {selectedProduct.channel && (
-                    <span className="text-basalt-xs text-basalt-muted-foreground">
-                      ({selectedProduct.channel})
-                    </span>
-                  )}
-                </span>
-              ) : undefined
-            }
-            items={products.map((p) => ({
-              id: p.id,
-              label: p.name,
-              sub: [p.channel, p.category].filter(Boolean).join(" · "),
-            }))}
-            onChange={(v) => set("productId", v || null)}
-            extraActions={(close) => (
-              <>
+        ))}
+      </div>
+      <Separator />
+      <div className="space-y-2">
+        <SearchPicker
+          label="关联产品"
+          placeholder={form.productId ? "新建产品 (刷新后显示)" : "选择产品..."}
+          searchPlaceholder="搜索产品..."
+          emptyText="未找到产品"
+          value={form.productId ?? ""}
+          triggerContent={
+            selectedProduct ? (
+              <span className="flex items-center gap-2">
+                <Package className="size-3.5 text-basalt-muted-foreground" />
+                <span>{selectedProduct.name}</span>
+                {selectedProduct.channel && (
+                  <span className="text-basalt-xs text-basalt-muted-foreground">
+                    ({selectedProduct.channel})
+                  </span>
+                )}
+              </span>
+            ) : undefined
+          }
+          items={products.map((p) => ({
+            id: p.id,
+            label: p.name,
+            sub: [p.channel, p.category].filter(Boolean).join(" · "),
+          }))}
+          onChange={(v) => set("productId", v || null)}
+          extraActions={(close) => (
+            <>
+              <CommandItem
+                onSelect={() => {
+                  setQuick((q) => ({ ...q, open: true }));
+                  close();
+                }}
+              >
+                <Plus className="mr-2 size-4" />
+                快速创建产品
+              </CommandItem>
+              {form.productId && (
                 <CommandItem
                   onSelect={() => {
-                    setQuick((q) => ({ ...q, open: true }));
+                    set("productId", null);
                     close();
                   }}
+                  className="text-basalt-muted-foreground"
                 >
-                  <Plus className="mr-2 size-4" />
-                  快速创建产品
+                  <X className="mr-2 size-4" />
+                  取消关联
                 </CommandItem>
-                {form.productId && (
-                  <CommandItem
-                    onSelect={() => {
-                      set("productId", null);
-                      close();
-                    }}
-                    className="text-basalt-muted-foreground"
-                  >
-                    <X className="mr-2 size-4" />
-                    取消关联
-                  </CommandItem>
-                )}
-              </>
-            )}
-          />
-          {selectedProduct && (
-            <Link
-              to={`/products?edit=${selectedProduct.id}`}
-              className="inline-flex items-center gap-1 text-basalt-xs text-basalt-muted-foreground transition-colors hover:text-basalt-foreground"
-              target="_blank"
-            >
-              <ExternalLink className="size-3" />
-              查看产品详情
-            </Link>
+              )}
+            </>
           )}
-          {quick.open && (
-            <LayerCard.Well className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-basalt-xs font-medium">快速创建产品</span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label="关闭快速创建产品"
-                  onClick={() => setQuick((q) => ({ ...q, open: false }))}
-                >
-                  <X className="size-3.5" />
-                </Button>
-              </div>
-              <Input
-                placeholder="产品名称 *"
-                value={quick.name}
-                onChange={(e) => setQuick((q) => ({ ...q, name: e.target.value }))}
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <SelectField
-                  value={quick.channel}
-                  placeholder="渠道"
-                  options={CHANNELS}
-                  onChange={(channel) => setQuick((q) => ({ ...q, channel }))}
-                />
-                <SelectField
-                  value={quick.category}
-                  placeholder="类别"
-                  options={PRODUCT_CATEGORIES}
-                  onChange={(category) => setQuick((q) => ({ ...q, category }))}
-                />
-              </div>
+        />
+        {selectedProduct && (
+          <Link
+            to={`/products?edit=${selectedProduct.id}`}
+            className="inline-flex items-center gap-1 text-basalt-xs text-basalt-muted-foreground transition-colors hover:text-basalt-foreground"
+            target="_blank"
+          >
+            <ExternalLink className="size-3" />
+            查看产品详情
+          </Link>
+        )}
+        {quick.open && (
+          <LayerCard.Well className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-basalt-xs font-medium">快速创建产品</span>
               <Button
                 type="button"
-                size="sm"
-                className="w-full"
-                onClick={handleQuickCreate}
-                disabled={isCreatingProduct}
+                variant="ghost"
+                size="icon"
+                aria-label="关闭快速创建产品"
+                onClick={() => setQuick((q) => ({ ...q, open: false }))}
               >
-                {isCreatingProduct ? "创建中..." : "创建并选择"}
+                <X className="size-3.5" />
               </Button>
-            </LayerCard.Well>
-          )}
-        </div>
-        <Separator />
-        <div className="space-y-3">
-          <InputField
-            id="startDate"
-            label="开始日期"
-            type="date"
-            value={form.startDate}
-            onChange={(v) => set("startDate", v)}
-          />
-          <Field label="备注" htmlFor="note">
-            <Textarea
-              id="note"
-              value={form.note}
-              onChange={(e) => set("note", e.target.value)}
-              placeholder="可选备注信息..."
-              rows={2}
-              className="resize-none text-basalt-sm"
+            </div>
+            <Input
+              placeholder="产品名称 *"
+              value={quick.name}
+              onChange={(e) => setQuick((q) => ({ ...q, name: e.target.value }))}
             />
-          </Field>
-        </div>
-        <FormActions
-          onCancel={() => onOpenChange(false)}
-          pending={isPending}
-          submitLabel="创建"
-          pendingLabel="创建中..."
+            <div className="grid grid-cols-2 gap-2">
+              <SelectField
+                value={quick.channel}
+                placeholder="渠道"
+                options={CHANNELS}
+                onChange={(channel) => setQuick((q) => ({ ...q, channel }))}
+              />
+              <SelectField
+                value={quick.category}
+                placeholder="类别"
+                options={PRODUCT_CATEGORIES}
+                onChange={(category) => setQuick((q) => ({ ...q, category }))}
+              />
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              className="w-full"
+              onClick={handleQuickCreate}
+              disabled={isCreatingProduct}
+            >
+              {isCreatingProduct ? "创建中..." : "创建并选择"}
+            </Button>
+          </LayerCard.Well>
+        )}
+      </div>
+      <Separator />
+      <div className="space-y-3">
+        <InputField
+          id="startDate"
+          label="开始日期"
+          type="date"
+          value={form.startDate}
+          onChange={(v) => set("startDate", v)}
         />
-      </form>
-    </>
+        <Field label="备注" htmlFor="note">
+          <Textarea
+            id="note"
+            value={form.note}
+            onChange={(e) => set("note", e.target.value)}
+            placeholder="可选备注信息..."
+            rows={2}
+            className="resize-none text-basalt-sm"
+          />
+        </Field>
+      </div>
+      <FormActions
+        onCancel={() => onOpenChange(false)}
+        pending={isPending}
+        submitLabel="创建"
+        pendingLabel="创建中..."
+      />
+    </form>
   );
 }

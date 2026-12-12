@@ -18,16 +18,7 @@ import {
 } from "@nocoo/basalt/icons";
 import { useState } from "react";
 import { Link, useLoaderData } from "react-router";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Bar, BarChart, CartesianGrid, Legend, XAxis, YAxis } from "recharts";
 import {
   AvailabilityText,
   ProductBadge,
@@ -35,11 +26,12 @@ import {
   TacticsBadge,
   UnitCodeBadge,
 } from "@/components/shared/colored-badge";
-import { StatRow } from "@/components/shared/stat-card";
 import {
-  ChartTip,
+  ChartBox,
+  CurrencyTooltip,
   PageTitle,
   SectionCard,
+  StatRow,
   TableHeads,
   TableScroll,
 } from "@/components/shared/ui-primitives";
@@ -135,53 +127,30 @@ export default function LiquidityPage() {
       />
 
       <SectionCard title="到期时间分布" description="按策略分组的月度到期金额堆叠图">
-        <div className="h-[380px]">
-          {chartData.length > 0 && strategies.length > 0 ? (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
-                <XAxis dataKey="month" fontSize={11} angle={-45} textAnchor="end" height={72} />
-                <YAxis width={yAxisWidth} tickFormatter={formatCurrencyK} fontSize={11} />
-                <Tooltip
-                  content={({ active, payload, label }) =>
-                    active && payload?.length ? (
-                      <ChartTip>
-                        <p className="mb-1 font-medium">{String(label ?? "")}</p>
-                        {payload.map((entry) => (
-                          <p
-                            key={String(entry.name ?? "")}
-                            className="text-basalt-muted-foreground"
-                          >
-                            <span
-                              className="mr-1.5 inline-block size-2 rounded-full"
-                              style={{ backgroundColor: String(entry.color ?? "") }}
-                            />
-                            {String(entry.name ?? "")}:{" "}
-                            {formatCurrencyFull(Number(entry.value ?? 0))}
-                          </p>
-                        ))}
-                      </ChartTip>
-                    ) : null
-                  }
+        {chartData.length > 0 && strategies.length > 0 ? (
+          <ChartBox height="h-[380px]">
+            <BarChart data={chartData}>
+              <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+              <XAxis dataKey="month" fontSize={11} angle={-45} textAnchor="end" height={72} />
+              <YAxis width={yAxisWidth} tickFormatter={formatCurrencyK} fontSize={11} />
+              <CurrencyTooltip dot />
+              <Legend />
+              {strategies.map((strategy) => (
+                <Bar
+                  key={strategy}
+                  dataKey={strategy}
+                  stackId="total"
+                  fill={strategyColor(strategy)}
+                  isAnimationActive={false}
                 />
-                <Legend />
-                {strategies.map((strategy) => (
-                  <Bar
-                    key={strategy}
-                    dataKey={strategy}
-                    stackId="total"
-                    fill={strategyColor(strategy)}
-                    isAnimationActive={false}
-                  />
-                ))}
-              </BarChart>
-            </ResponsiveContainer>
-          ) : (
-            <div className="flex h-full items-center justify-center">
-              <Empty title="暂无到期数据" description="当前没有未来24个月内到期的资金记录" />
-            </div>
-          )}
-        </div>
+              ))}
+            </BarChart>
+          </ChartBox>
+        ) : (
+          <div className="flex h-[380px] items-center justify-center">
+            <Empty title="暂无到期数据" description="当前没有未来24个月内到期的资金记录" />
+          </div>
+        )}
       </SectionCard>
 
       <SectionCard

@@ -66,7 +66,6 @@ export const categoryInputSchema = z.object({
   colorToken: z.enum(chartTokenLiterals),
   sortOrder: z.number().int().optional(),
 });
-export type CategoryInput = z.infer<typeof categoryInputSchema>;
 
 const ruleFields = {
   name: z.string().trim().min(1).max(200),
@@ -102,9 +101,7 @@ export const recurringExpenseInputSchema = z
     if (d.endDate && d.endDate < d.startDate) add("endDate", "endDate must be ≥ startDate");
   });
 
-export type RecurringExpenseInput = z.infer<typeof recurringExpenseInputSchema>;
 export const recurringExpenseUpdateSchema = z.object(ruleFields).partial();
-export type RecurringExpenseUpdateInput = z.infer<typeof recurringExpenseUpdateSchema>;
 
 const FREQ_SET = new Set<string>(RECURRENCE_FREQUENCIES);
 const STATUS_SET = new Set<string>(RECURRING_EXPENSE_STATUSES);

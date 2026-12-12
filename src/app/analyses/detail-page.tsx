@@ -2,11 +2,10 @@ import { Badge, Button, ConfirmDialog, LayerCard } from "@nocoo/basalt";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { useState } from "react";
 import { Link, useLoaderData, useNavigate, useRevalidator } from "react-router";
-import { ReportMarkdown } from "@/components/report-markdown";
 import { reportRevisionState } from "@/domain/analyses";
 import type { Analysis } from "@/domain/api-contract";
 import { financeApi } from "@/lib/finance-api";
-import { AnalysisEditor } from "./analysis-editor";
+import { AnalysisEditor, ReportMarkdown } from "./analysis-editor";
 
 export async function analysisLoader({ params }: { params: { id?: string } }) {
   if (!params.id) throw new Error("Missing report ID");

@@ -3,10 +3,13 @@ import "@fontsource-variable/dm-sans/index.css";
 import "@/app/globals.css";
 
 import { Button } from "@nocoo/basalt/components/button";
-import { StrictMode, useState } from "react";
+import { AccentProvider } from "@nocoo/basalt/providers/accent";
+import { LinkProvider } from "@nocoo/basalt/providers/link";
+import { ThemeProvider } from "@nocoo/basalt/providers/theme";
+import { type ComponentProps, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, RouterProvider } from "react-router";
-import { Providers } from "@/components/providers";
+import { createBrowserRouter, Link, RouterProvider } from "react-router";
+import { AuthProvider } from "@/lib/auth-context";
 import {
   canSelectEnvironment,
   type EnvironmentMode,
@@ -14,6 +17,10 @@ import {
   selectInitialEnvironment,
 } from "./components/environment-runtime";
 import { routes } from "./routes";
+
+function RouterLinkAdapter({ href, ...props }: ComponentProps<"a"> & { href: string }) {
+  return <Link to={href} {...props} />;
+}
 
 function EnvironmentStartupError({ message }: { message: string }) {
   const [error, setError] = useState(message);
@@ -57,9 +64,15 @@ try {
   await initializeEnvironment();
   root.render(
     <StrictMode>
-      <Providers>
-        <RouterProvider router={createBrowserRouter(routes)} />
-      </Providers>
+      <AuthProvider>
+        <ThemeProvider>
+          <AccentProvider accent="primary" persist={false}>
+            <LinkProvider render={RouterLinkAdapter}>
+              <RouterProvider router={createBrowserRouter(routes)} />
+            </LinkProvider>
+          </AccentProvider>
+        </ThemeProvider>
+      </AuthProvider>
     </StrictMode>,
   );
 } catch (error) {

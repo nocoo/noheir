@@ -5,8 +5,12 @@ import { Save, Settings, Target, TrendingUp } from "@nocoo/basalt/icons";
 import { useState } from "react";
 import { Link, useLoaderData, useRevalidator } from "react-router";
 import { saveFinancialPreferences } from "@/app/actions";
-import { FinancialSnapshotNotice } from "@/components/shared/financial-snapshot-notice";
-import { PageTitle, SectionCard, useRunAction } from "@/components/shared/ui-primitives";
+import {
+  FinancialSnapshotNotice,
+  PageTitle,
+  SectionCard,
+  useRunAction,
+} from "@/components/shared/ui-primitives";
 import {
   clampMaxReturnRate,
   clampMinReturnRate,
@@ -25,12 +29,13 @@ export default function SettingsPage() {
   const revalidator = useRevalidator();
   const { isPending, run } = useRunAction(() => revalidator.revalidate());
   const [baseVersion, setBaseVersion] = useState(preferences.version);
-  const [form, setForm] = useState({
+  const pickForm = () => ({
     savingsRateTarget: preferences.savingsRateTarget,
     minReturnRate: preferences.minReturnRate,
     maxReturnRate: preferences.maxReturnRate,
     expectedReturnRate: preferences.expectedReturnRate,
   });
+  const [form, setForm] = useState(pickForm);
 
   const tone = getSavingsRateTone(form.savingsRateTarget);
   const lowPct = Math.min(Math.max((form.minReturnRate / 15) * 100, 0), 100);
@@ -43,12 +48,7 @@ export default function SettingsPage() {
       <FinancialSnapshotNotice
         changed={baseVersion !== preferences.version}
         onReset={() => {
-          setForm({
-            savingsRateTarget: preferences.savingsRateTarget,
-            expectedReturnRate: preferences.expectedReturnRate,
-            minReturnRate: preferences.minReturnRate,
-            maxReturnRate: preferences.maxReturnRate,
-          });
+          setForm(pickForm());
           setBaseVersion(preferences.version);
         }}
       />
@@ -209,20 +209,21 @@ export default function SettingsPage() {
             <span>15%</span>
           </div>
           <div className="grid grid-cols-3 gap-2 text-basalt-xs tabular-nums">
-            <div className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-basalt-warning" />
-              <span>过低: &lt;{form.minReturnRate.toFixed(2)}%</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-basalt-success" />
-              <span>
-                正常: {form.minReturnRate.toFixed(2)}% - {form.maxReturnRate.toFixed(2)}%
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-basalt-destructive" />
-              <span>风险: &gt;{form.maxReturnRate.toFixed(2)}%</span>
-            </div>
+            {(
+              [
+                ["bg-basalt-warning", `过低: <${form.minReturnRate.toFixed(2)}%`],
+                [
+                  "bg-basalt-success",
+                  `正常: ${form.minReturnRate.toFixed(2)}% - ${form.maxReturnRate.toFixed(2)}%`,
+                ],
+                ["bg-basalt-destructive", `风险: >${form.maxReturnRate.toFixed(2)}%`],
+              ] as const
+            ).map(([dot, text]) => (
+              <div key={dot} className="flex items-center gap-1.5">
+                <span className={`size-2 rounded-full ${dot}`} />
+                <span>{text}</span>
+              </div>
+            ))}
           </div>
         </LayerCard.Well>
       </SectionCard>

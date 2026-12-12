@@ -1,10 +1,3 @@
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@nocoo/basalt/components/dialog";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
 import { useState, useTransition } from "react";
@@ -12,8 +5,8 @@ import { createContributionLog, updateContributionLog } from "@/app/actions";
 import {
   Field,
   FormActions,
+  FormDialog,
   InputField,
-  ModalClose,
   SearchPicker,
   SelectField,
 } from "@/components/shared/ui-primitives";
@@ -47,19 +40,22 @@ export function ContributionLogForm({
   onSuccess: () => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="lg" className="grid max-h-[90vh] max-w-md gap-4">
-        <LogFormInner
-          key={log?.id ?? "new"}
-          log={log}
-          units={units}
-          products={products}
-          onOpenChange={onOpenChange}
-          onSuccess={onSuccess}
-        />
-        <ModalClose />
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={log ? "编辑投入记录" : "新增投入记录"}
+      description={log ? "修改投入记录信息" : "记录资金的投入或取出操作"}
+      className="max-h-[90vh] max-w-md"
+    >
+      <LogFormInner
+        key={log?.id ?? "new"}
+        log={log}
+        units={units}
+        products={products}
+        onOpenChange={onOpenChange}
+        onSuccess={onSuccess}
+      />
+    </FormDialog>
   );
 }
 
@@ -126,12 +122,6 @@ function LogFormInner({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle className="pr-8">{isEditing ? "编辑投入记录" : "新增投入记录"}</DialogTitle>
-        <DialogDescription>
-          {isEditing ? "修改投入记录信息" : "记录资金的投入或取出操作"}
-        </DialogDescription>
-      </DialogHeader>
       <div className="space-y-4 py-2">
         <SearchPicker
           label="资金单元"

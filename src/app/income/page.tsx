@@ -3,7 +3,6 @@ import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { Calendar, TrendingDown, TrendingUp, Wallet } from "@nocoo/basalt/icons";
 import { useLoaderData } from "react-router";
-import { StatRow } from "@/components/shared/stat-card";
 import {
   AccountDistributionChart,
   CategoryDetailList,
@@ -11,6 +10,7 @@ import {
   MonthlyTrendChart,
   TopTransactionsTable,
 } from "@/components/shared/transaction-charts";
+import { StatRow } from "@/components/shared/ui-primitives";
 import {
   buildAverageMonthly,
   buildFilteredTransactions,
@@ -120,27 +120,29 @@ export function TransactionAnalysisView({
       />
       <TopTransactionsTable
         title={labels.top}
-        transactions={buildTopTransactions(filtered, 50).map((t) => ({
-          id: t.id,
-          date: t.date,
-          primaryCategory: t.primaryCategory,
-          secondaryCategory: t.secondaryCategory,
-          tertiaryCategory: t.tertiaryCategory,
-          account: t.account,
-          description: t.note,
-          amount: t.amount,
-        }))}
+        transactions={buildTopTransactions(filtered, 50)}
         colorClass={colorClass}
       />
     </div>
   );
 }
 
+export const expenseLoader = incomeLoader;
+
 export default function IncomePage() {
   return (
     <TransactionAnalysisView
       type="income"
       transactions={useLoaderData<typeof incomeLoader>().transactions}
+    />
+  );
+}
+
+export function ExpensePage() {
+  return (
+    <TransactionAnalysisView
+      type="expense"
+      transactions={useLoaderData<typeof expenseLoader>().transactions}
     />
   );
 }

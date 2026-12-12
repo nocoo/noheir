@@ -10,7 +10,6 @@ import {
   Pencil,
   Plus,
   RotateCcw,
-  Settings2,
   Trash2,
   TrendingUp,
   X,
@@ -19,18 +18,19 @@ import { useMemo, useState } from "react";
 import { useLoaderData, useRevalidator } from "react-router";
 import { deleteContributionLog, restoreContributionLog } from "@/app/actions";
 import { ContributionLogForm } from "@/components/capital/contribution-log-form";
+import { LOG_OP_META, LOG_SOURCES } from "@/components/capital/unit-log-timeline";
 import { ProductBadge, UnitCodeBadge } from "@/components/shared/colored-badge";
-import { StatRow } from "@/components/shared/stat-card";
 import {
   IconBtn,
   PageTitle,
   SectionCard,
   SelectField,
+  StatRow,
   TableHeads,
   TableScroll,
   useRunAction,
 } from "@/components/shared/ui-primitives";
-import type { ContributionOperationType, DomainContributionLog } from "@/domain/types";
+import type { DomainContributionLog } from "@/domain/types";
 import { toDomainContributionLog, toDomainProduct, toDomainUnit } from "@/lib/capital-mappers";
 import { formatCurrencyFull } from "@/lib/chart-config";
 import { formatOperationDate } from "@/lib/local-date";
@@ -50,18 +50,6 @@ export async function capitalLogsLoader() {
   };
 }
 
-const OP_TYPES = [
-  { value: "invest", label: "投入", icon: ArrowDownLeft, color: "text-income" },
-  { value: "withdraw", label: "取出", icon: ArrowUpRight, color: "text-expense" },
-  { value: "adjust", label: "调整", icon: Settings2, color: "text-basalt-primary" },
-] as const;
-const SOURCES = [
-  { value: "manual", label: "手动录入" },
-  { value: "auto", label: "自动记录" },
-  { value: "import", label: "数据迁移" },
-  { value: "mcp", label: "历史外部记录" },
-  { value: "api", label: "外部 API" },
-] as const;
 const EMPTY_FILTERS = {
   unit: "all",
   product: "all",
@@ -69,10 +57,6 @@ const EMPTY_FILTERS = {
   source: "all",
   showDeleted: false,
 };
-
-const getOp = (type: ContributionOperationType) =>
-  OP_TYPES.find((t) => t.value === type) ?? OP_TYPES[0];
-const getSourceLabel = (source: string) => SOURCES.find((s) => s.value === source)?.label ?? source;
 
 export default function CapitalLogsPage() {
   const { logs, units, products } = useLoaderData<typeof capitalLogsLoader>();
@@ -141,14 +125,14 @@ export default function CapitalLogsPage() {
       placeholder: "类型",
       allLabel: "全部类型",
       width: "w-[100px]",
-      options: OP_TYPES.map((t) => ({ value: t.value, label: t.label })),
+      options: Object.entries(LOG_OP_META).map(([value, m]) => ({ value, label: m.label })),
     },
     {
       key: "source" as const,
       placeholder: "来源",
       allLabel: "全部来源",
       width: "w-[110px]",
-      options: SOURCES.map((s) => ({ value: s.value, label: s.label })),
+      options: LOG_SOURCES.map(([value, , label]) => ({ value, label })),
     },
   ];
 
@@ -254,7 +238,7 @@ export default function CapitalLogsPage() {
             />
             <TableBody>
               {filteredLogs.map((log) => {
-                const op = getOp(log.operationType);
+                const op = LOG_OP_META[log.operationType] ?? LOG_OP_META.invest;
                 const OpIcon = op.icon;
                 return (
                   <TableRow key={log.id} className={log.isDeleted ? "opacity-50" : ""}>
@@ -263,7 +247,7 @@ export default function CapitalLogsPage() {
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1 text-basalt-xs">
-                        <OpIcon className={`size-3.5 ${op.color}`} />
+                        <OpIcon className={`size-3.5 ${op.flowColor}`} />
                         <span>{op.label}</span>
                       </div>
                     </TableCell>
@@ -298,7 +282,9 @@ export default function CapitalLogsPage() {
                       )}
                     </TableCell>
                     <TableCell>
-                      <Badge variant="outline">{getSourceLabel(log.source)}</Badge>
+                      <Badge variant="outline">
+                        {LOG_SOURCES.find((s) => s[0] === log.source)?.[2] ?? log.source}
+                      </Badge>
                     </TableCell>
                     <TableCell className="max-w-[160px] truncate text-basalt-xs text-basalt-muted-foreground">
                       {log.note ?? "-"}

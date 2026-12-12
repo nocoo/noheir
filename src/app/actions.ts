@@ -56,7 +56,6 @@ export const getAvailableYears = async (): Promise<number[]> =>
     .getMetadata()
     .then((m) => m.years.sort((a, b) => b - a))
     .catch(() => []);
-
 export const exportBackup = () => runAction(() => db.exportData(), "Failed to export backup");
 export const restoreBackup = (data: { transactions: unknown[]; transfers: unknown[] }) =>
   runAction(async () => {
@@ -89,9 +88,12 @@ const importLedger = (
   kind: "transactions" | "transfers",
   rows: Record<string, unknown>[],
   year: number,
-): Promise<ActionResult<{ imported: number }>> =>
+) =>
   rows.length === 0
-    ? Promise.resolve({ success: false, error: `No valid ${kind} to import` })
+    ? Promise.resolve<ActionResult<{ imported: number }>>({
+        success: false,
+        error: `No valid ${kind} to import`,
+      })
     : runAction(
         async () => ({
           imported: (
@@ -102,7 +104,6 @@ const importLedger = (
         }),
         `Failed to import ${kind}`,
       );
-
 export const countTransactionsByYear = (year: number) =>
   runAction(() => db.countTransactionsByYear(year), "Failed to count transactions");
 export const deleteAndImportTransactions = (rows: Record<string, unknown>[], year: number) =>
@@ -147,19 +148,18 @@ export const reconcileAccountBalance = (
     "Failed to reconcile account balance",
   );
 
-type ProductFields = {
-  name?: string;
-  code?: string | null;
-  channel?: string | null;
-  category?: string | null;
-  currency?: string;
-  lockPeriodDays?: number | null;
-  openDays?: number | null;
-  cycleDays?: number | null;
-  annualReturnRate?: number | null;
-  isArchived?: boolean;
-};
-
+type ProductFields = Partial<{
+  name: string;
+  code: string | null;
+  channel: string | null;
+  category: string | null;
+  currency: string;
+  lockPeriodDays: number | null;
+  openDays: number | null;
+  cycleDays: number | null;
+  annualReturnRate: number | null;
+  isArchived: boolean;
+}>;
 export const createProduct = (d: ProductFields & { name: string }) =>
   runAction(
     async () =>
@@ -216,15 +216,14 @@ export const createUnit = ({
 export const deleteUnit = (id: string, v: Ver) =>
   voidOp(() => db.deleteUnit(id, v), "Failed to delete unit");
 
-type LogFields = {
-  operationType?: string;
-  amount?: number;
-  balanceAfter?: number | null;
-  pnl?: number | null;
-  operationDate?: string;
-  note?: string | null;
-};
-
+type LogFields = Partial<{
+  operationType: string;
+  amount: number;
+  balanceAfter: number | null;
+  pnl: number | null;
+  operationDate: string;
+  note: string | null;
+}>;
 export const createContributionLog = ({
   amount,
   balanceAfter,
@@ -260,7 +259,6 @@ export const createContributionLog = ({
       ),
     "Failed to create contribution log",
   );
-
 export const updateContributionLog = (
   id: string,
   { amount, balanceAfter, pnl, ...rest }: LogFields,

@@ -1,5 +1,4 @@
 import { Button, LayerCard } from "@nocoo/basalt";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@nocoo/basalt/components/dialog";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { ChevronLeft, ChevronRight, Plus } from "@nocoo/basalt/icons";
 import { useMemo, useState } from "react";
@@ -11,11 +10,8 @@ import {
   PlanSummaryCards,
   RuleList,
 } from "@/components/plan/plan-calendar";
-import {
-  RecurringExpenseForm,
-  type RecurringExpenseFormInitial,
-} from "@/components/plan/recurring-expense-form";
-import { ModalClose } from "@/components/shared/ui-primitives";
+import { RecurringExpenseForm } from "@/components/plan/recurring-expense-form";
+import { FormDialog } from "@/components/shared/ui-primitives";
 import { FEATURE_PLAN_CALENDAR } from "@/lib/navigation";
 import {
   addDaysIso,
@@ -56,21 +52,9 @@ const addMonthsToIso = (iso: string, delta: number) => {
   const total = year * 12 + (month - 1) + delta;
   return formatIso({ year: Math.floor(total / 12), month: (((total % 12) + 12) % 12) + 1, day: 1 });
 };
-const ruleToFormInitial = (r: RecurrenceRule): RecurringExpenseFormInitial => ({
-  id: r.id,
-  version: r.version,
-  name: r.name,
-  amount: r.amountCents / 100,
-  categoryId: r.categoryId,
-  account: r.account,
-  frequency: r.frequency,
-  interval: r.interval,
-  dayOfMonth: r.dayOfMonth,
-  monthOfYear: r.monthOfYear,
-  weekday: r.weekday,
-  startDate: r.startDate,
-  endDate: r.endDate,
-  note: r.note,
+const ruleToFormInitial = ({ amountCents, ...rest }: RecurrenceRule) => ({
+  ...rest,
+  amount: amountCents / 100,
 });
 
 export default function PlanCalendarPage() {
@@ -184,30 +168,25 @@ export default function PlanCalendarPage() {
         }}
       />
 
-      <Dialog open={dialogMode !== null} onOpenChange={(open) => !open && setDialogMode(null)}>
-        <DialogContent size="lg" className="grid max-h-[90vh] gap-4 sm:w-full sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle className="pr-8">
-              {dialogMode?.type === "edit" ? "编辑周期支出" : "新建周期支出"}
-            </DialogTitle>
-          </DialogHeader>
-          {dialogMode && (
-            <RecurringExpenseForm
-              key={dialogMode.type === "edit" ? dialogMode.rule.id : "create"}
-              {...(dialogMode.type === "edit"
-                ? { initial: ruleToFormInitial(dialogMode.rule) }
-                : {})}
-              categories={categories.map((c) => ({ id: c.id, name: c.name }))}
-              onSuccess={() => {
-                setDialogMode(null);
-                revalidator.revalidate();
-              }}
-              onCancel={() => setDialogMode(null)}
-            />
-          )}
-          <ModalClose />
-        </DialogContent>
-      </Dialog>
+      <FormDialog
+        open={dialogMode !== null}
+        onOpenChange={(open) => !open && setDialogMode(null)}
+        title={dialogMode?.type === "edit" ? "编辑周期支出" : "新建周期支出"}
+        className="max-h-[90vh] sm:w-full sm:max-w-2xl"
+      >
+        {dialogMode && (
+          <RecurringExpenseForm
+            key={dialogMode.type === "edit" ? dialogMode.rule.id : "create"}
+            {...(dialogMode.type === "edit" ? { initial: ruleToFormInitial(dialogMode.rule) } : {})}
+            categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+            onSuccess={() => {
+              setDialogMode(null);
+              revalidator.revalidate();
+            }}
+            onCancel={() => setDialogMode(null)}
+          />
+        )}
+      </FormDialog>
     </div>
   );
 }

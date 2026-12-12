@@ -1,13 +1,6 @@
 import { Button, ConfirmDialog, LayerCard } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@nocoo/basalt/components/dialog";
+import { DialogTrigger } from "@nocoo/basalt/components/dialog";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { TableBody, TableCell, TableRow } from "@nocoo/basalt/components/table";
@@ -29,9 +22,9 @@ import { CategoryBadge, ChannelBadge, CurrencyBadge } from "@/components/shared/
 import {
   FilterCard,
   FormActions,
+  FormDialog,
   IconBtn,
   InputField,
-  ModalClose,
   PageTitle,
   SearchFilterActions,
   SectionCard,
@@ -153,45 +146,40 @@ export default function ProductsPage() {
             onToggleFilters={() => setShowFilters((v) => !v)}
             filterCount={activeFilterCount}
             addSlot={
-              <Dialog
+              <FormDialog
                 open={dialogOpen}
                 onOpenChange={(open) => {
                   setDialogOpen(open);
                   if (searchParams.has("edit")) navigate("/products", { replace: true });
                 }}
+                title={editing ? "编辑产品" : "新增产品"}
+                description={editing ? "修改理财产品信息" : "添加新的理财产品到产品库"}
+                trigger={
+                  <DialogTrigger asChild>
+                    <Button
+                      size="sm"
+                      className="shrink-0"
+                      onClick={() => {
+                        setEditing(null);
+                        setDialogOpen(true);
+                      }}
+                    >
+                      <Plus className="mr-1 size-4" />
+                      新增
+                    </Button>
+                  </DialogTrigger>
+                }
               >
-                <DialogTrigger asChild>
-                  <Button
-                    size="sm"
-                    className="shrink-0"
-                    onClick={() => {
-                      setEditing(null);
-                      setDialogOpen(true);
-                    }}
-                  >
-                    <Plus className="mr-1 size-4" />
-                    新增
-                  </Button>
-                </DialogTrigger>
-                <DialogContent size="lg" className="grid gap-4">
-                  <DialogHeader>
-                    <DialogTitle className="pr-8">{editing ? "编辑产品" : "新增产品"}</DialogTitle>
-                    <DialogDescription>
-                      {editing ? "修改理财产品信息" : "添加新的理财产品到产品库"}
-                    </DialogDescription>
-                  </DialogHeader>
-                  <ProductForm
-                    key={editing?.id ?? "new"}
-                    product={editing}
-                    onClose={() => setDialogOpen(false)}
-                    onSuccess={() => {
-                      setDialogOpen(false);
-                      revalidator.revalidate();
-                    }}
-                  />
-                  <ModalClose />
-                </DialogContent>
-              </Dialog>
+                <ProductForm
+                  key={editing?.id ?? "new"}
+                  product={editing}
+                  onClose={() => setDialogOpen(false)}
+                  onSuccess={() => {
+                    setDialogOpen(false);
+                    revalidator.revalidate();
+                  }}
+                />
+              </FormDialog>
             }
           />
         }

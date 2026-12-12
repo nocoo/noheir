@@ -1,12 +1,3 @@
-/**
- * Warehouse unit tooltip: unlock phase computation.
- *
- * Extracted from the tooltip component so it can be unit tested without
- * pulling in React / jsdom. Mirrors the semantics of
- * worker/lib/availability.ts so the progress bar denominator matches the
- * phase the backend put the unit in.
- */
-
 import type { DomainProduct } from "@/domain/types";
 import { addCalendarDays, getLocalDateString } from "@/lib/local-date";
 
@@ -19,18 +10,9 @@ export interface UnlockPhaseUnit {
 }
 
 export type UnlockPhase =
-  | { kind: "locked"; daysLeft: number; ratio: number | null }
-  | { kind: "openWindow"; daysLeft: number; ratio: number | null }
-  | { kind: "available"; ratio: null }
-  | { kind: "planned"; ratio: null }
-  | { kind: "archived"; ratio: null }
-  | { kind: "unknown"; ratio: null };
+  | { kind: "locked" | "openWindow"; daysLeft: number; ratio: number | null }
+  | { kind: "available" | "planned" | "archived" | "unknown"; ratio: null };
 
-/**
- * True iff `today` has passed the initial unlock day (override, else invest+lock).
- * Used to tell an initial lock period apart from a subsequent cyclic
- * closed window, which need different denominators for a progress bar.
- */
 export function isPastInitialUnlock(
   latestInvestDate: string | null | undefined,
   lockPeriodDays: number,
@@ -43,6 +25,9 @@ export function isPastInitialUnlock(
   return getLocalDateString(today) >= unlockDay;
 }
 
+const clampRatio = (left: number, denom: number | null) =>
+  denom && denom > 0 ? Math.max(0, Math.min(1, 1 - left / denom)) : null;
+
 export function computeUnlockPhase(
   unit: UnlockPhaseUnit,
   product: DomainProduct | null,
@@ -50,33 +35,24 @@ export function computeUnlockPhase(
 ): UnlockPhase {
   if (unit.status === "已归档") return { kind: "archived", ratio: null };
   if (unit.status === "计划中") return { kind: "planned", ratio: null };
-
-  const d = unit.daysUntilAvailable;
-  const dLock = unit.daysUntilLocked;
+  const { daysUntilAvailable: d, daysUntilLocked: dLock, availableDateOverride: over } = unit;
   const lockPeriod = product?.lockPeriodDays ?? null;
   const openDays = product?.openDays ?? null;
   const cycleDays = product?.cycleDays ?? null;
-
   if (d != null && d > 0) {
-    const closedWindow =
+    const closed =
       cycleDays != null && openDays != null && cycleDays > openDays ? cycleDays - openDays : null;
     const pastInitial =
-      unit.availableDateOverride != null
-        ? isPastInitialUnlock(
-            unit.latestInvestDate,
-            lockPeriod ?? 0,
-            today,
-            unit.availableDateOverride,
-          )
+      over != null
+        ? isPastInitialUnlock(unit.latestInvestDate, lockPeriod ?? 0, today, over)
         : lockPeriod != null && isPastInitialUnlock(unit.latestInvestDate, lockPeriod, today);
-    const denom = pastInitial && closedWindow != null ? closedWindow : (lockPeriod ?? null);
-    const ratio = denom && denom > 0 ? Math.max(0, Math.min(1, 1 - d / denom)) : null;
-    return { kind: "locked", daysLeft: d, ratio };
+    return {
+      kind: "locked",
+      daysLeft: d,
+      ratio: clampRatio(d, pastInitial && closed != null ? closed : lockPeriod),
+    };
   }
-  if (dLock != null && dLock >= 0) {
-    const ratio = openDays && openDays > 0 ? Math.max(0, Math.min(1, 1 - dLock / openDays)) : null;
-    return { kind: "openWindow", daysLeft: dLock, ratio };
-  }
-  if (d != null && d <= 0) return { kind: "available", ratio: null };
-  return { kind: "unknown", ratio: null };
+  if (dLock != null && dLock >= 0)
+    return { kind: "openWindow", daysLeft: dLock, ratio: clampRatio(dLock, openDays) };
+  return { kind: d != null && d <= 0 ? "available" : "unknown", ratio: null };
 }

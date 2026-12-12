@@ -39,10 +39,13 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("core utilities, theme bootstrap & WorkerDbClient", () => {
   test("palette, chart-config, local-date, navigation & basalt theme", () => {
-    expect([CHART_TOKENS.length, CHART_COLORS.length]).toEqual([24, 24]);
-    expect(withAlpha("chart-1", 0.5)).toBe("hsl(var(--chart-1) / 0.5)");
+    expect([
+      CHART_TOKENS.length,
+      CHART_COLORS.length,
+      withAlpha("chart-1", 0.5),
+      chartVar("chart-1"),
+    ]).toEqual([24, 24, "hsl(var(--chart-1) / 0.5)", "hsl(var(--chart-1))"]);
     expect(shadeChartColor("chart-1", 5)).toContain("calc(l + 5)");
-    expect(chartVar("chart-1")).toBe("hsl(var(--chart-1))");
     expect(stableHash("abc")).toBe(stableHash("abc"));
     expect(hashToChartToken("x")).toMatch(/^chart-\d+$/);
     for (const tok of [
@@ -71,8 +74,8 @@ describe("core utilities, theme bootstrap & WorkerDbClient", () => {
       formatCurrencyK(15000),
       formatCents(12345, "CNY", true),
       formatCents(-500, "USD"),
-    ]).toEqual(["¥1,234.56", "¥1,234.56", "¥15.00k", "+CNY 123.45", "-USD 5.00"]);
-    expect(formatDate("2026-03-15")).toContain("2026");
+      formatDate("2026-03-15").includes("2026"),
+    ]).toEqual(["¥1,234.56", "¥1,234.56", "¥15.00k", "+CNY 123.45", "-USD 5.00", true]);
     expect([
       getLocalDateString(new Date("2026-04-10T18:00:00Z")),
       formatOperationDate("2026-04-10T12:00:00Z"),
@@ -172,7 +175,11 @@ describe("core utilities, theme bootstrap & WorkerDbClient", () => {
     });
     expect(
       buildMonthlyData([tx, { ...tx, id: "t2", type: "income", amount: 100 }])[2],
-    ).toMatchObject({ income: 100, expense: 35.5, balance: 64.5 });
+    ).toMatchObject({
+      income: 100,
+      expense: 35.5,
+      balance: 64.5,
+    });
 
     const mockFetch = vi.fn().mockImplementation(
       async () =>

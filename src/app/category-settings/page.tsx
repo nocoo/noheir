@@ -6,8 +6,12 @@ import { type LucideIcon, Save, Shield, Tags, TrendingUp } from "@nocoo/basalt/i
 import { useId, useState } from "react";
 import { useLoaderData, useRevalidator } from "react-router";
 import { saveFinancialPreferences } from "@/app/actions";
-import { FinancialSnapshotNotice } from "@/components/shared/financial-snapshot-notice";
-import { PageTitle, SectionCard, useRunAction } from "@/components/shared/ui-primitives";
+import {
+  FinancialSnapshotNotice,
+  PageTitle,
+  SectionCard,
+  useRunAction,
+} from "@/components/shared/ui-primitives";
 import {
   getExpenseTypeDescription,
   getIncomeTypeDescription,

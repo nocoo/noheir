@@ -49,13 +49,13 @@ const occ = (over: Partial<RecurrenceRule>, a = "2026-01-01", b = "2026-03-31") 
 
 describe("recurring-expense", () => {
   test("dates, occurrences & aggregates", () => {
-    expect(parseIso("2026-03-15")).toEqual({ year: 2026, month: 3, day: 15 });
-    expect(formatIso(fromDayNumber(toDayNumber({ year: 2024, month: 2, day: 29 })))).toBe(
-      "2024-02-29",
-    );
-    expect([daysInMonth(2024, 2), daysInMonth(2025, 2), daysInMonth(2026, 4)]).toEqual([
-      29, 28, 30,
-    ]);
+    expect([
+      parseIso("2026-03-15"),
+      formatIso(fromDayNumber(toDayNumber({ year: 2024, month: 2, day: 29 }))),
+      daysInMonth(2024, 2),
+      daysInMonth(2025, 2),
+      daysInMonth(2026, 4),
+    ]).toEqual([{ year: 2026, month: 3, day: 15 }, "2024-02-29", 29, 28, 30]);
     for (const [d, n, out] of [
       ["2026-01-31", 1, "2026-02-01"],
       ["2026-12-31", 1, "2027-01-01"],
@@ -165,12 +165,16 @@ describe("recurring-expense", () => {
         colorToken: "chart-1",
         sortOrder: 1,
       }),
-    ).toMatchObject({ id: "c1", version: 3 });
+    ).toMatchObject({
+      id: "c1",
+      version: 3,
+    });
 
-    expect(categoryInputSchema.safeParse({ name: "Sub", colorToken: "chart-24" }).success).toBe(
-      true,
-    );
-    expect(categoryInputSchema.safeParse({ name: "Sub", colorToken: "#fff" }).success).toBe(false);
+    expect([
+      categoryInputSchema.safeParse({ name: "Sub", colorToken: "chart-24" }).success,
+      categoryInputSchema.safeParse({ name: "Sub", colorToken: "#fff" }).success,
+      recurringExpenseUpdateSchema.safeParse({ name: "New" }).success,
+    ]).toEqual([true, false, true]);
     const base = {
       name: "Rent",
       amount: 10,
@@ -193,6 +197,5 @@ describe("recurring-expense", () => {
       { ...base, frequency: "daily", amount: 0 },
     ])
       expect(recurringExpenseInputSchema.safeParse(bad).success).toBe(false);
-    expect(recurringExpenseUpdateSchema.safeParse({ name: "New" }).success).toBe(true);
   });
 });

@@ -1,9 +1,7 @@
 import { Button, LayerCard } from "@nocoo/basalt";
-import { Input } from "@nocoo/basalt/components/input";
-import { Label } from "@nocoo/basalt/components/label";
 import { ArrowLeftRight, Calendar, Package, Repeat, X } from "@nocoo/basalt/icons";
 import { useState } from "react";
-import { IconBtn, SearchPicker, SectionTitle } from "@/components/shared/ui-primitives";
+import { IconBtn, InputField, SearchPicker, SectionTitle } from "@/components/shared/ui-primitives";
 import type { DomainProduct, SerializedUnit } from "@/domain/types";
 import { formatCurrencyFull } from "@/lib/chart-config";
 import {
@@ -122,19 +120,15 @@ export function UnitOperationsPanel({
               onChange={(v) => setPendingProductId(v || null)}
             />
             {currentProductId && (
-              <div className="space-y-1">
-                <Label htmlFor="switch-pnl" className="text-basalt-xs">
-                  本次实现损益（可选）
-                </Label>
-                <Input
-                  id="switch-pnl"
-                  type="number"
-                  step="0.01"
-                  value={pnlInput}
-                  onChange={(e) => setPnlInput(e.target.value)}
-                  placeholder="如 500 或 -200"
-                />
-              </div>
+              <InputField
+                id="switch-pnl"
+                label="本次实现损益（可选）"
+                type="number"
+                step="0.01"
+                value={pnlInput}
+                onChange={setPnlInput}
+                placeholder="如 500 或 -200"
+              />
             )}
             <Button
               type="button"
@@ -187,14 +181,12 @@ export function UnitOperationsPanel({
                   ? ` 当前自动：${currentAvailableDate}`
                   : " 当前无法自动计算。"}
             </p>
-            <Label htmlFor="available-date" className="text-basalt-xs">
-              可用日期
-            </Label>
-            <Input
+            <InputField
               id="available-date"
+              label="可用日期"
               type="date"
               value={pendingDate}
-              onChange={(e) => setPendingDate(e.target.value)}
+              onChange={setPendingDate}
             />
             <Button
               type="button"

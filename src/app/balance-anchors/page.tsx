@@ -3,12 +3,14 @@ import { Badge } from "@nocoo/basalt/components/badge";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { AlertCircle, Anchor, Calendar, Check, Plus, Save, Trash2 } from "@nocoo/basalt/icons";
+import { AlertCircle, Anchor, Calendar, Plus, Save, Trash2 } from "@nocoo/basalt/icons";
 import { useState } from "react";
 import { useLoaderData, useRevalidator } from "react-router";
 import { reconcileAccountBalance, saveBalanceAnchors } from "@/app/actions";
-import { FinancialSnapshotNotice } from "@/components/shared/financial-snapshot-notice";
 import {
+  FinancialSnapshotNotice,
+  FormActions,
+  IconBtn,
   InputField,
   PageTitle,
   SectionCard,
@@ -224,18 +226,14 @@ export default function BalanceAnchorsPage() {
             </LayerCard.Well>
           )}
 
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setReconcile(null)} disabled={isPending}>
-              取消
-            </Button>
-            <Button
-              onClick={handleConfirmReconcile}
-              disabled={isPending || parsedActualCents === null || !reconcile.date}
-            >
-              <Check className="mr-1.5 size-4" />
-              {isPending ? "提交中..." : "确认校准"}
-            </Button>
-          </div>
+          <FormActions
+            onCancel={() => setReconcile(null)}
+            onSubmit={handleConfirmReconcile}
+            pending={isPending}
+            disabled={parsedActualCents === null || !reconcile.date}
+            submitLabel="确认校准"
+            pendingLabel="提交中..."
+          />
         </SectionCard>
       )}
 
@@ -377,15 +375,13 @@ export default function BalanceAnchorsPage() {
                           </span>
                         </span>
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`移除 ${a.accountName} ${a.date} ${a.currency ?? "CNY"} 锚点`}
+                      <IconBtn
+                        icon={Trash2}
+                        iconClassName="size-4"
+                        label={`移除 ${a.accountName} ${a.date} ${a.currency ?? "CNY"} 锚点`}
+                        destructive
                         onClick={() => setAnchors((prev) => prev.filter((x) => !sameAnchor(x, a)))}
-                        className="text-basalt-muted-foreground hover:text-basalt-destructive"
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
+                      />
                     </LayerCard.Well>
                   ))}
                 </div>

@@ -54,8 +54,6 @@ export const CURRENCIES = ["CNY", "USD", "HKD"] as const;
 export const CONTRIBUTION_OPERATION_TYPES = ["invest", "withdraw", "adjust"] as const;
 export const CONTRIBUTION_SOURCES = ["manual", "auto", "import", "mcp", "api"] as const;
 
-export type Channel = (typeof CHANNELS)[number];
-export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
 export type Strategy = (typeof STRATEGIES)[number];
 export type Tactics = (typeof TACTICS)[number];
 export type UnitStatus = (typeof UNIT_STATUSES)[number];

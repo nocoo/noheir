@@ -22,14 +22,15 @@ import {
   Pie,
   PieChart,
   ReferenceLine,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
 import { LabelBadge } from "@/components/shared/colored-badge";
 import {
+  ChartBox,
   ChartTip,
+  CurrencyTooltip,
   SectionCard,
   SelectField,
   TableHeads,
@@ -68,7 +69,8 @@ type TopTx = {
   secondaryCategory: string | null;
   tertiaryCategory: string;
   account: string;
-  description: string | null;
+  description?: string | null;
+  note?: string | null;
   amount: number;
 };
 
@@ -93,53 +95,40 @@ export function MonthlyTrendChart({
   const labelText = dataKey === "income" ? "收入" : "支出";
   return (
     <SectionCard icon={icon} title={title}>
-      <div className="h-[300px]">
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={monthlyData}>
-            <defs>
-              <linearGradient id={grad} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor={colorHex} stopOpacity={0.3} />
-                <stop offset="95%" stopColor={colorHex} stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
-            <XAxis dataKey="month" {...AXIS} />
-            <YAxis {...AXIS} tickFormatter={formatCurrencyK} />
-            <Tooltip
-              content={({ active, payload, label }) =>
-                active && payload?.length ? (
-                  <ChartTip>
-                    <p className="font-medium">{label}</p>
-                    <p className="text-basalt-muted-foreground">
-                      {labelText}: {formatCurrencyFull(Number(payload[0]?.value ?? 0))}
-                    </p>
-                  </ChartTip>
-                ) : null
-              }
-            />
-            <ReferenceLine
-              y={averageValue}
-              stroke={colorHex}
-              strokeWidth={2}
-              strokeDasharray="5 5"
-              label={{
-                value: `平均 ${formatCurrencyFull(averageValue)}`,
-                fill: colorHex,
-                fontSize: 11,
-                position: "right",
-              }}
-            />
-            <Area
-              type="monotone"
-              dataKey={dataKey}
-              stroke={colorHex}
-              strokeWidth={2}
-              fill={`url(#${grad})`}
-              isAnimationActive={false}
-            />
-          </AreaChart>
-        </ResponsiveContainer>
-      </div>
+      <ChartBox height="h-[300px]">
+        <AreaChart data={monthlyData}>
+          <defs>
+            <linearGradient id={grad} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor={colorHex} stopOpacity={0.3} />
+              <stop offset="95%" stopColor={colorHex} stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
+          <XAxis dataKey="month" {...AXIS} />
+          <YAxis {...AXIS} tickFormatter={formatCurrencyK} />
+          <CurrencyTooltip labelPrefix={labelText} />
+          <ReferenceLine
+            y={averageValue}
+            stroke={colorHex}
+            strokeWidth={2}
+            strokeDasharray="5 5"
+            label={{
+              value: `平均 ${formatCurrencyFull(averageValue)}`,
+              fill: colorHex,
+              fontSize: 11,
+              position: "right",
+            }}
+          />
+          <Area
+            type="monotone"
+            dataKey={dataKey}
+            stroke={colorHex}
+            strokeWidth={2}
+            fill={`url(#${grad})`}
+            isAnimationActive={false}
+          />
+        </AreaChart>
+      </ChartBox>
     </SectionCard>
   );
 }
@@ -169,42 +158,40 @@ function RankedBarChart({
       description={description}
       {...(actions ? { actions } : {})}
     >
-      <div className="h-[350px]">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={data}
-            layout="vertical"
-            margin={{ top: 10, right: 20, bottom: 10, left: 10 }}
-          >
-            <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
-            <XAxis type="number" {...AXIS} tickFormatter={formatCurrencyK} />
-            <YAxis type="category" dataKey="name" width={100} {...AXIS} />
-            <Tooltip
-              content={({ active, payload }) => {
-                const d = active ? (payload?.[0]?.payload as RankedItem | undefined) : undefined;
-                if (!d) return null;
-                return (
-                  <ChartTip>
-                    <p className="font-medium">{d.name}</p>
-                    <p
-                      className={tooltipColor ? undefined : "text-basalt-muted-foreground"}
-                      style={tooltipColor ? { color: tooltipColor } : undefined}
-                    >
-                      金额: {formatCurrencyFull(d.value)}
-                      {d.percentage ? ` (${d.percentage.toFixed(1)}%)` : ""}
-                    </p>
-                  </ChartTip>
-                );
-              }}
-            />
-            <Bar dataKey="value" radius={[0, 4, 4, 0]} isAnimationActive={false}>
-              {data.map((entry, i) => (
-                <Cell key={entry.name} fill={palette[i % palette.length] ?? chart.steel} />
-              ))}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
+      <ChartBox>
+        <BarChart
+          data={data}
+          layout="vertical"
+          margin={{ top: 10, right: 20, bottom: 10, left: 10 }}
+        >
+          <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
+          <XAxis type="number" {...AXIS} tickFormatter={formatCurrencyK} />
+          <YAxis type="category" dataKey="name" width={100} {...AXIS} />
+          <Tooltip
+            content={({ active, payload }) => {
+              const d = active ? (payload?.[0]?.payload as RankedItem | undefined) : undefined;
+              if (!d) return null;
+              return (
+                <ChartTip>
+                  <p className="font-medium">{d.name}</p>
+                  <p
+                    className={tooltipColor ? undefined : "text-basalt-muted-foreground"}
+                    style={tooltipColor ? { color: tooltipColor } : undefined}
+                  >
+                    金额: {formatCurrencyFull(d.value)}
+                    {d.percentage ? ` (${d.percentage.toFixed(1)}%)` : ""}
+                  </p>
+                </ChartTip>
+              );
+            }}
+          />
+          <Bar dataKey="value" radius={[0, 4, 4, 0]} isAnimationActive={false}>
+            {data.map((entry, i) => (
+              <Cell key={entry.name} fill={palette[i % palette.length] ?? chart.steel} />
+            ))}
+          </Bar>
+        </BarChart>
+      </ChartBox>
     </SectionCard>
   );
 }
@@ -480,59 +467,57 @@ export function DonutChart({
   innerRadius?: number;
   showLabels?: boolean;
 }) {
-  return (
-    <div className={height}>
-      {data.length > 0 ? (
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={data}
-              dataKey="value"
-              nameKey="name"
-              cx="50%"
-              cy="50%"
-              outerRadius={outerRadius}
-              innerRadius={innerRadius}
-              paddingAngle={2}
-              isAnimationActive={false}
-              {...(showLabels
-                ? {
-                    label: ({ name, percent }: { name?: string | number; percent?: number }) =>
-                      `${String(name ?? "")} ${((percent ?? 0) * 100).toFixed(1)}%`,
-                  }
-                : {})}
-            >
-              {data.map((entry, i) => (
-                <Cell
-                  key={entry.name}
-                  fill={DONUT_COLORS[i % DONUT_COLORS.length] ?? chart.steel}
-                />
-              ))}
-            </Pie>
-            <Tooltip
-              content={({ active, payload }) => {
-                const d = active
-                  ? (payload?.[0]?.payload as
-                      | { name: string; value: number; percentage: number }
-                      | undefined)
-                  : undefined;
-                return d ? (
-                  <ChartTip>
-                    <p className="font-medium">{d.name}</p>
-                    <p className="text-basalt-muted-foreground">
-                      {formatCurrencyFull(d.value)} ({d.percentage.toFixed(1)}%)
-                    </p>
-                  </ChartTip>
-                ) : null;
-              }}
-            />
-          </PieChart>
-        </ResponsiveContainer>
-      ) : (
-        <div className="flex h-full items-center justify-center text-basalt-sm text-basalt-muted-foreground">
-          暂无数据
-        </div>
+  return data.length > 0 ? (
+    <ChartBox height={height}>
+      <PieChart>
+        <Pie
+          data={data}
+          dataKey="value"
+          nameKey="name"
+          cx="50%"
+          cy="50%"
+          outerRadius={outerRadius}
+          innerRadius={innerRadius}
+          paddingAngle={2}
+          isAnimationActive={false}
+          {...(showLabels
+            ? {
+                label: ({ name, percent }: { name?: string | number; percent?: number }) =>
+                  `${String(name ?? "")} ${((percent ?? 0) * 100).toFixed(1)}%`,
+              }
+            : {})}
+        >
+          {data.map((entry, i) => (
+            <Cell key={entry.name} fill={DONUT_COLORS[i % DONUT_COLORS.length] ?? chart.steel} />
+          ))}
+        </Pie>
+        <Tooltip
+          content={({ active, payload }) => {
+            const d = active
+              ? (payload?.[0]?.payload as
+                  | { name: string; value: number; percentage: number }
+                  | undefined)
+              : undefined;
+            return d ? (
+              <ChartTip>
+                <p className="font-medium">{d.name}</p>
+                <p className="text-basalt-muted-foreground">
+                  {formatCurrencyFull(d.value)} ({d.percentage.toFixed(1)}%)
+                </p>
+              </ChartTip>
+            ) : null;
+          }}
+        />
+      </PieChart>
+    </ChartBox>
+  ) : (
+    <div
+      className={cn(
+        height,
+        "flex items-center justify-center text-basalt-sm text-basalt-muted-foreground",
       )}
+    >
+      暂无数据
     </div>
   );
 }
@@ -557,74 +542,72 @@ export function SavingsComposedChart({
   children: ReactNode;
 }) {
   return (
-    <div className={height}>
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart
-          data={data}
-          margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
-          {...(barCategoryGap ? { barCategoryGap } : {})}
-        >
-          <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
-          <XAxis dataKey={xKey} {...AXIS} />
-          <YAxis yAxisId="left" {...AXIS} tickFormatter={formatCurrencyK} />
-          <YAxis
-            yAxisId="right"
-            orientation="right"
-            width={50}
-            {...AXIS}
-            tickFormatter={(v: number) => `${v}%`}
-            domain={[-50, 100]}
-          />
-          <Tooltip
-            content={({ active, payload, label }) =>
-              active && payload?.length ? (
-                <ChartTip>
-                  <p className="mb-1 font-medium">{label}</p>
-                  {payload.map((entry) => {
-                    const key = String(entry.dataKey ?? "");
-                    const val = Number(entry.value ?? 0);
-                    const isRate = key.startsWith("savingsRate");
-                    const color = isRate
-                      ? key === "savingsRateB"
-                        ? SAVINGS_B_COLOR
-                        : chart.purple
-                      : String(entry.color ?? "");
-                    return (
-                      <p key={key} style={{ color }}>
-                        {isRate
-                          ? `${key === "savingsRateA" && yearA ? `${yearA} ` : key === "savingsRateB" && yearB ? `${yearB} ` : ""}储蓄率: ${val.toFixed(1)}%`
-                          : `${entry.name}: ${formatCurrencyFull(val)}`}
-                      </p>
-                    );
-                  })}
-                  <p
-                    className="mt-1 border-t border-basalt-border/50 pt-1"
-                    style={{ color: chart.amber }}
-                  >
-                    目标储蓄率: {targetSavingsRate}%
-                  </p>
-                </ChartTip>
-              ) : null
-            }
-          />
-          <Legend />
-          <ReferenceLine
-            yAxisId="right"
-            y={targetSavingsRate}
-            stroke={chart.amber}
-            strokeDasharray="5 5"
-            strokeWidth={2}
-            label={{
-              value: `目标 ${targetSavingsRate}%`,
-              fill: chart.amber,
-              fontSize: 11,
-              position: "insideTopRight",
-            }}
-          />
-          {children}
-        </ComposedChart>
-      </ResponsiveContainer>
-    </div>
+    <ChartBox height={height}>
+      <ComposedChart
+        data={data}
+        margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
+        {...(barCategoryGap ? { barCategoryGap } : {})}
+      >
+        <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
+        <XAxis dataKey={xKey} {...AXIS} />
+        <YAxis yAxisId="left" {...AXIS} tickFormatter={formatCurrencyK} />
+        <YAxis
+          yAxisId="right"
+          orientation="right"
+          width={50}
+          {...AXIS}
+          tickFormatter={(v: number) => `${v}%`}
+          domain={[-50, 100]}
+        />
+        <Tooltip
+          content={({ active, payload, label }) =>
+            active && payload?.length ? (
+              <ChartTip>
+                <p className="mb-1 font-medium">{label}</p>
+                {payload.map((entry) => {
+                  const key = String(entry.dataKey ?? "");
+                  const val = Number(entry.value ?? 0);
+                  const isRate = key.startsWith("savingsRate");
+                  const color = isRate
+                    ? key === "savingsRateB"
+                      ? SAVINGS_B_COLOR
+                      : chart.purple
+                    : String(entry.color ?? "");
+                  return (
+                    <p key={key} style={{ color }}>
+                      {isRate
+                        ? `${key === "savingsRateA" && yearA ? `${yearA} ` : key === "savingsRateB" && yearB ? `${yearB} ` : ""}储蓄率: ${val.toFixed(1)}%`
+                        : `${entry.name}: ${formatCurrencyFull(val)}`}
+                    </p>
+                  );
+                })}
+                <p
+                  className="mt-1 border-t border-basalt-border/50 pt-1"
+                  style={{ color: chart.amber }}
+                >
+                  目标储蓄率: {targetSavingsRate}%
+                </p>
+              </ChartTip>
+            ) : null
+          }
+        />
+        <Legend />
+        <ReferenceLine
+          yAxisId="right"
+          y={targetSavingsRate}
+          stroke={chart.amber}
+          strokeDasharray="5 5"
+          strokeWidth={2}
+          label={{
+            value: `目标 ${targetSavingsRate}%`,
+            fill: chart.amber,
+            fontSize: 11,
+            position: "insideTopRight",
+          }}
+        />
+        {children}
+      </ComposedChart>
+    </ChartBox>
   );
 }
 
@@ -687,7 +670,7 @@ export function TopTransactionsTable({
                   {t.account}
                 </TableCell>
                 <TableCell className="max-w-[200px] truncate text-basalt-sm text-basalt-muted-foreground">
-                  {t.description ?? "-"}
+                  {t.description ?? t.note ?? "-"}
                 </TableCell>
                 <TableCell className={cn("text-right font-semibold tabular-nums", amtClass)}>
                   {signed ? (inc ? "+" : "-") : ""}

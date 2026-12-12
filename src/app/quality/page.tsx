@@ -33,44 +33,24 @@ const STATUS_META: Record<
 
 export default function QualityPage() {
   const { metadata: m } = useLoaderData<typeof qualityLoader>();
-  const checks: { label: string; status: Status; detail: string }[] = [
-    {
-      label: "交易记录",
-      status: m.transactionCount > 0 ? "pass" : "warn",
-      detail: `${m.transactionCount} 条记录`,
-    },
-    {
-      label: "转账记录",
-      status: m.transferCount > 0 ? "pass" : "info",
-      detail: `${m.transferCount} 条记录`,
-    },
-    {
-      label: "数据年份覆盖",
-      status: m.years.length >= 2 ? "pass" : "info",
-      detail: m.years.length > 0 ? m.years.join(", ") : "无年份数据",
-    },
-    {
-      label: "账户多样性",
-      status: m.accounts >= 3 ? "pass" : m.accounts >= 1 ? "info" : "warn",
-      detail: `${m.accounts} 个账户`,
-    },
-    {
-      label: "分类覆盖",
-      status: m.categories >= 5 ? "pass" : m.categories >= 1 ? "info" : "warn",
-      detail: `${m.categories} 个分类`,
-    },
-    {
-      label: "币种",
-      status: "info",
-      detail: m.currencies.length > 0 ? m.currencies.join(", ") : "无数据",
-    },
-    {
-      label: "标签使用",
-      status: m.tags.length >= 3 ? "pass" : "info",
-      detail: `${m.tags.length} 个标签`,
-    },
+  const checks: [string, Status, string][] = [
+    ["交易记录", m.transactionCount > 0 ? "pass" : "warn", `${m.transactionCount} 条记录`],
+    ["转账记录", m.transferCount > 0 ? "pass" : "info", `${m.transferCount} 条记录`],
+    ["数据年份覆盖", m.years.length >= 2 ? "pass" : "info", m.years.join(", ") || "无年份数据"],
+    [
+      "账户多样性",
+      m.accounts >= 3 ? "pass" : m.accounts >= 1 ? "info" : "warn",
+      `${m.accounts} 个账户`,
+    ],
+    [
+      "分类覆盖",
+      m.categories >= 5 ? "pass" : m.categories >= 1 ? "info" : "warn",
+      `${m.categories} 个分类`,
+    ],
+    ["币种", "info", m.currencies.join(", ") || "无数据"],
+    ["标签使用", m.tags.length >= 3 ? "pass" : "info", `${m.tags.length} 个标签`],
   ];
-  const passCount = checks.filter((c) => c.status === "pass").length;
+  const passCount = checks.filter((c) => c[1] === "pass").length;
   const score = Math.round((passCount / checks.length) * 100);
 
   return (
@@ -89,21 +69,21 @@ export default function QualityPage() {
         </p>
       </SectionCard>
       <SectionCard title="检查项目" bodyClassName="space-y-2.5">
-        {checks.map((c) => {
-          const meta = STATUS_META[c.status];
+        {checks.map(([label, status, detail]) => {
+          const meta = STATUS_META[status];
           const Icon = meta.icon;
           return (
             <div
-              key={c.label}
+              key={label}
               className="flex items-center justify-between rounded-basalt-lg border border-basalt-border p-3"
             >
               <div className="flex items-center gap-2">
                 <Icon className={`size-4 ${meta.cls}`} />
-                <span className="text-basalt-sm font-medium">{c.label}</span>
+                <span className="text-basalt-sm font-medium">{label}</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
-                  {c.detail}
+                  {detail}
                 </span>
                 <Badge tone={meta.tone}>{meta.label}</Badge>
               </div>

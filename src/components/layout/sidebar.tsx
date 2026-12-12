@@ -16,6 +16,12 @@ import {
 } from "@nocoo/basalt";
 import { useSidebar } from "@nocoo/basalt/components/sidebar";
 import {
+  ThemeToggle as BasaltThemeToggle,
+  type ThemeToggleProps,
+} from "@nocoo/basalt/components/theme-toggle";
+import { toast } from "@nocoo/basalt/components/toast";
+import { ToggleGroup, ToggleGroupItem } from "@nocoo/basalt/components/toggle-group";
+import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -23,7 +29,11 @@ import {
 } from "@nocoo/basalt/components/tooltip";
 import { type ReactNode, useCallback, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { EnvironmentSwitch } from "@/components/environment-switch";
+import {
+  currentEnvironment,
+  type EnvironmentMode,
+  switchEnvironment,
+} from "@/components/environment-runtime";
 import { useAuth } from "@/lib/auth-context";
 import { ALL_NAV_ITEMS, isNavItemActive, NAV_GROUPS } from "@/lib/navigation";
 import pkg from "../../../package.json";
@@ -33,6 +43,49 @@ const ACCESS_LOGOUT_URL = "/cdn-cgi/access/logout";
 const SIDEBAR_COLLAPSED_KEY = "noheir:sidebar-collapsed";
 const buildHrefWithYear = (href: string, year: number) =>
   YEAR_ENABLED_PATHS.has(href) ? `${href}?year=${year}` : href;
+
+export function ThemeToggle({
+  "aria-label": ariaLabel = "切换主题",
+  ...props
+}: ThemeToggleProps = {}) {
+  return (
+    <BasaltThemeToggle
+      aria-label={ariaLabel}
+      labels={{ light: "切换为浅色主题", dark: "切换为深色主题", system: "跟随系统主题" }}
+      {...props}
+    />
+  );
+}
+
+export function EnvironmentSwitch() {
+  const environment = currentEnvironment();
+  const [pending, setPending] = useState(false);
+  if (!environment?.visible) return null;
+  const select = async (mode: string) => {
+    if (!["demo", "e2e", "prod"].includes(mode)) return;
+    setPending(true);
+    try {
+      await switchEnvironment(mode as EnvironmentMode);
+    } catch (error) {
+      toast.danger(error instanceof Error ? error.message : "环境切换失败");
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <ToggleGroup
+      type="single"
+      value={environment.mode}
+      onValueChange={select}
+      aria-label="环境"
+      disabled={environment.locked || pending}
+    >
+      <ToggleGroupItem value="demo">Demo</ToggleGroupItem>
+      <ToggleGroupItem value="e2e">E2E</ToggleGroupItem>
+      <ToggleGroupItem value="prod">Prod</ToggleGroupItem>
+    </ToggleGroup>
+  );
+}
 
 export function PersistedSidebarProvider({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(() => {

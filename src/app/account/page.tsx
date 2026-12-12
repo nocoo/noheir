@@ -17,22 +17,14 @@ import {
 } from "@nocoo/basalt/icons";
 import { useState } from "react";
 import { Link, useLoaderData } from "react-router";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { StatRow } from "@/components/shared/stat-card";
+import { Bar, BarChart, CartesianGrid, Legend, XAxis, YAxis } from "recharts";
 import { DonutChart } from "@/components/shared/transaction-charts";
 import {
-  ChartTip,
+  ChartBox,
+  CurrencyTooltip,
   PageTitle,
   SectionCard,
+  StatRow,
   TableHeads,
   TableScroll,
 } from "@/components/shared/ui-primitives";
@@ -264,55 +256,40 @@ export default function AccountPage() {
       />
 
       <SectionCard title="账户收支对比">
-        <div className="h-[380px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={chartData.slice(0, 15)}
-              margin={{ top: 16, right: 24, left: 16, bottom: 56 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
-              <XAxis
-                dataKey="name"
-                tick={{ fontSize: 11 }}
-                angle={-45}
-                textAnchor="end"
-                height={76}
+        <ChartBox height="h-[380px]">
+          <BarChart
+            data={chartData.slice(0, 15)}
+            margin={{ top: 16, right: 24, left: 16, bottom: 56 }}
+          >
+            <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
+            <XAxis
+              dataKey="name"
+              tick={{ fontSize: 11 }}
+              angle={-45}
+              textAnchor="end"
+              height={76}
+            />
+            <YAxis tick={{ fontSize: 12 }} tickFormatter={formatCurrencyK} />
+            <CurrencyTooltip colored />
+            <Legend />
+            {(
+              [
+                ["income", "收入", "var(--color-income)"],
+                ["expense", "支出", "var(--color-expense)"],
+                ["balance", "结余", chart.sky],
+              ] as const
+            ).map(([dataKey, name, fill]) => (
+              <Bar
+                key={dataKey}
+                dataKey={dataKey}
+                name={name}
+                fill={fill}
+                radius={[4, 4, 0, 0]}
+                isAnimationActive={false}
               />
-              <YAxis tick={{ fontSize: 12 }} tickFormatter={formatCurrencyK} />
-              <Tooltip
-                content={({ active, payload, label }) =>
-                  active && payload?.length ? (
-                    <ChartTip>
-                      <p className="mb-1 font-medium">{label}</p>
-                      {payload.map((entry) => (
-                        <p key={String(entry.dataKey)} style={{ color: String(entry.color ?? "") }}>
-                          {entry.name}: {formatCurrencyFull(Number(entry.value ?? 0))}
-                        </p>
-                      ))}
-                    </ChartTip>
-                  ) : null
-                }
-              />
-              <Legend />
-              {(
-                [
-                  ["income", "收入", "var(--color-income)"],
-                  ["expense", "支出", "var(--color-expense)"],
-                  ["balance", "结余", chart.sky],
-                ] as const
-              ).map(([dataKey, name, fill]) => (
-                <Bar
-                  key={dataKey}
-                  dataKey={dataKey}
-                  name={name}
-                  fill={fill}
-                  radius={[4, 4, 0, 0]}
-                  isAnimationActive={false}
-                />
-              ))}
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+            ))}
+          </BarChart>
+        </ChartBox>
       </SectionCard>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

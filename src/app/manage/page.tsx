@@ -139,19 +139,11 @@ export default function ManagePage() {
         <MetricRow
           className="grid-cols-2 md:grid-cols-5"
           items={[
-            { label: "覆盖年份", value: String(dataSummary.years.length) },
-            { label: "交易记录", value: dataSummary.totalTransactions.toLocaleString() },
-            { label: "转账记录", value: dataSummary.totalTransfers.toLocaleString() },
-            {
-              label: "总收入",
-              value: formatCurrency(dataSummary.totalIncome),
-              tone: "text-income",
-            },
-            {
-              label: "总支出",
-              value: formatCurrency(dataSummary.totalExpense),
-              tone: "text-expense",
-            },
+            ["覆盖年份", String(dataSummary.years.length)],
+            ["交易记录", dataSummary.totalTransactions.toLocaleString()],
+            ["转账记录", dataSummary.totalTransfers.toLocaleString()],
+            ["总收入", formatCurrency(dataSummary.totalIncome), "text-income"],
+            ["总支出", formatCurrency(dataSummary.totalExpense), "text-expense"],
           ]}
         />
         {dataSummary.totalAccounts.length > 0 && (
@@ -311,22 +303,14 @@ export default function ManagePage() {
                     <MetricRow
                       className="grid-cols-2 md:grid-cols-4"
                       items={[
-                        {
-                          label: "收入笔数",
-                          value: String(stats.incomeCount),
-                          tone: "text-income",
-                        },
-                        {
-                          label: "支出笔数",
-                          value: String(stats.expenseCount),
-                          tone: "text-expense",
-                        },
-                        {
-                          label: "净收入",
-                          value: formatCurrency(stats.netAmount),
-                          tone: stats.netAmount >= 0 ? "text-income" : "text-expense",
-                        },
-                        { label: "覆盖月份", value: `${stats.monthsCovered.length}/12` },
+                        ["收入笔数", String(stats.incomeCount), "text-income"],
+                        ["支出笔数", String(stats.expenseCount), "text-expense"],
+                        [
+                          "净收入",
+                          formatCurrency(stats.netAmount),
+                          stats.netAmount >= 0 ? "text-income" : "text-expense",
+                        ],
+                        ["覆盖月份", `${stats.monthsCovered.length}/12`],
                       ]}
                     />
                     {stats.dateRange && (
@@ -435,15 +419,15 @@ function MetricRow({
   items,
 }: {
   className: string;
-  items: Array<{ label: string; value: string; tone?: string }>;
+  items: ReadonlyArray<readonly [string, string, string?]>;
 }) {
   return (
     <div className={cn("grid gap-4", className)}>
-      {items.map((m) => (
-        <div key={m.label}>
-          <p className="text-basalt-xs text-basalt-muted-foreground">{m.label}</p>
-          <p className={cn("font-display text-basalt-lg font-semibold tabular-nums", m.tone)}>
-            {m.value}
+      {items.map(([label, value, tone]) => (
+        <div key={label}>
+          <p className="text-basalt-xs text-basalt-muted-foreground">{label}</p>
+          <p className={cn("font-display text-basalt-lg font-semibold tabular-nums", tone)}>
+            {value}
           </p>
         </div>
       ))}

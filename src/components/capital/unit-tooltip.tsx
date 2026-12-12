@@ -57,23 +57,12 @@ export function UnitTooltip({
             phase.kind
           ];
 
+  const fmt = (d: string | null | undefined) => (d ? formatDate(d) : "—");
   const rows: [string, string, string][] = [
-    ["起始", unit.startDate ? formatDate(unit.startDate) : "—", withAlpha(strategyToken, 0.9)],
-    [
-      "最近投入",
-      unit.latestInvestDate ? formatDate(unit.latestInvestDate) : "—",
-      withAlpha(getTacticsToken(unit.tactics), 0.9),
-    ],
-    [
-      "解禁日",
-      unit.availableDate ? formatDate(unit.availableDate) : "—",
-      withAlpha(availabilityToken, 0.9),
-    ],
-    [
-      "归档日",
-      unit.endDate ? formatDate(unit.endDate) : "—",
-      withAlpha(getStatusToken(unit.status), 0.9),
-    ],
+    ["起始", fmt(unit.startDate), withAlpha(strategyToken, 0.9)],
+    ["最近投入", fmt(unit.latestInvestDate), withAlpha(getTacticsToken(unit.tactics), 0.9)],
+    ["解禁日", fmt(unit.availableDate), withAlpha(availabilityToken, 0.9)],
+    ["归档日", fmt(unit.endDate), withAlpha(getStatusToken(unit.status), 0.9)],
   ];
 
   return (

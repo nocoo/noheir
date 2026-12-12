@@ -1,7 +1,3 @@
-/**
- * Shared constants used across the application.
- */
-
 export const MONTH_NAMES = [
   "一月",
   "二月",

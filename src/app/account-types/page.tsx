@@ -7,8 +7,8 @@ import { Archive, CreditCard, Save } from "@nocoo/basalt/icons";
 import { useState } from "react";
 import { useLoaderData, useRevalidator } from "react-router";
 import { saveAccountTypes } from "@/app/actions";
-import { FinancialSnapshotNotice } from "@/components/shared/financial-snapshot-notice";
 import {
+  FinancialSnapshotNotice,
   PageTitle,
   SectionCard,
   SelectField,

@@ -12,86 +12,79 @@ import {
   Settings2,
   X,
 } from "@nocoo/basalt/icons";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { updateContributionLog } from "@/app/actions";
 import { ProductBadge } from "@/components/shared/colored-badge";
-import { IconBtn, SectionTitle } from "@/components/shared/ui-primitives";
+import { IconBtn, SectionTitle, useRunAction } from "@/components/shared/ui-primitives";
 import type { ContributionOperationType, DomainContributionLog } from "@/domain/types";
 import { formatCurrencyFull } from "@/lib/chart-config";
 import { formatOperationDate } from "@/lib/local-date";
 import { cn } from "@/lib/utils";
 
-const OPERATION_META: Record<
+export const LOG_OP_META: Record<
   ContributionOperationType,
-  { label: string; icon: typeof ArrowDownLeft; dot: string; text: string }
+  { label: string; icon: typeof ArrowDownLeft; dot: string; text: string; flowColor: string }
 > = {
   invest: {
     label: "投入",
     icon: ArrowDownLeft,
     dot: "bg-basalt-success",
     text: "text-basalt-success",
+    flowColor: "text-income",
   },
   withdraw: {
     label: "取出",
     icon: ArrowUpRight,
     dot: "bg-basalt-destructive",
     text: "text-basalt-destructive",
+    flowColor: "text-expense",
   },
   adjust: {
     label: "调整",
     icon: Settings2,
     dot: "bg-basalt-primary",
     text: "text-basalt-primary",
+    flowColor: "text-basalt-primary",
   },
 };
 
-const SOURCE_LABELS: Record<string, string> = {
-  manual: "手动",
-  auto: "自动",
-  import: "迁移",
-  mcp: "历史外部记录",
-  api: "外部 API",
-};
+export const LOG_SOURCES = [
+  ["manual", "手动", "手动录入"],
+  ["auto", "自动", "自动记录"],
+  ["import", "迁移", "数据迁移"],
+  ["mcp", "历史外部记录", "历史外部记录"],
+  ["api", "外部 API", "外部 API"],
+] as const;
 
-interface UnitLogTimelineProps {
+export function UnitLogTimeline({
+  logs,
+  loading,
+  onRefresh,
+  limit = 500,
+}: {
   logs: DomainContributionLog[];
   loading: boolean;
   onRefresh: () => void;
   limit?: number;
-}
-
-export function UnitLogTimeline({ logs, loading, onRefresh, limit = 500 }: UnitLogTimelineProps) {
+}) {
   const [editing, setEditing] = useState<DomainContributionLog | null>(null);
   const [draftPnl, setDraftPnl] = useState("");
-  const [isPending, startTransition] = useTransition();
-
+  const { isPending, run } = useRunAction(onRefresh);
   const totalPnl = logs.reduce((sum, l) => sum + (l.pnl ?? 0), 0);
-
-  const startEdit = (log: DomainContributionLog) => {
-    setEditing(log);
-    setDraftPnl(log.pnl != null ? String(log.pnl) : "");
-  };
 
   const savePnl = (log: DomainContributionLog) => {
     const trimmed = draftPnl.trim();
-    if (trimmed !== "" && Number.isNaN(Number(trimmed))) {
-      toast.danger("请输入有效数字");
-      return;
-    }
-    startTransition(async () => {
-      const result = await updateContributionLog(
-        log.id,
-        { pnl: trimmed === "" ? null : Number(trimmed) },
-        editing?.version,
-      );
-      if (result.success) {
-        toast.success("损益已更新");
-        setEditing(null);
-        onRefresh();
-      } else {
-        toast.danger(result.error);
-      }
-    });
+    if (trimmed !== "" && Number.isNaN(Number(trimmed))) return void toast.danger("请输入有效数字");
+    run(
+      () =>
+        updateContributionLog(
+          log.id,
+          { pnl: trimmed === "" ? null : Number(trimmed) },
+          editing?.version,
+        ),
+      "损益已更新",
+      () => setEditing(null),
+    );
   };
 
   if (loading) {
@@ -135,7 +128,7 @@ export function UnitLogTimeline({ logs, loading, onRefresh, limit = 500 }: UnitL
       ) : (
         <ul className="divide-basalt-border min-h-0 divide-y lg:flex-1 lg:overflow-y-auto">
           {logs.map((log) => {
-            const meta = OPERATION_META[log.operationType] ?? OPERATION_META.adjust;
+            const meta = LOG_OP_META[log.operationType] ?? LOG_OP_META.adjust;
             const Icon = meta.icon;
             const isEditing = editing?.id === log.id;
 
@@ -169,7 +162,7 @@ export function UnitLogTimeline({ logs, loading, onRefresh, limit = 500 }: UnitL
                     />
                   )}
                   <Badge variant="outline" className="shrink-0 text-basalt-sm font-normal">
-                    {SOURCE_LABELS[log.source] ?? log.source}
+                    {LOG_SOURCES.find((s) => s[0] === log.source)?.[1] ?? log.source}
                   </Badge>
 
                   {isEditing ? (
@@ -202,7 +195,10 @@ export function UnitLogTimeline({ logs, loading, onRefresh, limit = 500 }: UnitL
                       variant="outline"
                       size="sm"
                       className="shrink-0 font-normal"
-                      onClick={() => startEdit(log)}
+                      onClick={() => {
+                        setEditing(log);
+                        setDraftPnl(log.pnl != null ? String(log.pnl) : "");
+                      }}
                       aria-label={log.pnl != null ? "编辑损益" : "记录损益"}
                     >
                       <Pencil className="size-2.5" />

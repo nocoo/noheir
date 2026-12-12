@@ -1,9 +1,9 @@
-import { Badge, Button, Field, Input, LayerCard } from "@nocoo/basalt";
+import { Badge, Button, LayerCard } from "@nocoo/basalt";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { useEffect, useState } from "react";
 import { Link, useLoaderData, useNavigate, useNavigation, useSearchParams } from "react-router";
-import { SelectField } from "@/components/shared/ui-primitives";
+import { InputField, SelectField } from "@/components/shared/ui-primitives";
 import { buildAnalysisFilters } from "@/domain/analyses";
 import { financeApi } from "@/lib/finance-api";
 import { AnalysisEditor } from "./analysis-editor";
@@ -62,38 +62,34 @@ export default function AnalysesPage() {
             }}
             className="flex flex-wrap items-end gap-2"
           >
-            <Field label="搜索标题" htmlFor="reports-q">
-              <Input
-                id="reports-q"
-                value={draft.q}
-                onChange={(e) => setDraft({ ...draft, q: e.target.value })}
-              />
-            </Field>
-            <Field label="币种" htmlFor="reports-currency">
-              <SelectField
-                value={draft.currency || "all"}
-                allOption={{ label: "全部" }}
-                options={["CNY", "USD", "HKD"]}
-                triggerClassName="min-w-28"
-                onChange={(v) => setDraft({ ...draft, currency: v === "all" ? "" : v })}
-              />
-            </Field>
-            <Field label="期间起点" htmlFor="reports-start">
-              <Input
-                id="reports-start"
-                type="date"
-                value={draft.startDate}
-                onChange={(e) => setDraft({ ...draft, startDate: e.target.value })}
-              />
-            </Field>
-            <Field label="期间终点" htmlFor="reports-end">
-              <Input
-                id="reports-end"
-                type="date"
-                value={draft.endDate}
-                onChange={(e) => setDraft({ ...draft, endDate: e.target.value })}
-              />
-            </Field>
+            <InputField
+              id="reports-q"
+              label="搜索标题"
+              value={draft.q}
+              onChange={(q) => setDraft({ ...draft, q })}
+            />
+            <SelectField
+              label="币种"
+              value={draft.currency || "all"}
+              allOption={{ label: "全部" }}
+              options={["CNY", "USD", "HKD"]}
+              triggerClassName="min-w-28"
+              onChange={(v) => setDraft({ ...draft, currency: v === "all" ? "" : v })}
+            />
+            <InputField
+              id="reports-start"
+              label="期间起点"
+              type="date"
+              value={draft.startDate}
+              onChange={(startDate) => setDraft({ ...draft, startDate })}
+            />
+            <InputField
+              id="reports-end"
+              label="期间终点"
+              type="date"
+              value={draft.endDate}
+              onChange={(endDate) => setDraft({ ...draft, endDate })}
+            />
             <Button type="submit" variant="outline" disabled={loading}>
               筛选
             </Button>

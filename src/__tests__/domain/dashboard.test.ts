@@ -100,14 +100,15 @@ describe("dashboard domain", () => {
     expect(
       buildAccountGroups(data, "type", [{ accountName: "平安-主卡", type: "debit" }])[0],
     ).toBeDefined();
-    expect(buildPieData(data, 1)[0]?.percentage).toBeGreaterThan(0);
-    expect(buildPieData(data, 99)[0]?.name).toBe("其他");
-    expect(buildPieData([], 1)).toEqual([]);
+    expect([
+      buildPieData(data, 1)[0]!.percentage > 0,
+      buildPieData(data, 99)[0]?.name,
+      buildPieData([], 1),
+    ]).toEqual([true, "其他", []]);
     expect(buildChartData(data)[0]).toHaveProperty("income");
 
     const entries = buildBalanceEntries(sampleTx.slice(0, 2), [makeTr()]);
-    expect(entries).toHaveLength(4);
-    expect(buildUniqueAccounts(entries)).toContain("平安-主卡");
+    expect([entries.length, buildUniqueAccounts(entries).includes("平安-主卡")]).toEqual([4, true]);
     expect([
       buildAccountDetailData(entries, "", 2024, []).summary,
       buildAccountDetailData(entries, "不存在", 2024, []).summary,
@@ -127,10 +128,10 @@ describe("dashboard domain", () => {
       { accountName: "平安-主卡", date: "2024-01-02", balance: 800 },
       { accountName: "平安-主卡", date: "2024-03-01", balance: 5000 },
     ]);
-    expect(withAnchors.displayAnchors).toHaveLength(2);
-    expect(
+    expect([
+      withAnchors.displayAnchors.length,
       withAnchors.displayEntries.some((e) => e.isAnchor && e.primaryCategory === "余额锚点"),
-    ).toBe(true);
+    ]).toEqual([2, true]);
   });
 
   test("freedom, health, savings-rate, tx-analysis, comparison & currency", () => {
@@ -138,25 +139,19 @@ describe("dashboard domain", () => {
       activeIncome: 1000,
       passiveIncome: 500,
     });
-    expect([buildFreedomSummary(200, 500).isFree, buildFreedomSummary(0, 0).freedomRatio]).toEqual([
-      true,
-      0,
-    ]);
     expect([
+      buildFreedomSummary(200, 500).isFree,
+      buildFreedomSummary(0, 0).freedomRatio,
       buildReduceExpenseScenario(1000, 800, 20).isAchieved,
       buildReduceExpenseScenario(0, 0, 20).percentage,
-    ]).toEqual([true, 0]);
-    expect([
       buildIncreaseIncomeScenario(1000, 500, 100).isAchieved,
       buildIncreaseIncomeScenario(0, 500, 50).percentage,
-    ]).toEqual([true, 0]);
-    expect([
       buildSafeMonthlyData([]),
       buildSafeTotalIncome(Number.NaN),
       buildFinancialHealthResult([], [], 0, []).maxScore,
       buildSavingsRate(0, 100),
       buildSavingsRate(1000, 200),
-    ]).toEqual([[], 0, 100, 0, 80]);
+    ]).toEqual([true, 0, true, 0, true, 0, [], 0, 100, 0, 80]);
 
     const sr = buildSavingsRateChartData([
       { month: "1月", income: 1000, expense: 400, balance: 600 },
@@ -164,11 +159,9 @@ describe("dashboard domain", () => {
       { month: "3月", income: 500, expense: 600, balance: -100 },
     ]);
     expect(sr.chartData[0]?.savingsRate).toBeCloseTo(60);
-    expect(buildSavingsRateSummary(sr.totals, 30).annualSavingsRate).toBeGreaterThan(0);
-    expect(
-      buildSavingsRateSummary(buildSavingsRateChartData([]).totals, 30).annualSavingsRate,
-    ).toBe(0);
     expect([
+      buildSavingsRateSummary(sr.totals, 30).annualSavingsRate > 0,
+      buildSavingsRateSummary(buildSavingsRateChartData([]).totals, 30).annualSavingsRate,
       sumCurrency([
         { amount: 10, currency: "CNY" },
         { amount: 200, currency: "USD" },
@@ -176,22 +169,20 @@ describe("dashboard domain", () => {
       ]),
       sumCurrency([{ amount: 200, currency: "USD" }], "USD"),
       sumCurrency([], "HKD"),
-    ]).toEqual([8, 200, 0]);
+    ]).toEqual([true, 0, 8, 200, 0]);
 
     const inc = buildFilteredTransactions(sampleTx, "income");
-    expect([inc.length, buildTotalAmount(inc), buildTopTransactions(sampleTx, 1).length]).toEqual([
-      2, 1500, 1,
-    ]);
-    expect([
-      buildTransactionLabels("income").total,
-      buildTransactionLabels("expense").total,
-    ]).toEqual(["总收入", "总支出"]);
     const m = [{ month: "1月", income: 1000, expense: 200, balance: 800 }];
     expect([
+      inc.length,
+      buildTotalAmount(inc),
+      buildTopTransactions(sampleTx, 1).length,
+      buildTransactionLabels("income").total,
+      buildTransactionLabels("expense").total,
       buildAverageMonthly(buildMonthlyFiltered(m, "income"), "income"),
       buildAverageMonthly(buildMonthlyFiltered(m, "expense"), "expense"),
       buildAverageMonthly([], "expense"),
-    ]).toEqual([1000, 200, 0]);
+    ]).toEqual([2, 1500, 1, "总收入", "总支出", 1000, 200, 0]);
 
     const yvy = buildYearVsYearData(
       [
@@ -200,9 +191,8 @@ describe("dashboard domain", () => {
       ],
       [{ month: "一月", income: 6000, expense: 2500, balance: 3500 }],
     );
-    expect(yvy).toHaveLength(12);
+    expect([yvy.length, yvy[2]?.savingsRateA]).toEqual([12, 0]);
     expect(yvy[0]?.savingsRateA).toBeCloseTo(40);
-    expect(yvy[2]?.savingsRateA).toBe(0);
     const mvm = buildMonthVsMonthData(
       "2024-01",
       { month: "一月", income: 5000, expense: 3000, balance: 2000 },

@@ -4,9 +4,8 @@ import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { List, Percent, PiggyBank, TrendingDown, TrendingUp } from "@nocoo/basalt/icons";
 import { useLoaderData } from "react-router";
 import { Bar, Line, ReferenceLine } from "recharts";
-import { StatRow } from "@/components/shared/stat-card";
 import { SavingsComposedChart, TopTransactionsTable } from "@/components/shared/transaction-charts";
-import { SectionCard } from "@/components/shared/ui-primitives";
+import { SectionCard, StatRow } from "@/components/shared/ui-primitives";
 import { buildSavingsRate } from "@/domain/dashboard/metrics";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";
@@ -122,22 +121,22 @@ export default function OverviewPage() {
               label={{ value, fill: stroke, fontSize: 11, position }}
             />
           ))}
-          <Bar
-            yAxisId="left"
-            dataKey="income"
-            name="收入"
-            fill="var(--color-income)"
-            radius={[4, 4, 0, 0]}
-            isAnimationActive={false}
-          />
-          <Bar
-            yAxisId="left"
-            dataKey="expense"
-            name="支出"
-            fill="var(--color-expense)"
-            radius={[4, 4, 0, 0]}
-            isAnimationActive={false}
-          />
+          {(
+            [
+              ["income", "收入", "var(--color-income)"],
+              ["expense", "支出", "var(--color-expense)"],
+            ] as const
+          ).map(([dataKey, name, fill]) => (
+            <Bar
+              key={dataKey}
+              yAxisId="left"
+              dataKey={dataKey}
+              name={name}
+              fill={fill}
+              radius={[4, 4, 0, 0]}
+              isAnimationActive={false}
+            />
+          ))}
           <Line
             yAxisId="right"
             type="monotone"
@@ -164,17 +163,7 @@ export default function OverviewPage() {
           icon={List}
           showRank={false}
           signed
-          transactions={recent.map((t) => ({
-            id: t.id,
-            date: t.date,
-            primaryCategory: t.primaryCategory,
-            secondaryCategory: t.secondaryCategory,
-            tertiaryCategory: t.tertiaryCategory,
-            account: t.account,
-            description: t.note,
-            amount: t.amount,
-            type: t.type,
-          }))}
+          transactions={recent}
         />
       )}
     </div>

@@ -1,15 +1,20 @@
 import type { ComponentType } from "react";
 import type { LoaderFunction, RouteObject } from "react-router";
 import { getAvailableYears } from "@/app/actions";
-import { AppShell } from "@/components/layout/app-shell";
-import { RootLayout } from "@/components/layout/root-layout";
-import { RouteErrorBoundary } from "@/components/route-error-boundary";
+import { AppShell, RootLayout, RouteErrorBoundary } from "@/components/layout/app-shell";
 
 const L =
-  <T extends { default: ComponentType }, K extends keyof T>(load: () => Promise<T>, key?: K) =>
+  <T extends Record<string, unknown>, K extends keyof T = never>(
+    load: () => Promise<T>,
+    key?: K,
+    comp: keyof T = "default",
+  ) =>
   async () => {
     const mod = await load();
-    return { Component: mod.default, ...(key ? { loader: mod[key] as LoaderFunction } : {}) };
+    return {
+      Component: mod[comp] as ComponentType,
+      ...(key ? { loader: mod[key] as LoaderFunction } : {}),
+    };
   };
 
 export const routes: RouteObject[] = [
@@ -28,7 +33,10 @@ export const routes: RouteObject[] = [
             children: [
               { path: "/", lazy: L(() => import("@/app/page"), "overviewLoader") },
               { path: "/income", lazy: L(() => import("@/app/income/page"), "incomeLoader") },
-              { path: "/expense", lazy: L(() => import("@/app/expense/page"), "expenseLoader") },
+              {
+                path: "/expense",
+                lazy: L(() => import("@/app/income/page"), "expenseLoader", "ExpensePage"),
+              },
               { path: "/flow", lazy: L(() => import("@/app/flow/page"), "flowLoader") },
               { path: "/savings", lazy: L(() => import("@/app/savings/page"), "savingsLoader") },
               { path: "/compare", lazy: L(() => import("@/app/compare/page"), "compareLoader") },
@@ -95,8 +103,11 @@ export const routes: RouteObject[] = [
               { path: "/quality", lazy: L(() => import("@/app/quality/page"), "qualityLoader") },
               { path: "/import", lazy: L(() => import("@/app/import/page")) },
               { path: "/freedom", lazy: L(() => import("@/app/freedom/page"), "freedomLoader") },
-              { path: "/terms", lazy: L(() => import("@/app/terms/page")) },
-              { path: "/privacy", lazy: L(() => import("@/app/privacy/page")) },
+              { path: "/terms", lazy: L(() => import("@/app/legal/page"), undefined, "TermsPage") },
+              {
+                path: "/privacy",
+                lazy: L(() => import("@/app/legal/page"), undefined, "PrivacyPage"),
+              },
               {
                 path: "*",
                 loader: () => {

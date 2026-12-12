@@ -14,7 +14,15 @@ import {
   LayerCard,
 } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
+import { Banner } from "@nocoo/basalt/components/banner";
 import { ChartTooltip } from "@nocoo/basalt/components/chart";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@nocoo/basalt/components/dialog";
 import { Input } from "@nocoo/basalt/components/input";
 import {
   Select,
@@ -23,6 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@nocoo/basalt/components/select";
+import { StatCard as BasaltStatCard, StatGrid } from "@nocoo/basalt/components/stat-card";
 import {
   Table,
   TableHead,
@@ -35,10 +44,13 @@ import { Check, ChevronsUpDown, Filter, Plus, Search, X, XIcon } from "@nocoo/ba
 import {
   type ComponentProps,
   type ComponentType,
+  type ElementType,
   type ReactNode,
   useState,
   useTransition,
 } from "react";
+import { ResponsiveContainer, Tooltip } from "recharts";
+import { formatCurrencyFull } from "@/lib/chart-config";
 import { CHART_TOKENS } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 
@@ -112,9 +124,7 @@ export function useRunAction(revalidate: () => void) {
         if (msg) toast.success(msg);
         revalidate();
         onSuccess?.();
-      } else {
-        toast.danger(res.error ?? "操作失败");
-      }
+      } else toast.danger(res.error ?? "操作失败");
     });
   return { isPending, run };
 }
@@ -124,6 +134,60 @@ export function ChartTip({ children }: { children: ReactNode }) {
     <ChartTooltip className="text-basalt-sm tabular-nums" style={{ maxWidth: "none" }}>
       {children}
     </ChartTooltip>
+  );
+}
+
+export function CurrencyTooltip({
+  dot,
+  colored,
+  labelPrefix,
+}: {
+  dot?: boolean;
+  colored?: boolean;
+  labelPrefix?: string;
+} = {}) {
+  return (
+    <Tooltip
+      content={({ active, payload, label }) =>
+        active && payload?.length ? (
+          <ChartTip>
+            <p className="mb-1 font-medium">{String(label ?? "")}</p>
+            {payload.map((entry) => (
+              <p
+                key={String(entry.dataKey ?? entry.name ?? "")}
+                className={colored ? undefined : "text-basalt-muted-foreground"}
+                style={colored ? { color: String(entry.color ?? "") } : undefined}
+              >
+                {dot && (
+                  <span
+                    className="mr-1.5 inline-block size-2 rounded-full"
+                    style={{ backgroundColor: String(entry.color ?? "") }}
+                  />
+                )}
+                {labelPrefix ?? String(entry.name ?? "")}:{" "}
+                {formatCurrencyFull(Number(entry.value ?? 0))}
+              </p>
+            ))}
+          </ChartTip>
+        ) : null
+      }
+    />
+  );
+}
+
+export function ChartBox({
+  height = "h-[350px]",
+  children,
+}: {
+  height?: string;
+  children: ComponentProps<typeof ResponsiveContainer>["children"];
+}) {
+  return (
+    <div className={height}>
+      <ResponsiveContainer width="100%" height="100%">
+        {children}
+      </ResponsiveContainer>
+    </div>
   );
 }
 
@@ -229,6 +293,40 @@ export function ModalClose() {
   );
 }
 
+export function FormDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  trigger,
+  className,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title?: ReactNode;
+  description?: ReactNode;
+  trigger?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {trigger}
+      <DialogContent size="lg" className={cn("grid gap-4", className)}>
+        {title && (
+          <DialogHeader>
+            <DialogTitle className="pr-8">{title}</DialogTitle>
+            {description && <DialogDescription>{description}</DialogDescription>}
+          </DialogHeader>
+        )}
+        {children}
+        <ModalClose />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function FilterCard({
   onReset,
   gridClassName,
@@ -272,18 +370,24 @@ export function TableHeads<T extends string = never>({
     <TableHeader>
       <TableRow>
         {cols.map((c) => {
-          if (typeof c === "object" && !Array.isArray(c) && "col" in c && sort && onToggle)
+          if (typeof c === "object" && !Array.isArray(c) && "col" in c && sort && onToggle) {
+            const active = sort.col === c.col;
             return (
-              <SortHead
+              <TableHead
                 key={c.col}
-                col={c.col}
-                label={c.label}
-                sort={sort}
-                onToggle={onToggle}
                 {...(c.className ? { className: c.className } : {})}
-                {...(c.alignEnd ? { alignEnd: true } : {})}
-              />
+                aria-sort={!active ? "none" : sort.dir === "asc" ? "ascending" : "descending"}
+              >
+                <TableSortableHeader
+                  {...(active ? { sorted: sort.dir } : {})}
+                  {...(c.alignEnd ? { textAlign: "end" as const } : {})}
+                  onClick={() => onToggle(c.col)}
+                >
+                  {c.label}
+                </TableSortableHeader>
+              </TableHead>
             );
+          }
           const [label, cls] =
             typeof c === "string" ? [c, undefined] : (c as readonly [string, string]);
           return (
@@ -349,38 +453,6 @@ export function PageTitle({
   );
 }
 
-export function SortHead<T extends string>({
-  col,
-  label,
-  sort,
-  onToggle,
-  className,
-  alignEnd,
-}: {
-  col: T;
-  label: string;
-  sort: { col: T; dir: "asc" | "desc" };
-  onToggle: (col: T) => void;
-  className?: string;
-  alignEnd?: boolean;
-}) {
-  const active = sort.col === col;
-  return (
-    <TableHead
-      {...(className ? { className } : {})}
-      aria-sort={!active ? "none" : sort.dir === "asc" ? "ascending" : "descending"}
-    >
-      <TableSortableHeader
-        {...(active ? { sorted: sort.dir } : {})}
-        {...(alignEnd ? { textAlign: "end" as const } : {})}
-        onClick={() => onToggle(col)}
-      >
-        {label}
-      </TableSortableHeader>
-    </TableHead>
-  );
-}
-
 export const chartTokenColor = (token?: string) =>
   token && CHART_TOKENS.includes(token)
     ? `hsl(var(--${token}))`
@@ -442,6 +514,23 @@ export function SectionCard({
   );
 }
 
+const wrapLabel = (
+  label: ReactNode | undefined,
+  required: boolean | undefined,
+  node: ReactNode,
+  muted?: boolean,
+) =>
+  !label ? (
+    node
+  ) : (
+    <div className="space-y-1.5">
+      <Label className={cn("text-basalt-xs", muted && "text-basalt-muted-foreground")}>
+        {label} {required && <span className="text-basalt-destructive">*</span>}
+      </Label>
+      {node}
+    </div>
+  );
+
 export type SelectOption = string | { value: string; label: string };
 
 export function SelectField({
@@ -467,7 +556,9 @@ export function SelectField({
   ariaLabel?: string;
   disabled?: boolean;
 }) {
-  const select = (
+  return wrapLabel(
+    label,
+    required,
     <Select value={value} onValueChange={onChange} {...(disabled ? { disabled } : {})}>
       <SelectTrigger
         {...(triggerClassName ? { className: triggerClassName } : {})}
@@ -478,8 +569,7 @@ export function SelectField({
       <SelectContent>
         {allOption && <SelectItem value={allOption.value ?? "all"}>{allOption.label}</SelectItem>}
         {options.map((opt) => {
-          const v = typeof opt === "string" ? opt : opt.value;
-          const l = typeof opt === "string" ? opt : opt.label;
+          const [v, l] = typeof opt === "string" ? [opt, opt] : [opt.value, opt.label];
           return (
             <SelectItem key={v} value={v}>
               {l}
@@ -487,16 +577,8 @@ export function SelectField({
           );
         })}
       </SelectContent>
-    </Select>
-  );
-  if (!label) return select;
-  return (
-    <div className="space-y-1.5">
-      <Label className="text-basalt-xs text-basalt-muted-foreground">
-        {label} {required && <span className="text-basalt-destructive">*</span>}
-      </Label>
-      {select}
-    </div>
+    </Select>,
+    true,
   );
 }
 
@@ -538,7 +620,9 @@ export function SearchPicker({
 }) {
   const [open, setOpen] = useState(false);
   const selected = items.find((i) => i.id === value);
-  const picker = (
+  return wrapLabel(
+    label,
+    required,
     <CommandPalette open={open} onOpenChange={setOpen}>
       <CommandPaletteTrigger asChild>
         <Button
@@ -598,15 +682,76 @@ export function SearchPicker({
           </>
         )}
       </CommandList>
-    </CommandPalette>
+    </CommandPalette>,
   );
-  if (!label) return picker;
+}
+
+export interface StatCardProps {
+  title: string;
+  value: string;
+  icon: ElementType;
+  variant: "income" | "expense" | "warning" | "primary";
+  subtitle?: string;
+}
+
+const STAT_STYLES: Record<StatCardProps["variant"], [string, string]> = {
+  income: ["text-income", "text-income"],
+  expense: ["text-expense", "text-expense"],
+  warning: ["text-basalt-warning", "text-basalt-warning"],
+  primary: ["text-basalt-foreground", "text-basalt-primary"],
+};
+
+export function StatRow({ items, columns = 4 }: { items: StatCardProps[]; columns?: 2 | 3 | 4 }) {
   return (
-    <div className="space-y-1.5">
-      <Label className="text-basalt-xs">
-        {label} {required && <span className="text-basalt-destructive">*</span>}
-      </Label>
-      {picker}
-    </div>
+    <StatGrid columns={columns}>
+      {items.map(({ title, value, icon: Icon, variant, subtitle }) => {
+        const [valCls, iconCls] = STAT_STYLES[variant];
+        return (
+          <BasaltStatCard
+            key={title}
+            title={title}
+            icon={<Icon />}
+            iconColor={iconCls}
+            {...(subtitle ? { subtitle } : {})}
+            ariaLabel={`${title} ${value}`}
+            status={
+              <p
+                data-slot="stat-card-value"
+                className={cn(
+                  "truncate font-display text-basalt-xl leading-tight font-semibold tabular-nums",
+                  valCls,
+                )}
+              >
+                {value}
+              </p>
+            }
+          />
+        );
+      })}
+    </StatGrid>
+  );
+}
+
+export function FinancialSnapshotNotice({
+  changed,
+  onReset,
+}: {
+  changed: boolean;
+  onReset: () => void;
+}) {
+  if (!changed) return null;
+  return (
+    <Banner
+      tone="warning"
+      role="alert"
+      description={
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>服务端数据已变化。当前草稿仍使用原始版本；请核对最新数据，不会自动覆盖。</span>
+          <Button type="button" variant="outline" size="sm" onClick={onReset}>
+            载入最新数据（放弃草稿）
+          </Button>
+        </div>
+      }
+    />
   );
 }

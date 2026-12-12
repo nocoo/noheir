@@ -11,7 +11,7 @@ import {
 } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 
-function ChartColorBadge({
+function ColorBadge({
   label,
   token,
   className,
@@ -31,57 +31,24 @@ function ChartColorBadge({
   );
 }
 
-export function LabelBadge({ label, className }: { label: string; className?: string }) {
-  return <ChartColorBadge label={label} token={hashToChartToken(label)} className={className} />;
-}
-
-export function UnitCodeBadge({ unitCode, className }: { unitCode: string; className?: string }) {
-  const prefix = unitCode ? unitCode.charAt(0).toUpperCase() : "Unknown";
-  return (
-    <ChartColorBadge
-      label={unitCode}
-      token={hashToChartToken(prefix)}
-      className={cn("font-mono font-medium", className)}
-    />
+const makeBadge =
+  <K extends string>(key: K, toToken: (v: string) => string, extra?: string) =>
+  (p: Record<K, string> & { className?: string }) => (
+    <ColorBadge label={p[key]} token={toToken(p[key])} className={cn(extra, p.className)} />
   );
-}
 
-export const StrategyBadge = ({
-  strategy,
-  className,
-}: {
-  strategy: string;
-  className?: string;
-}) => <ChartColorBadge label={strategy} token={getStrategyToken(strategy)} className={className} />;
-export const TacticsBadge = ({ tactics, className }: { tactics: string; className?: string }) => (
-  <ChartColorBadge label={tactics} token={getTacticsToken(tactics)} className={className} />
+export const LabelBadge = makeBadge("label", hashToChartToken);
+export const UnitCodeBadge = makeBadge(
+  "unitCode",
+  (v) => hashToChartToken(v ? v.charAt(0).toUpperCase() : "Unknown"),
+  "font-mono font-medium",
 );
-export const StatusBadge = ({ status, className }: { status: string; className?: string }) => (
-  <ChartColorBadge label={status} token={getStatusToken(status)} className={className} />
-);
-export const CurrencyBadge = ({
-  currency,
-  className,
-}: {
-  currency: string;
-  className?: string;
-}) => <ChartColorBadge label={currency} token={getCurrencyToken(currency)} className={className} />;
-export const ChannelBadge = ({ channel, className }: { channel: string; className?: string }) => (
-  <ChartColorBadge label={channel} token={hashToChartToken(channel)} className={className} />
-);
-export const CategoryBadge = ({
-  category,
-  className,
-}: {
-  category: string;
-  className?: string;
-}) => (
-  <ChartColorBadge
-    label={category}
-    token={getProductCategoryToken(category)}
-    className={className}
-  />
-);
+export const StrategyBadge = makeBadge("strategy", getStrategyToken);
+export const TacticsBadge = makeBadge("tactics", getTacticsToken);
+export const StatusBadge = makeBadge("status", getStatusToken);
+export const CurrencyBadge = makeBadge("currency", getCurrencyToken);
+export const ChannelBadge = makeBadge("channel", hashToChartToken);
+export const CategoryBadge = makeBadge("category", getProductCategoryToken);
 export const ProductBadge = ({
   productName,
   category,
@@ -91,7 +58,7 @@ export const ProductBadge = ({
   category?: string | null | undefined;
   className?: string;
 }) => (
-  <ChartColorBadge
+  <ColorBadge
     label={productName}
     token={getProductToken(productName, category)}
     className={className}
@@ -117,13 +84,13 @@ export function AvailabilityText({
       : days != null
         ? "text-basalt-destructive"
         : "text-basalt-muted-foreground";
-  const tag = ready ? "可用" : days != null && days <= 30 ? `${days}天` : "锁定中";
   if (dateOnly)
     return (
       <span className={cn("text-basalt-sm font-medium", cls)}>
         {ready ? "已可用" : `${days}天`}
       </span>
     );
+  const tag = ready ? "可用" : days != null && days <= 30 ? `${days}天` : "锁定中";
   return (
     <span className={cn("text-basalt-sm font-medium", cls)}>
       {date ?? "—"}

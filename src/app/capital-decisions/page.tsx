@@ -12,10 +12,10 @@ import {
   StrategyBadge,
   UnitCodeBadge,
 } from "@/components/shared/colored-badge";
-import { StatRow } from "@/components/shared/stat-card";
 import {
   PageTitle,
   SectionCard,
+  StatRow,
   TableHeads,
   TableScroll,
   useSort,
