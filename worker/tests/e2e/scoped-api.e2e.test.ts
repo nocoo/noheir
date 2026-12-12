@@ -18,7 +18,6 @@ const issue = async (scopes: readonly ApiScope[] = API_SCOPES, userId = TEST_USE
       userId,
     )
   ).data;
-
 const v1 = (
   token: string,
   path: string,
@@ -35,8 +34,7 @@ const v1 = (
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-
-const v1Write = (
+const v1W = (
   token: string,
   path: string,
   body?: unknown,
@@ -48,7 +46,7 @@ const v1Write = (
     "Idempotency-Key": key,
     ...(version === undefined ? {} : { "If-Match": `"${version}"` }),
   });
-
+const eq = async (r: Promise<Response>, code: number) => expect((await r).status).toBe(code);
 const tx = (account = "Bank", over = {}) => ({
   date: "2026-10-01",
   type: "income",
@@ -70,13 +68,14 @@ beforeEach(async () => {
 describe("E2E: Scoped /api/v1 boundary over live Worker", () => {
   test("discovery, auth separation, 405 methods & key revocation", async () => {
     const specRes = await fetch(`${BASE_URL}/api/v1/openapi.json`);
-    expect(specRes.status).toBe(200);
     const spec = (await specRes.json()) as { openapi: string; paths: Record<string, unknown> };
-    expect(spec.openapi).toBe("3.1.0");
-    expect(Object.keys(spec.paths).some((p) => p.includes("agent"))).toBe(false);
+    expect([
+      specRes.status,
+      spec.openapi,
+      Object.keys(spec.paths).some((p) => p.includes("agent")),
+    ]).toEqual([200, "3.1.0", false]);
 
-    for (const path of ["/api/v1/me", "/api/v1/transactions"])
-      expect((await rawFetch({ path })).status).toBe(401);
+    for (const path of ["/api/v1/me", "/api/v1/transactions"]) await eq(rawFetch({ path }), 401);
     const key = await issue();
     for (const [p, m, allow] of [
       ["/me", "POST", "GET"],
@@ -84,38 +83,26 @@ describe("E2E: Scoped /api/v1 boundary over live Worker", () => {
       ["/financial-preferences", "POST", "PATCH"],
     ] as const) {
       const r = await v1(key.token, p, m);
-      expect(r.status).toBe(405);
-      expect(r.headers.get("allow")).toContain(allow);
+      expect([r.status, r.headers.get("allow")?.includes(allow)]).toEqual([405, true]);
     }
     for (const path of ["/api/api-keys", "/api/settings"])
-      expect(
-        (await rawFetch({ path, headers: { Authorization: `Bearer ${key.token}` } })).status,
-      ).toBe(401);
+      await eq(rawFetch({ path, headers: { Authorization: `Bearer ${key.token}` } }), 401);
 
     await delA(`/api/api-keys/${key.id}`);
-    expect((await v1(key.token, "/me")).status).toBe(401);
+    await eq(v1(key.token, "/me"), 401);
   });
 
   test("idempotency replay, If-Match concurrency, audit cursors, reports & balance sheet", async () => {
-    const key = await issue();
-    const other = await issue();
+    const [key, other] = [await issue(), await issue()];
     const idem = crypto.randomUUID();
-    const first = await v1Write(key.token, "/transactions", tx("Main"), "POST", undefined, idem);
+    const first = await v1W(key.token, "/transactions", tx("Main"), "POST", undefined, idem);
     expect(first.status).toBe(201);
     const created = (await first.json()) as ApiEnvelope<ApiMutation>;
-    const replay = await v1Write(key.token, "/transactions", tx("Main"), "POST", undefined, idem);
+    const replay = await v1W(key.token, "/transactions", tx("Main"), "POST", undefined, idem);
     expect([replay.status, (await replay.json()).data.id]).toEqual([201, created.data.id]);
-    expect(
-      (await v1Write(key.token, "/transactions", tx("Diff"), "POST", undefined, idem)).status,
-    ).toBe(409);
-    expect(
-      (await v1Write(key.token, `/transactions/${created.data.id}`, { note: "x" }, "PATCH", 9))
-        .status,
-    ).toBe(412);
-    expect(
-      (await v1Write(key.token, `/transactions/${created.data.id}`, { note: "ok" }, "PATCH", 1))
-        .status,
-    ).toBe(200);
+    await eq(v1W(key.token, "/transactions", tx("Diff"), "POST", undefined, idem), 409);
+    await eq(v1W(key.token, `/transactions/${created.data.id}`, { note: "x" }, "PATCH", 9), 412);
+    await eq(v1W(key.token, `/transactions/${created.data.id}`, { note: "ok" }, "PATCH", 1), 200);
 
     await postA("/api/products", makeProduct());
     const page1 = (await (await v1(key.token, "/audit-events?limit=1")).json()) as ApiEnvelope<
@@ -123,29 +110,24 @@ describe("E2E: Scoped /api/v1 boundary over live Worker", () => {
     >;
     expect(page1.meta.hasMore).toBe(true);
     const cursorUrl = `/audit-events?limit=1&cursor=${encodeURIComponent(page1.meta.nextCursor ?? "")}`;
-    expect((await v1(other.token, cursorUrl)).status).toBe(400);
+    await eq(v1(other.token, cursorUrl), 400);
 
-    const rep = await v1Write(key.token, "/analyses", {
-      title: "E2E Report",
-      markdown: "# Summary",
-      periodStart: "2026-10-01",
-      periodEnd: "2026-10-31",
-      currencies: ["CNY"],
-      dataRevision: 0,
-      evidence: [],
-    });
-    expect(rep.status).toBe(201);
-    expect((await v1(key.token, cursorUrl)).status).toBe(409);
-    expect(
-      (
-        await v1(
-          key.token,
-          "/summaries/cash-flow?startDate=2026-01-01&endDate=2026-12-31&currency=CNY",
-        )
-      ).status,
-    ).toBe(200);
-    expect((await v1(key.token, "/summaries/balance-sheet?asOf=2026-10-31")).status).toBe(200);
+    await eq(
+      v1W(key.token, "/analyses", {
+        title: "E2E Report",
+        markdown: "# Summary",
+        periodStart: "2026-10-01",
+        periodEnd: "2026-10-31",
+        currencies: ["CNY"],
+        dataRevision: 0,
+        evidence: [],
+      }),
+      201,
+    );
+    await eq(v1(key.token, cursorUrl), 409);
     for (const ep of [
+      "/summaries/cash-flow?startDate=2026-01-01&endDate=2026-12-31&currency=CNY",
+      "/summaries/balance-sheet?asOf=2026-10-31",
       "/summaries/yearly?year=2026",
       "/summaries/categories?year=2026",
       "/summaries/accounts?year=2026",
@@ -156,11 +138,11 @@ describe("E2E: Scoped /api/v1 boundary over live Worker", () => {
       "/summaries/contribution-logs",
       "/data/export",
     ])
-      expect((await v1(key.token, ep)).status).toBe(200);
+      await eq(v1(key.token, ep), 200);
 
     await postA(`/api/api-keys/${key.id}/pause`, {});
-    expect((await v1(key.token, "/me")).status).toBe(403);
+    await eq(v1(key.token, "/me"), 403);
     await postA(`/api/api-keys/${key.id}/resume`, {});
-    expect((await v1(key.token, "/me")).status).toBe(200);
+    await eq(v1(key.token, "/me"), 200);
   });
 });

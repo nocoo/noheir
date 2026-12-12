@@ -13,30 +13,22 @@ import { financeApi } from "@/lib/finance-api";
 import { workerDbClient } from "@/lib/worker-db-client";
 
 vi.mock("@/lib/finance-api", () => ({
-  financeApi: {
-    listAccountClassifications: vi.fn(),
-    listBalanceAnchors: vi.fn(),
-    getAccountBalances: vi.fn(),
-    getBalanceSheet: vi.fn(),
-    reconcileAccount: vi.fn(),
-    getFinancialPreferences: vi.fn(),
-    replaceAccountClassifications: vi.fn(),
-    replaceBalanceAnchors: vi.fn(),
-    saveFinancialPreferences: vi.fn(),
-  },
+  financeApi: Object.fromEntries(
+    "listAccountClassifications listBalanceAnchors getAccountBalances getBalanceSheet reconcileAccount getFinancialPreferences replaceAccountClassifications replaceBalanceAnchors saveFinancialPreferences"
+      .split(" ")
+      .map((k) => [k, vi.fn()]),
+  ),
 }));
 vi.mock("@/lib/worker-db-client", () => ({
   workerDbClient: { getMetadata: vi.fn(), getCategorySummary: vi.fn() },
 }));
+const mv = <T>(fn: T, v: unknown) => vi.mocked(fn as ReturnType<typeof vi.fn>).mockResolvedValue(v);
 beforeEach(() => vi.resetAllMocks());
 
 describe("typed financial settings", () => {
   it("loads leaf categories, account types, anchors, reconcile & preferences", async () => {
-    vi.mocked(workerDbClient.getMetadata).mockResolvedValue({
-      years: [2026],
-      accounts: ["Z", "A"],
-    } as never);
-    vi.mocked(workerDbClient.getCategorySummary).mockResolvedValue({
+    mv(workerDbClient.getMetadata, { years: [2026], accounts: ["Z", "A"] });
+    mv(workerDbClient.getCategorySummary, {
       categories: [
         {
           primary_category: "Income",
@@ -47,27 +39,24 @@ describe("typed financial settings", () => {
         },
       ],
     });
-    vi.mocked(financeApi.getFinancialPreferences).mockResolvedValue({
+    mv(financeApi.getFinancialPreferences, {
       data: {
         activeIncomeCategories: ["Salary"],
         fixedExpenseCategories: [],
         savingsRateTarget: 0,
         version: 2,
       },
-    } as never);
-    vi.mocked(financeApi.listAccountClassifications).mockResolvedValue({
+    });
+    mv(financeApi.listAccountClassifications, {
       data: [{ accountName: "A", type: "debit" }],
       meta: { dataRevision: 7 },
-    } as never);
-    vi.mocked(financeApi.listBalanceAnchors).mockResolvedValue({
+    });
+    mv(financeApi.listBalanceAnchors, {
       data: [{ accountName: "A", date: "2026-01-01", balanceCents: 123, currency: "USD" }],
       meta: { dataRevision: 8 },
-    } as never);
-    vi.mocked(financeApi.getAccountBalances).mockResolvedValue({
-      data: [],
-      meta: { dataRevision: 8 },
-    } as never);
-    vi.mocked(financeApi.reconcileAccount).mockResolvedValue({
+    });
+    mv(financeApi.getAccountBalances, { data: [], meta: { dataRevision: 8 } });
+    mv(financeApi.reconcileAccount, {
       data: {
         anchorId: "anc-1",
         transactionId: "tx-1",
@@ -77,7 +66,7 @@ describe("typed financial settings", () => {
         mode: "adjust_and_anchor",
       },
       meta: { requestId: "req-1" },
-    } as never);
+    });
 
     expect(await categorySettingsLoader()).toMatchObject({
       incomeCategories: ["Salary"],
@@ -111,10 +100,7 @@ describe("typed financial settings", () => {
         actualBalanceCents: 200,
         mode: "adjust_and_anchor",
       }),
-    ).toMatchObject({
-      success: true,
-      data: { deltaCents: 100 },
-    });
+    ).toMatchObject({ success: true, data: { deltaCents: 100 } });
     expect(await settingsLoader()).toMatchObject({
       preferences: { savingsRateTarget: 0, version: 2 },
     });
@@ -142,7 +128,10 @@ describe("typed financial settings", () => {
         [{ accountName: "Cash", date: "2026-01-01", balance: -1.23, currency: "USD" }],
         8,
       ),
-    ).toEqual({ success: true, data: undefined });
+    ).toEqual({
+      success: true,
+      data: undefined,
+    });
     expect(financeApi.replaceBalanceAnchors).toHaveBeenCalledWith(
       [{ accountName: "Cash", date: "2026-01-01", balanceCents: -123, currency: "USD" }],
       8,
@@ -172,7 +161,9 @@ describe("typed financial settings", () => {
     });
     expect(
       await saveBalanceAnchors([{ accountName: "Cash", date: "invalid", balance: Number.NaN }], 1),
-    ).toMatchObject({ success: false });
+    ).toMatchObject({
+      success: false,
+    });
     vi.mocked(financeApi.saveFinancialPreferences).mockRejectedValue(new Error("Stale version"));
     expect(await saveFinancialPreferences({ savingsRateTarget: 40 }, 1)).toEqual({
       success: false,

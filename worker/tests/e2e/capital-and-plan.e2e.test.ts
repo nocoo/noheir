@@ -3,19 +3,20 @@ import { cleanupUser } from "./helpers/cleanup";
 import { delA, getA, postA, rawFetch, TEST_USER_A } from "./helpers/client";
 import { makeContributionLog, makeProduct, makeUnit } from "./helpers/seed";
 
+const rawSt = async (opts: Parameters<typeof rawFetch>[0]) => (await rawFetch(opts)).status;
 beforeEach(() => cleanupUser(TEST_USER_A));
 
 describe("E2E: Products, units, atomic commit, contribution logs & recurring plan", () => {
   test("products, units, atomic commit & contribution logs lifecycle", async () => {
-    const { product: p1 } = await postA<{ product: { id: string; version: number } }>(
+    const { product: p1 } = await postA<{ product: { id: string } }>(
       "/api/products",
       makeProduct({ name: "Prod 1" }),
     );
-    const { product: p2 } = await postA<{ product: { id: string; version: number } }>(
+    const { product: p2 } = await postA<{ product: { id: string } }>(
       "/api/products",
       makeProduct({ name: "Prod 2", code: "P2" }),
     );
-    const { unit } = await postA<{ unit: { id: string; version: number } }>(
+    const { unit } = await postA<{ unit: { id: string } }>(
       "/api/units",
       makeUnit({ productId: p1.id, amountCents: 100000 }),
     );
@@ -27,16 +28,14 @@ describe("E2E: Products, units, atomic commit, contribution logs & recurring pla
       `/api/units/${unit.id}/logs`,
     );
     expect(
-      (
-        await rawFetch({
-          method: "POST",
-          path: `/api/units/${unit.id}/commit`,
-          version: snap.version + 9,
-          body: { expected: snap.expected, metadata: { unitNote: "stale" } },
-        })
-      ).status,
+      await rawSt({
+        method: "POST",
+        path: `/api/units/${unit.id}/commit`,
+        version: snap.version + 9,
+        body: { expected: snap.expected, metadata: { unitNote: "stale" } },
+      }),
     ).toBe(412);
-    const committed = await postA<{ unit: { version: number; productId: string } }>(
+    const committed = await postA<{ unit: { productId: string } }>(
       `/api/units/${unit.id}/commit`,
       {
         expected: snap.expected,
@@ -71,11 +70,11 @@ describe("E2E: Products, units, atomic commit, contribution logs & recurring pla
   });
 
   test("expense categories and recurring expenses state machine guard", async () => {
-    const { category } = await postA<{ category: { id: string; version: number } }>(
-      "/api/expense-categories",
-      { name: "订阅", colorToken: "chart-2" },
-    );
-    const { rule } = await postA<{ rule: { id: string; version: number; status: string } }>(
+    const { category } = await postA<{ category: { id: string } }>("/api/expense-categories", {
+      name: "订阅",
+      colorToken: "chart-2",
+    });
+    const { rule } = await postA<{ rule: { id: string; status: string } }>(
       "/api/recurring-expenses",
       {
         name: "Cloud",
@@ -95,27 +94,18 @@ describe("E2E: Products, units, atomic commit, contribution logs & recurring pla
     ] as const)
       await postA(`/api/recurring-expenses/${rule.id}/state`, { transition }, v);
     expect(
-      (
-        await rawFetch({
-          method: "POST",
-          path: `/api/recurring-expenses/${rule.id}/state`,
-          version: 4,
-          body: { transition: "resume" },
-        })
-      ).status,
+      await rawSt({
+        method: "POST",
+        path: `/api/recurring-expenses/${rule.id}/state`,
+        version: 4,
+        body: { transition: "resume" },
+      }),
     ).toBe(409);
     expect(
-      (await rawFetch({ method: "DELETE", path: `/api/recurring-expenses/${rule.id}`, version: 4 }))
-        .status,
+      await rawSt({ method: "DELETE", path: `/api/recurring-expenses/${rule.id}`, version: 4 }),
     ).toBe(204);
     expect(
-      (
-        await rawFetch({
-          method: "DELETE",
-          path: `/api/expense-categories/${category.id}`,
-          version: 1,
-        })
-      ).status,
+      await rawSt({ method: "DELETE", path: `/api/expense-categories/${category.id}`, version: 1 }),
     ).toBe(204);
   });
 });

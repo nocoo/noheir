@@ -41,12 +41,14 @@ let privateKey: CryptoKey;
 let otherPrivateKey: CryptoKey;
 
 beforeAll(async () => {
-  const pair = await generateKeyPair("RS256");
-  const other = await generateKeyPair("RS256");
+  const [pair, other] = await Promise.all([generateKeyPair("RS256"), generateKeyPair("RS256")]);
   privateKey = pair.privateKey;
   otherPrivateKey = other.privateKey;
-  const jwk = { ...(await exportJWK(pair.publicKey)), kid: "test-kid", alg: "RS256" };
-  mockCreateRemoteJWKSet.mockReturnValue(createLocalJWKSet({ keys: [jwk] }));
+  mockCreateRemoteJWKSet.mockReturnValue(
+    createLocalJWKSet({
+      keys: [{ ...(await exportJWK(pair.publicKey)), kid: "test-kid", alg: "RS256" }],
+    }),
+  );
 });
 
 const sign = (
@@ -62,23 +64,28 @@ const sign = (
     .setSubject(typeof claims.sub === "string" ? claims.sub : "access-sub")
     .sign(key);
 
-const makeEnv = (overrides: Partial<Env> = {}): Env => ({
-  DB: {} as Env["DB"],
-  CF_ACCESS_TEAM_DOMAIN: "nocoo",
-  CF_ACCESS_AUD: AUD,
-  SITE_URL: "https://noheir.hexly.ai",
-  ENVIRONMENT: "production",
-  BUILD_SHA: "",
-  ...overrides,
-});
+const auth = (r: Request, overrides: Partial<Env> = {}, users: ExistingUser[] = [owner]) =>
+  authenticateRequest(
+    r,
+    {
+      DB: {} as Env["DB"],
+      CF_ACCESS_TEAM_DOMAIN: "nocoo",
+      CF_ACCESS_AUD: AUD,
+      SITE_URL: "https://noheir.hexly.ai",
+      ENVIRONMENT: "production",
+      BUILD_SHA: "",
+      ...overrides,
+    },
+    async () => users,
+  );
 
 describe("Access JWT & authenticateRequest", () => {
   test("accessIssuer & verifyAccessJwt verify claims, signature & cache JWKS", async () => {
-    expect([
-      accessIssuer(" nocoo "),
-      accessIssuer("https://nocoo.cloudflareaccess.com/"),
-      accessIssuer("example.cloudflareaccess.com"),
-    ]).toEqual([ISSUER, ISSUER, "https://example.cloudflareaccess.com"]);
+    expect(
+      [" nocoo ", "https://nocoo.cloudflareaccess.com/", "example.cloudflareaccess.com"].map(
+        accessIssuer,
+      ),
+    ).toEqual([ISSUER, ISSUER, "https://example.cloudflareaccess.com"]);
 
     const valid = await sign({ sub: "access-sub", email: "Owner@example.com" });
     expect(await verifyAccessJwt(valid, ISSUER, AUD)).toMatchObject({
@@ -105,19 +112,15 @@ describe("Access JWT & authenticateRequest", () => {
 
   test("authenticateRequest fails closed across envs, config, users & CSRF", async () => {
     for (const ENVIRONMENT of ["local", "test", "production"])
-      expect(
-        await authenticateRequest(
-          new Request("http://127.0.0.1/api/products"),
-          makeEnv({ ENVIRONMENT }),
-          async () => [owner],
-        ),
-      ).toEqual({ ok: false, reason: "unauthenticated" });
+      expect(await auth(new Request("http://127.0.0.1/api/products"), { ENVIRONMENT })).toEqual({
+        ok: false,
+        reason: "unauthenticated",
+      });
     expect(
-      await authenticateRequest(
-        new Request("https://noheir.hexly.ai/api/transactions"),
-        makeEnv({ CF_ACCESS_TEAM_DOMAIN: "", CF_ACCESS_AUD: "" }),
-        async () => [owner],
-      ),
+      await auth(new Request("https://noheir.hexly.ai/api/transactions"), {
+        CF_ACCESS_TEAM_DOMAIN: "",
+        CF_ACCESS_AUD: "",
+      }),
     ).toEqual({ ok: false, reason: "misconfigured" });
 
     const goodJwt = await sign({ email: "Owner@Example.com", sub: "access-sub" });
@@ -128,38 +131,23 @@ describe("Access JWT & authenticateRequest", () => {
         headers: { "Cf-Access-Jwt-Assertion": jwt, ...(init.headers as Record<string, string>) },
       });
 
-    expect(await authenticateRequest(req(badJwt), makeEnv(), async () => [owner])).toEqual({
-      ok: false,
-      reason: "unauthenticated",
-    });
-    expect(await authenticateRequest(req(goodJwt), makeEnv(), async () => [])).toEqual({
-      ok: false,
-      reason: "forbidden",
-    });
-    expect(
-      await authenticateRequest(req(goodJwt), makeEnv(), async () => [
-        owner,
-        { ...owner, id: "dup" },
-      ]),
-    ).toEqual({ ok: false, reason: "forbidden" });
-    expect(await authenticateRequest(req(goodJwt), makeEnv(), async () => [owner])).toEqual({
-      ok: true,
-      user: owner,
-    });
-    expect(
-      await authenticateRequest(
+    for (const [r, users, want] of [
+      [req(badJwt), [owner], { ok: false, reason: "unauthenticated" }],
+      [req(goodJwt), [], { ok: false, reason: "forbidden" }],
+      [req(goodJwt), [owner, { ...owner, id: "dup" }], { ok: false, reason: "forbidden" }],
+      [req(goodJwt), [owner], { ok: true, user: owner }],
+      [
         req(goodJwt, { method: "POST", headers: { Origin: "https://evil.example" } }),
-        makeEnv(),
-        async () => [owner],
-      ),
-    ).toEqual({ ok: false, reason: "csrf" });
-    expect(
-      await authenticateRequest(
+        [owner],
+        { ok: false, reason: "csrf" },
+      ],
+      [
         req(goodJwt, { method: "POST", headers: { Origin: "https://noheir.hexly.ai" } }),
-        makeEnv(),
-        async () => [owner],
-      ),
-    ).toEqual({ ok: true, user: owner });
+        [owner],
+        { ok: true, user: owner },
+      ],
+    ] as const)
+      expect(await auth(r, {}, [...users])).toEqual(want);
   });
 });
 
@@ -181,12 +169,8 @@ describe("request-policy, identity & live", () => {
       ["GET", "/api/transactions"],
     ])
       expect(isPublicRoute(m, p)).toBe(false);
-    expect([isApiPath("/api/live"), isApiPath("/.well-known/x"), isApiPath("/terms")]).toEqual([
-      true,
-      true,
-      false,
-    ]);
-    expect([isMutatingMethod("POST"), isMutatingMethod("get")]).toEqual([true, false]);
+    expect(["/api/live", "/.well-known/x", "/terms"].map(isApiPath)).toEqual([true, true, false]);
+    expect(["POST", "get"].map(isMutatingMethod)).toEqual([true, false]);
 
     const siteUrl = "https://noheir.hexly.ai";
     for (const [args, want] of [
@@ -198,35 +182,28 @@ describe("request-policy, identity & live", () => {
     ] as const)
       expect(isSameOriginRequest(args)).toBe(want);
 
-    expect(
-      extractAccessJwt(new Request(siteUrl, { headers: { "Cf-Access-Jwt-Assertion": " h " } })),
-    ).toBe("h");
-    expect(
-      extractAccessJwt(
-        new Request(siteUrl, { headers: { Cookie: "a=1; CF_Authorization=c%2Dt; b=2" } }),
-      ),
-    ).toBe("c-t");
-    expect(
-      extractAccessJwt(new Request(siteUrl, { headers: { Cookie: "CF_Authorization=%E0%A4%A" } })),
-    ).toBe("%E0%A4%A");
-    for (const h of [{}, { Cookie: "other=1" }, { Cookie: "CF_Authorization=" }])
-      expect(extractAccessJwt(new Request(siteUrl, { headers: h }))).toBeNull();
+    for (const [headers, want] of [
+      [{ "Cf-Access-Jwt-Assertion": " h " }, "h"],
+      [{ Cookie: "a=1; CF_Authorization=c%2Dt; b=2" }, "c-t"],
+      [{ Cookie: "CF_Authorization=%E0%A4%A" }, "%E0%A4%A"],
+      [{}, null],
+      [{ Cookie: "other=1" }, null],
+      [{ Cookie: "CF_Authorization=" }, null],
+    ] as [Record<string, string>, string | null][])
+      expect(extractAccessJwt(new Request(siteUrl, { headers }))).toBe(want);
   });
 
   test("identity normalization & live health contract", () => {
     expect(normalizeEmail("  Owner@Example.com ")).toBe("owner@example.com");
     for (const bad of [null, undefined, "   ", 1 as unknown as string])
       expect(normalizeEmail(bad)).toBeNull();
-    expect(resolveExistingUser(" owner@example.com ", [owner])).toEqual({ ok: true, user: owner });
-    expect(resolveExistingUser("other@example.com", [owner])).toEqual({
-      ok: false,
-      reason: "unknown",
-    });
-    expect(resolveExistingUser("owner@example.com", [owner, { ...owner, id: "2" }])).toEqual({
-      ok: false,
-      reason: "ambiguous",
-    });
-    expect(resolveExistingUser("  ", [owner])).toEqual({ ok: false, reason: "missing_email" });
+    for (const [email, users, want] of [
+      [" owner@example.com ", [owner], { ok: true, user: owner }],
+      ["other@example.com", [owner], { ok: false, reason: "unknown" }],
+      ["owner@example.com", [owner, { ...owner, id: "2" }], { ok: false, reason: "ambiguous" }],
+      ["  ", [owner], { ok: false, reason: "missing_email" }],
+    ] as const)
+      expect(resolveExistingUser(email, [...users])).toEqual(want);
     expect(identityFromJwtEmail(undefined, [owner])).toEqual({
       ok: false,
       reason: "missing_email",

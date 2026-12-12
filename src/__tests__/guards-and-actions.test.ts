@@ -26,37 +26,20 @@ import { workerDbClient } from "@/lib/worker-db-client";
 import cloudflareConfig from "../../cloudflare.config.ts";
 
 vi.mock("@/lib/finance-api", () => ({
-  financeApi: {
-    getFinancialPreferences: vi.fn(),
-    listBalanceAnchors: vi.fn(),
-    listAccountClassifications: vi.fn(),
-    replaceAccountClassifications: vi.fn(),
-    replaceBalanceAnchors: vi.fn(),
-    resetFinancialPreferences: vi.fn(),
-  },
+  financeApi: Object.fromEntries(
+    "getFinancialPreferences listBalanceAnchors listAccountClassifications replaceAccountClassifications replaceBalanceAnchors resetFinancialPreferences"
+      .split(" ")
+      .map((k) => [k, vi.fn()]),
+  ),
 }));
 vi.mock("@/lib/worker-db-client", () => ({
-  workerDbClient: {
-    getMetadata: vi.fn(),
-    getYearlySummary: vi.fn(),
-    searchTransactions: vi.fn(),
-    getAllTransactionsByYear: vi.fn(),
-    getAllTransfersByYear: vi.fn(),
-    exportData: vi.fn(),
-    importData: vi.fn(),
-    listProducts: vi.fn(),
-    deleteProduct: vi.fn(),
-    listUnits: vi.fn(),
-    deleteUnit: vi.fn(),
-    createExpenseCategory: vi.fn(),
-    updateExpenseCategory: vi.fn(),
-    deleteExpenseCategory: vi.fn(),
-    createRecurringExpense: vi.fn(),
-    updateRecurringExpense: vi.fn(),
-    deleteRecurringExpense: vi.fn(),
-    transitionRecurringExpense: vi.fn(),
-  },
+  workerDbClient: Object.fromEntries(
+    "getMetadata getYearlySummary searchTransactions getAllTransactionsByYear getAllTransfersByYear exportData importData listProducts deleteProduct listUnits deleteUnit createExpenseCategory updateExpenseCategory deleteExpenseCategory createRecurringExpense updateRecurringExpense deleteRecurringExpense transitionRecurringExpense"
+      .split(" ")
+      .map((k) => [k, vi.fn()]),
+  ),
 }));
+const mv = <T>(fn: T, v: unknown) => vi.mocked(fn as ReturnType<typeof vi.fn>).mockResolvedValue(v);
 
 beforeEach(() => vi.resetAllMocks());
 
@@ -77,8 +60,10 @@ describe("architectural invariants, actions & single-currency guards", () => {
     expect(cloudflareConfig).not.toHaveProperty("environments");
 
     const deps = JSON.parse(readFileSync("package.json", "utf8")).dependencies;
-    expect(deps["@modelcontextprotocol/sdk"]).toBeUndefined();
-    expect(deps["@nocoo/base-mcp"]).toBeUndefined();
+    expect([deps["@modelcontextprotocol/sdk"], deps["@nocoo/base-mcp"]]).toEqual([
+      undefined,
+      undefined,
+    ]);
     for (const p of [
       "worker/src/mcp.ts",
       "src/lib/mcp",
@@ -98,29 +83,7 @@ describe("architectural invariants, actions & single-currency guards", () => {
   });
 
   test("data, category & recurring actions handle success and validation failure", async () => {
-    const mockVal = <T>(fn: T, v: unknown) =>
-      vi.mocked(fn as ReturnType<typeof vi.fn>).mockResolvedValue(v);
-    mockVal(workerDbClient.exportData, {
-      transactions: [],
-      transfers: [],
-      products: [],
-      units: [],
-      settings: null,
-      exported_at: "2026-01-01",
-    });
-    mockVal(workerDbClient.importData, { transactions_imported: 0, transfers_imported: 0 });
-    mockVal(workerDbClient.listProducts, {
-      products: [{ id: "p1", version: 1 }],
-      total_returned: 1,
-    });
-    mockVal(workerDbClient.listUnits, { units: [{ id: "u1", version: 1 }], total_returned: 1 });
-    mockVal(financeApi.listAccountClassifications, { data: [], meta: { dataRevision: 1 } });
-    mockVal(financeApi.listBalanceAnchors, { data: [], meta: { dataRevision: 1 } });
-    mockVal(financeApi.getFinancialPreferences, { data: { version: 1 }, meta: {} });
     const cat = { id: "c1", version: 1, name: "A", colorToken: "chart-1", sortOrder: 0 };
-    mockVal(workerDbClient.createExpenseCategory, { category: cat });
-    mockVal(workerDbClient.updateExpenseCategory, { category: { ...cat, version: 2, name: "B" } });
-    mockVal(workerDbClient.deleteExpenseCategory, undefined);
     const rule = {
       id: "r1",
       version: 1,
@@ -140,11 +103,34 @@ describe("architectural invariants, actions & single-currency guards", () => {
       endedAt: null,
       note: null,
     };
-    mockVal(workerDbClient.createRecurringExpense, { rule });
-    mockVal(workerDbClient.updateRecurringExpense, { rule });
-    mockVal(workerDbClient.deleteRecurringExpense, undefined);
-    mockVal(workerDbClient.transitionRecurringExpense, { success: true });
+    mv(workerDbClient.exportData, {
+      transactions: [],
+      transfers: [],
+      products: [],
+      units: [],
+      settings: null,
+      exported_at: "2026-01-01",
+    });
+    mv(workerDbClient.importData, { transactions_imported: 0, transfers_imported: 0 });
+    mv(workerDbClient.listProducts, { products: [{ id: "p1", version: 1 }], total_returned: 1 });
+    mv(workerDbClient.listUnits, { units: [{ id: "u1", version: 1 }], total_returned: 1 });
+    mv(financeApi.listAccountClassifications, { data: [], meta: { dataRevision: 1 } });
+    mv(financeApi.listBalanceAnchors, { data: [], meta: { dataRevision: 1 } });
+    mv(financeApi.getFinancialPreferences, { data: { version: 1 }, meta: {} });
+    mv(workerDbClient.createExpenseCategory, { category: cat });
+    mv(workerDbClient.updateExpenseCategory, { category: { ...cat, version: 2, name: "B" } });
+    mv(workerDbClient.deleteExpenseCategory, undefined);
+    mv(workerDbClient.createRecurringExpense, { rule });
+    mv(workerDbClient.updateRecurringExpense, { rule });
+    mv(workerDbClient.deleteRecurringExpense, undefined);
+    mv(workerDbClient.transitionRecurringExpense, { success: true });
 
+    const rBase = {
+      currency: "CNY" as const,
+      frequency: "monthly" as const,
+      interval: 1,
+      startDate: "2026-01-01",
+    };
     for (const [res, ok] of [
       [await exportBackup(), true],
       [await restoreBackup({ transactions: [], transfers: [] }), true],
@@ -153,29 +139,8 @@ describe("architectural invariants, actions & single-currency guards", () => {
       [await createExpenseCategory({ name: "", colorToken: "bad" }), false],
       [await updateExpenseCategory("c1", { name: "B", colorToken: "chart-1" }, 1), true],
       [await deleteExpenseCategory("c1", 2), true],
-      [
-        await createRecurringExpense({
-          name: "Rent",
-          amount: 10,
-          currency: "CNY",
-          frequency: "monthly",
-          interval: 1,
-          dayOfMonth: 1,
-          startDate: "2026-01-01",
-        }),
-        true,
-      ],
-      [
-        await createRecurringExpense({
-          name: "",
-          amount: 0,
-          currency: "CNY",
-          frequency: "monthly",
-          interval: 1,
-          startDate: "2026-01-01",
-        }),
-        false,
-      ],
+      [await createRecurringExpense({ ...rBase, name: "Rent", amount: 10, dayOfMonth: 1 }), true],
+      [await createRecurringExpense({ ...rBase, name: "", amount: 0 }), false],
       [await updateRecurringExpense("r1", { name: "Rent2" }, 1), true],
       [await deleteRecurringExpense("r1", 1), true],
       [await pauseRecurringExpense("r1", 1), true],
@@ -187,11 +152,6 @@ describe("architectural invariants, actions & single-currency guards", () => {
 
   test("single-currency loaders filter mixed raw rows defensively", async () => {
     const request = new Request("https://example.test/?year=2026");
-    vi.mocked(workerDbClient.getMetadata).mockResolvedValue({ years: [2026] } as never);
-    vi.mocked(workerDbClient.getYearlySummary).mockResolvedValue({
-      months: [],
-      totals: { income: 100, expense: 50, count: 2 },
-    });
     const rows = ["CNY", "USD"].map((currency) => ({
       id: currency,
       account: "A",
@@ -202,27 +162,23 @@ describe("architectural invariants, actions & single-currency guards", () => {
       year: 2026,
       month: 1,
     }));
-    vi.mocked(workerDbClient.searchTransactions).mockResolvedValue({
-      transactions: rows,
-      total_returned: 2,
+    mv(workerDbClient.getMetadata, { years: [2026] });
+    mv(workerDbClient.getYearlySummary, {
+      months: [],
+      totals: { income: 100, expense: 50, count: 2 },
     });
-    vi.mocked(workerDbClient.getAllTransactionsByYear).mockResolvedValue({
-      transactions: rows,
-      total_returned: 2,
-    });
-    vi.mocked(workerDbClient.getAllTransfersByYear).mockResolvedValue({
-      transfers: [],
-      total_returned: 0,
-    });
-    vi.mocked(financeApi.getFinancialPreferences).mockResolvedValue({
+    mv(workerDbClient.searchTransactions, { transactions: rows, total_returned: 2 });
+    mv(workerDbClient.getAllTransactionsByYear, { transactions: rows, total_returned: 2 });
+    mv(workerDbClient.getAllTransfersByYear, { transfers: [], total_returned: 0 });
+    mv(financeApi.getFinancialPreferences, {
       data: {
         savingsRateTarget: 30,
         activeIncomeCategories: ["Salary"],
         fixedExpenseCategories: ["Rent"],
       },
       meta: {},
-    } as never);
-    vi.mocked(financeApi.listBalanceAnchors).mockResolvedValue({
+    });
+    mv(financeApi.listBalanceAnchors, {
       data: ["CNY", "USD"].map((currency) => ({
         accountName: "A",
         date: "2026-01-01",
@@ -230,7 +186,7 @@ describe("architectural invariants, actions & single-currency guards", () => {
         currency,
       })),
       meta: {},
-    } as never);
+    });
 
     for (const loader of [overviewLoader, incomeLoader, expenseLoader, freedomLoader])
       expect((await loader({ request })).transactions.map((r) => r.currency)).toEqual(["CNY"]);

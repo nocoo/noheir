@@ -3,6 +3,8 @@ import { cleanupUser } from "./helpers/cleanup";
 import { api, delA, getA, postA, rawFetch, TEST_USER_A, TEST_USER_B } from "./helpers/client";
 import { makeTransaction, makeTransfer } from "./helpers/seed";
 
+const rawSt = async (opts: Parameters<typeof rawFetch>[0]) => (await rawFetch(opts)).status;
+
 beforeEach(async () => {
   await cleanupUser(TEST_USER_A);
   await cleanupUser(TEST_USER_B);
@@ -25,13 +27,7 @@ describe("E2E: Atomic year import, rollback, backup & reports", () => {
     await seed(TEST_USER_B, 2025, "other-user");
 
     expect(
-      (
-        await rawFetch({
-          method: "POST",
-          path: `/api/${kind}/import`,
-          body: { year: 2025, rows: [] },
-        })
-      ).status,
+      await rawSt({ method: "POST", path: `/api/${kind}/import`, body: { year: 2025, rows: [] } }),
     ).toBe(400);
     expect((await getA<{ count: number }>(`/api/${kind}/years/2025/count`)).count).toBe(1);
 
@@ -42,13 +38,11 @@ describe("E2E: Atomic year import, rollback, backup & reports", () => {
       makeRow({ note: "test-injected-write-failure" }),
     ];
     expect(
-      (
-        await rawFetch({
-          method: "POST",
-          path: `/api/${kind}/import`,
-          body: { year: 2025, rows: failRows },
-        })
-      ).status,
+      await rawSt({
+        method: "POST",
+        path: `/api/${kind}/import`,
+        body: { year: 2025, rows: failRows },
+      }),
     ).toBe(500);
     expect(
       (await getA<Record<string, Array<{ note: string }>>>(`/api/${kind}/years/2025`))[kind]?.[0]
@@ -90,7 +84,7 @@ describe("E2E: Atomic year import, rollback, backup & reports", () => {
       "/api/reports/account-summary?year=2025",
       "/api/reports/flow-summary?year=2025",
     ])
-      expect((await rawFetch({ path })).status).toBe(200);
+      expect(await rawSt({ path })).toBe(200);
 
     const exported = await getA<{ transactions: unknown[]; transfers: unknown[] }>(
       "/api/data/export",
@@ -101,7 +95,10 @@ describe("E2E: Atomic year import, rollback, backup & reports", () => {
         transactions: exported.transactions,
         transfers: exported.transfers,
       }),
-    ).toEqual({ transactions_imported: 2, transfers_imported: 1 });
+    ).toEqual({
+      transactions_imported: 2,
+      transfers_imported: 1,
+    });
     expect(
       (
         await api<{ settings: { siteName: string } }>({

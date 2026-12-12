@@ -41,16 +41,16 @@ describe("worker/src/queries (D1 SQL)", () => {
   test("email lookup, settings CRUD, reports, search & user isolation", async () => {
     expect((await findUsersByNormalizedEmail(h.d1, "  OWNER@TEST "))[0]?.id).toBe("owner");
     expect(await getSettings(h.d1, "owner")).toBeNull();
-    expect(
-      await upsertSettings(h.d1, "owner", { siteName: "Noheir", settings: '{"a":1}' }),
-    ).toMatchObject({ siteName: "Noheir", settings: '{"a":1}' });
-    expect(await upsertSettings(h.d1, "owner", { siteName: "Noheir 2" })).toMatchObject({
-      siteName: "Noheir 2",
-    });
-    expect(await upsertSettings(h.d1, "owner", {})).toMatchObject({ siteName: "Noheir 2" });
-    expect(await upsertSettings(h.d1, "owner", { settings: '{"a":2}' })).toMatchObject({
-      settings: '{"a":2}',
-    });
+    for (const [patch, want] of [
+      [
+        { siteName: "Noheir", settings: '{"a":1}' },
+        { siteName: "Noheir", settings: '{"a":1}' },
+      ],
+      [{ siteName: "Noheir 2" }, { siteName: "Noheir 2" }],
+      [{}, { siteName: "Noheir 2" }],
+      [{ settings: '{"a":2}' }, { settings: '{"a":2}' }],
+    ] as const)
+      expect(await upsertSettings(h.d1, "owner", patch)).toMatchObject(want);
     expect([await deleteSettings(h.d1, "owner"), await deleteSettings(h.d1, "owner")]).toEqual([
       true,
       false,
@@ -115,8 +115,10 @@ describe("worker/src/queries (D1 SQL)", () => {
       expect(
         (await searchTransactions(h.d1, "owner", { keyword })).transactions[0]?.matched_field,
       ).toBe(field);
-    expect(await countByYear(h.d1, "transactions", "owner", 2026)).toBe(3);
-    expect(await listByYear(h.d1, "transactions", "owner", 2026)).toHaveLength(3);
+    expect([
+      await countByYear(h.d1, "transactions", "owner", 2026),
+      (await listByYear(h.d1, "transactions", "owner", 2026)).length,
+    ]).toEqual([3, 3]);
     const exported = await exportUserData(h.d1, "owner");
     expect([exported.transactions.length, exported.transfers.length]).toEqual([3, 1]);
   });
@@ -157,8 +159,10 @@ describe("worker/src/queries (D1 SQL)", () => {
     expect(
       enrichUnitsWithAvailability([{ id: "bare", product: null }], new Map())[0]?.availableDate,
     ).toBeNull();
-    expect(await getUnitWithProduct(h.d1, "owner", "cu1")).not.toBeNull();
-    expect(await getUnitWithProduct(h.d1, "owner", "missing")).toBeNull();
+    expect([
+      Boolean(await getUnitWithProduct(h.d1, "owner", "cu1")),
+      await getUnitWithProduct(h.d1, "owner", "missing"),
+    ]).toEqual([true, null]);
     expect(await listLogsByUnit(h.d1, "owner", "cu1")).toHaveLength(2);
     expect(
       (
@@ -185,8 +189,10 @@ describe("worker/src/queries (D1 SQL)", () => {
       logCount: 2,
       unitCount: 1,
     });
-    expect(await listExpenseCategories(h.d1, "owner")).toHaveLength(1);
-    expect(await listRecurringExpenses(h.d1, "owner")).toHaveLength(1);
+    expect([
+      (await listExpenseCategories(h.d1, "owner")).length,
+      (await listRecurringExpenses(h.d1, "owner")).length,
+    ]).toEqual([1, 1]);
   });
 });
 
@@ -208,44 +214,45 @@ describe("migrations & docs/api.md contract", () => {
       INSERT INTO capital_units(id,user_id,unit_code,amount_cents,currency,status,version,product_id,created_at,updated_at) VALUES ('legacy-unit','owner','L1',100,'CNY','已成立',2,'legacy-prod','${iso}','${iso}'),('int-unit','owner','I1',200,'CNY','已成立',4,'int-prod',${sec},${sec});
       INSERT INTO contribution_logs(id,user_id,unit_id,product_id,operation_type,amount_cents,operation_date,source,version,created_at,updated_at,deleted_at) VALUES ('legacy-log','owner','legacy-unit','legacy-prod','invest',100,'2026-04-07','mcp',1,'${iso}','${iso}',NULL),('ms-log','owner','int-unit','int-prod','invest',100,'2026-04-07','auto',1,'${ms}','${ms}',NULL),('garbage-log','owner','int-unit','int-prod','invest',100,'2026-04-07','mcp',1,'not-a-date','not-a-date','also-bad');
     `);
-    const auditBefore = (db.prepare("SELECT count(*) n FROM api_audit").get() as { n: number }).n;
+    const q = (sql: string) => db.prepare(sql).get();
+    const auditBefore = (q("SELECT count(*) n FROM api_audit") as { n: number }).n;
     const sql0013 = readFileSync(new URL("0013_normalize_legacy_timestamps.sql", dir), "utf8");
     db.exec(sql0013);
     expect(
-      db
-        .prepare(
-          "SELECT created_at,updated_at,version FROM financial_products WHERE id='legacy-prod'",
-        )
-        .get(),
-    ).toEqual({ created_at: sec, updated_at: sec, version: 3 });
+      q("SELECT created_at,updated_at,version FROM financial_products WHERE id='legacy-prod'"),
+    ).toEqual({
+      created_at: sec,
+      updated_at: sec,
+      version: 3,
+    });
     expect(toIso(sec)).toBe(iso);
+    expect(q("SELECT created_at,version FROM capital_units WHERE id='legacy-unit'")).toEqual({
+      created_at: sec,
+      version: 2,
+    });
     expect(
-      db.prepare("SELECT created_at,version FROM capital_units WHERE id='legacy-unit'").get(),
-    ).toEqual({ created_at: sec, version: 2 });
-    expect(
-      db
-        .prepare(
-          "SELECT created_at,typeof(created_at) t FROM contribution_logs WHERE id='legacy-log'",
-        )
-        .get(),
-    ).toEqual({ created_at: sec, t: "integer" });
-    expect(db.prepare("SELECT created_at FROM contribution_logs WHERE id='ms-log'").get()).toEqual({
+      q("SELECT created_at,typeof(created_at) t FROM contribution_logs WHERE id='legacy-log'"),
+    ).toEqual({
+      created_at: sec,
+      t: "integer",
+    });
+    expect(q("SELECT created_at FROM contribution_logs WHERE id='ms-log'")).toEqual({
       created_at: ms,
     });
     expect(
-      db
-        .prepare(
-          "SELECT created_at,deleted_at,typeof(created_at) t FROM contribution_logs WHERE id='garbage-log'",
-        )
-        .get(),
-    ).toEqual({ created_at: "not-a-date", deleted_at: "also-bad", t: "text" });
-    expect((db.prepare("SELECT count(*) n FROM api_audit").get() as { n: number }).n).toBe(
-      auditBefore,
-    );
+      q(
+        "SELECT created_at,deleted_at,typeof(created_at) t FROM contribution_logs WHERE id='garbage-log'",
+      ),
+    ).toEqual({
+      created_at: "not-a-date",
+      deleted_at: "also-bad",
+      t: "text",
+    });
+    expect((q("SELECT count(*) n FROM api_audit") as { n: number }).n).toBe(auditBefore);
     db.exec(sql0013);
-    expect(
-      db.prepare("SELECT created_at FROM financial_products WHERE id='legacy-prod'").get(),
-    ).toEqual({ created_at: sec });
+    expect(q("SELECT created_at FROM financial_products WHERE id='legacy-prod'")).toEqual({
+      created_at: sec,
+    });
     db.close();
   });
 

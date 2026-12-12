@@ -12,7 +12,7 @@ import {
   toDomainUnit,
   toUnitDisplayInfo,
 } from "@/lib/capital-mappers";
-import { calculateFinancialHealth, healthAlgorithm } from "@/lib/financial-health-algorithm";
+import { calculateFinancialHealth, healthAlgorithm as ha } from "@/lib/financial-health-algorithm";
 import {
   buildCommitPayload,
   buildUnitMetadataDiff,
@@ -31,7 +31,7 @@ import { computeUnlockPhase, isPastInitialUnlock } from "@/lib/unit-tooltip-phas
 
 afterEach(() => vi.useRealTimers());
 
-const makeTx = (over: Partial<DomainTransaction> = {}): DomainTransaction => ({
+const tx = (over: Partial<DomainTransaction> = {}): DomainTransaction => ({
   id: "1",
   date: "2026-01-01",
   year: 2026,
@@ -47,7 +47,6 @@ const makeTx = (over: Partial<DomainTransaction> = {}): DomainTransaction => ({
   note: null,
   ...over,
 });
-
 const mo = (income: number, expense: number, i = 0) => ({
   month: `${i + 1}月`,
   income,
@@ -57,76 +56,69 @@ const mo = (income: number, expense: number, i = 0) => ({
 
 describe("financial-health-algorithm", () => {
   test("evaluates growth, rigidity, quality, resilience, savings & grades across scenarios", () => {
-    const healthyMonths = Array.from({ length: 12 }, (_, i) => mo(10000 + i * 500, 3000, i));
-    const healthyTxs = [
-      makeTx({ amount: 60000, tertiaryCategory: "月薪" }),
-      makeTx({ id: "2", amount: 40000, tertiaryCategory: "股息" }),
-      makeTx({ id: "3", amount: 20000, tertiaryCategory: "租金" }),
-      makeTx({ id: "4", type: "expense", amount: 10000, tertiaryCategory: "房贷" }),
-      makeTx({ id: "5", type: "expense", amount: 26000, tertiaryCategory: "餐饮" }),
-    ];
-    const strong = calculateFinancialHealth(healthyTxs, healthyMonths, 120000, ["房贷"]);
-    expect(strong.maxScore).toBe(100);
-    expect(["A+", "A"]).toContain(strong.grade);
-
-    const midMonths = [
-      mo(10000, 7000, 0),
-      mo(10200, 7200, 1),
-      mo(9800, 10200, 2),
-      mo(10500, 8000, 3),
-    ];
-    const midTxs = [
-      makeTx({ amount: 30000, tertiaryCategory: "月薪" }),
-      makeTx({ id: "2", amount: 10500, tertiaryCategory: "奖金" }),
-      makeTx({ id: "3", type: "expense", amount: 15000, tertiaryCategory: "房贷" }),
-      makeTx({ id: "4", type: "expense", amount: 17400, tertiaryCategory: "餐饮" }),
-    ];
-    expect(calculateFinancialHealth(midTxs, midMonths, 40500, ["房贷"]).totalScore).toBeGreaterThan(
-      20,
+    const strong = calculateFinancialHealth(
+      [
+        tx({ amount: 60000, tertiaryCategory: "月薪" }),
+        tx({ id: "2", amount: 40000, tertiaryCategory: "股息" }),
+        tx({ id: "3", amount: 20000, tertiaryCategory: "租金" }),
+        tx({ id: "4", type: "expense", amount: 10000, tertiaryCategory: "房贷" }),
+        tx({ id: "5", type: "expense", amount: 26000, tertiaryCategory: "餐饮" }),
+      ],
+      Array.from({ length: 12 }, (_, i) => mo(10000 + i * 500, 3000, i)),
+      120000,
+      ["房贷"],
     );
+    expect([strong.maxScore, ["A+", "A"].includes(strong.grade)]).toEqual([100, true]);
+
     expect(
-      healthAlgorithm.calculateGrowthScore([
-        mo(1000, 500),
-        mo(1500, 500),
-        mo(1500, 600),
-        mo(1600, 500),
-      ]).score,
+      calculateFinancialHealth(
+        [
+          tx({ amount: 30000, tertiaryCategory: "月薪" }),
+          tx({ id: "2", amount: 10500, tertiaryCategory: "奖金" }),
+          tx({ id: "3", type: "expense", amount: 15000, tertiaryCategory: "房贷" }),
+          tx({ id: "4", type: "expense", amount: 17400, tertiaryCategory: "餐饮" }),
+        ],
+        [mo(10000, 7000, 0), mo(10200, 7200, 1), mo(9800, 10200, 2), mo(10500, 8000, 3)],
+        40500,
+        ["房贷"],
+      ).totalScore,
+    ).toBeGreaterThan(20);
+    expect(
+      ha.calculateGrowthScore([mo(1000, 500), mo(1500, 500), mo(1500, 600), mo(1600, 500)]).score,
     ).toBeGreaterThan(0);
-    expect(
-      healthAlgorithm.calculateGrowthScore([mo(2000, 500), mo(1000, 1200)]).score,
-    ).toBeGreaterThanOrEqual(0);
+    expect(ha.calculateGrowthScore([mo(2000, 500), mo(1000, 1200)]).score).toBeGreaterThanOrEqual(
+      0,
+    );
     for (const fixed of [50, 80])
       expect(
-        healthAlgorithm.calculateRigidityScore(
+        ha.calculateRigidityScore(
           [
-            makeTx({ type: "expense", amount: fixed, tertiaryCategory: "房贷" }),
-            makeTx({ id: "2", type: "expense", amount: 100 - fixed, tertiaryCategory: "餐饮" }),
+            tx({ type: "expense", amount: fixed, tertiaryCategory: "房贷" }),
+            tx({ id: "2", type: "expense", amount: 100 - fixed, tertiaryCategory: "餐饮" }),
           ],
           100,
           ["房贷"],
         ).score,
       ).toBeGreaterThanOrEqual(0);
     expect(
-      healthAlgorithm.calculateQualityScore([
-        makeTx({ amount: 50, tertiaryCategory: "A" }),
-        makeTx({ id: "2", amount: 50, tertiaryCategory: "B" }),
+      ha.calculateQualityScore([
+        tx({ amount: 50, tertiaryCategory: "A" }),
+        tx({ id: "2", amount: 50, tertiaryCategory: "B" }),
       ]).score,
     ).toBeGreaterThan(0);
     expect(
-      healthAlgorithm.calculateResilienceScore(
+      ha.calculateResilienceScore(
         Array.from({ length: 6 }, (_, i) => mo(1000, i === 0 ? 1100 : 800, i)),
       ).score,
     ).toBeGreaterThan(0);
-    for (const exp of [850, 650])
-      expect(
-        healthAlgorithm.calculateSavingsScore([{ income: 1000, expense: exp }]).score,
-      ).toBeGreaterThan(0);
+    for (const expense of [850, 650])
+      expect(ha.calculateSavingsScore([{ income: 1000, expense }]).score).toBeGreaterThan(0);
     expect(calculateFinancialHealth([], [{ income: 0, expense: 100 }], 0, []).grade).toBe("D");
 
     const weak = calculateFinancialHealth(
       [
-        makeTx({ amount: 12000, tertiaryCategory: "月薪" }),
-        makeTx({ id: "2", type: "expense", amount: 18000, tertiaryCategory: "房贷" }),
+        tx({ amount: 12000, tertiaryCategory: "月薪" }),
+        tx({ id: "2", type: "expense", amount: 18000, tertiaryCategory: "房贷" }),
       ],
       [mo(5000, 6000), mo(4000, 6500), mo(3000, 7000)],
       12000,
@@ -136,12 +128,12 @@ describe("financial-health-algorithm", () => {
     expect(calculateFinancialHealth([], [], 0, []).totalScore).toBeGreaterThanOrEqual(0);
     expect(
       [
-        healthAlgorithm.calculateGrowthScore([]).score,
-        healthAlgorithm.calculateRigidityScore([], 0, []).score,
-        healthAlgorithm.calculateQualityScore([]).score,
-        healthAlgorithm.calculateResilienceScore([]).score,
-        healthAlgorithm.calculateSavingsScore([]).score,
-      ].every((s) => s >= 0),
+        ha.calculateGrowthScore([]),
+        ha.calculateRigidityScore([], 0, []),
+        ha.calculateQualityScore([]),
+        ha.calculateResilienceScore([]),
+        ha.calculateSavingsScore([]),
+      ].every((r) => r.score >= 0),
     ).toBe(true);
   });
 });
@@ -172,13 +164,11 @@ describe("availability & unit-tooltip-phase", () => {
       isAvailable: false,
       daysUntilAvailable: 20,
     });
-    expect(computeAvailability({ operationDate: "2026-03-10" }, cyclic, today).isAvailable).toBe(
-      true,
-    );
-    expect(computeAvailability({ operationDate: "2026-03-01" }, cyclic, today).isAvailable).toBe(
-      false,
-    );
-    expect(computeAvailability(null, null, undefined, "2026-04-11").isAvailable).toBe(true);
+    expect([
+      computeAvailability({ operationDate: "2026-03-10" }, cyclic, today).isAvailable,
+      computeAvailability({ operationDate: "2026-03-01" }, cyclic, today).isAvailable,
+      computeAvailability(null, null, undefined, "2026-04-11").isAvailable,
+    ]).toEqual([true, false, true]);
   });
 
   test("computeUnlockPhase & isPastInitialUnlock handle cyclic, override, locked & unlocked", () => {
@@ -299,8 +289,7 @@ describe("unit-commit-plan & capital-mappers", () => {
         commitNote: "",
         ...over,
       });
-    expect(commit()).toBeNull();
-    expect(commit({ commitNote: "only" })?.commitNote).toBe("only");
+    expect([commit(), commit({ commitNote: "only" })?.commitNote]).toEqual([null, "only"]);
     const payload = commit({
       current: { ...snap, note: "hi" },
       operations: ops,
@@ -333,13 +322,13 @@ describe("unit-commit-plan & capital-mappers", () => {
           ...(today ? { today } : {}),
         }),
       ).toBe(want);
-    expect(resolveUnlockOverride(undefined, "2026-05-01")).toBe("2026-05-01");
-    expect(
+    expect([
+      resolveUnlockOverride(undefined, "2026-05-01"),
       resolveUnlockOverride(
         { kind: "set_available_date", availableDate: "2026-06-01" },
         "2026-05-01",
       ),
-    ).toBe("2026-06-01");
+    ]).toEqual(["2026-05-01", "2026-06-01"]);
     expect(
       eligibleSwapTargets([{ id: "u1" }, { id: "u2" }] as SerializedUnit[], "u1").map((u) => u.id),
     ).toEqual(["u2"]);
