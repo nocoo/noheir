@@ -5,13 +5,56 @@ export const CATALOG_VERSION = 3;
 export const DEMO_ANCHOR = "2026-09-28T12:00:00+08:00";
 export const fixtureId = (n: number) => `d0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
+const STRATEGIES = [
+  "远期理财",
+  "美元资产",
+  "36存单",
+  "长期理财",
+  "短期理财",
+  "中期理财",
+  "进攻计划",
+  "麻麻理财",
+];
+const TACTICS = [
+  "养老年金",
+  "个人养老金",
+  "定期存款",
+  "理财产品",
+  "现金产品",
+  "债券基金",
+  "偏股基金",
+  "稳健理财",
+  "增额寿险",
+  "货币基金",
+  "混债基金",
+  "现金管理",
+];
+const NAMES = [
+  "松林养老年金",
+  "晨光养老金",
+  "海岸三年存单",
+  "远山稳健组合",
+  "溪流现金管理",
+  "青禾债券篮子",
+  "星河成长基金",
+  "晴空稳健精选",
+  "长青保障计划",
+  "晨露货币组合",
+  "银杏混合债券",
+  "潮汐循环理财",
+];
+
 export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFixture>>) {
   await fixture.assertMarker();
   const { db } = fixture;
   await db.exec("CREATE TABLE IF NOT EXISTS _demo_catalog (version INTEGER, anchor TEXT)");
   if (await db.prepare("SELECT version FROM _demo_catalog").first()) return;
   const owner = TEST_USERS[0];
-  const statements = [];
+  const statements = [
+    db
+      .prepare("UPDATE users SET name = ?, image = ? WHERE id = ?")
+      .bind("林晓 · 演示账户", "/demo/avatar.svg", owner),
+  ];
   const insert = (table: string, row: Record<string, string | number | null | undefined>) => {
     const keys = Object.keys(row);
     statements.push(
@@ -22,11 +65,6 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
         .bind(...Object.values(row)),
     );
   };
-  statements.push(
-    db
-      .prepare("UPDATE users SET name = ?, image = ? WHERE id = ?")
-      .bind("林晓 · 演示账户", "/demo/avatar.svg", owner),
-  );
   for (const year of [2024, 2025, 2026]) {
     for (let month = 1; month <= (year === 2026 ? 9 : 12); month++) {
       const date = `${year}-${String(month).padStart(2, "0")}-15`;
@@ -56,8 +94,11 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
         ],
         ["expense", "医疗", "保障", "健康保险", 35000, "工资账户", "保障"],
       ] as const;
-      for (const [index, row] of rows.entries()) {
-        const [type, primary, secondary, tertiary, amount, account, tag] = row;
+      for (const [
+        index,
+        [type, primary, secondary, tertiary, amount, account, tag],
+      ] of rows.entries()) {
+        const unmapped = year === 2026 && month === 9 && index === 6;
         insert("transactions", {
           id: fixtureId(year * 10000 + month * 100 + index),
           user_id: owner,
@@ -67,8 +108,8 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
           day: 15,
           type,
           primary_category: primary,
-          secondary_category: year === 2026 && month === 9 && index === 6 ? null : secondary,
-          has_secondary_mapping: year === 2026 && month === 9 && index === 6 ? 0 : 1,
+          secondary_category: unmapped ? null : secondary,
+          has_secondary_mapping: unmapped ? 0 : 1,
           tertiary_category: tertiary,
           amount_cents: amount,
           account,
@@ -98,57 +139,20 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
       }
     }
   }
-  const strategies = [
-    "远期理财",
-    "美元资产",
-    "36存单",
-    "长期理财",
-    "短期理财",
-    "中期理财",
-    "进攻计划",
-    "麻麻理财",
-  ];
-  const tactics = [
-    "养老年金",
-    "个人养老金",
-    "定期存款",
-    "理财产品",
-    "现金产品",
-    "债券基金",
-    "偏股基金",
-    "稳健理财",
-    "增额寿险",
-    "货币基金",
-    "混债基金",
-    "现金管理",
-  ];
-  const names = [
-    "松林养老年金",
-    "晨光养老金",
-    "海岸三年存单",
-    "远山稳健组合",
-    "溪流现金管理",
-    "青禾债券篮子",
-    "星河成长基金",
-    "晴空稳健精选",
-    "长青保障计划",
-    "晨露货币组合",
-    "银杏混合债券",
-    "潮汐循环理财",
-  ];
-  for (let i = 0; i < names.length; i++) {
+  for (let i = 0; i < NAMES.length; i++) {
     const product = fixtureId(1000 + i);
     const unit = fixtureId(2000 + i);
     const amount = (i + 2) * 1000000;
     const status = i === 8 ? "计划中" : i === 9 ? "筹集中" : i === 10 ? "已归档" : "已成立";
+    const currency = i === 1 ? "USD" : i === 7 ? "HKD" : "CNY";
     insert("financial_products", {
       id: product,
       user_id: owner,
-      name: names[i],
+      name: NAMES[i],
       code: `DEMO-${i + 1}`,
       channel: i % 2 ? "合成银行·青禾" : "合成银行·山海",
-      category: tactics[i],
-      currency: i === 1 ? "USD" : i === 7 ? "HKD" : "CNY",
+      category: TACTICS[i],
+      currency,
       lock_period_days: i === 0 ? 0 : i === 2 ? 365 : 30,
       annual_return_rate: 1.8 + i * 0.35,
       is_archived: i === 10 ? 1 : 0,
@@ -160,10 +164,10 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
       user_id: owner,
       unit_code: `DEMO-${String(i + 1).padStart(2, "0")}`,
       amount_cents: amount,
-      currency: i === 1 ? "USD" : i === 7 ? "HKD" : "CNY",
+      currency,
       status,
-      strategy: strategies[i % strategies.length],
-      tactics: tactics[i],
+      strategy: STRATEGIES[i % STRATEGIES.length],
+      tactics: TACTICS[i],
       product_id: product,
       start_date: "2026-09-01",
       note: "合成资产 · 可正常编辑、赎回及查看历史",
@@ -175,7 +179,7 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
         user_id: owner,
         unit_id: unit,
         product_id: product,
-        product_name: names[i],
+        product_name: NAMES[i],
         operation_type: "invest",
         amount_cents: amount,
         balance_after_cents: amount,
@@ -193,7 +197,7 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
       user_id: owner,
       unit_id: fixtureId(2000),
       product_id: fixtureId(1000),
-      product_name: names[0],
+      product_name: NAMES[0],
       operation_type: operation,
       amount_cents: 10000,
       balance_after_cents: 2000000,
@@ -215,28 +219,21 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
       sort_order: i,
     });
   }
-  for (const [i, frequency] of [
-    "daily",
-    "weekly",
-    "monthly",
-    "yearly",
-    "monthly",
-    "monthly",
-  ].entries()) {
-    const status = i === 4 ? "paused" : i === 5 ? "ended" : "active";
+  const recurring = [
+    ["通勤预算", "daily", 2400, "active"],
+    ["周末采购", "weekly", 36000, "active"],
+    ["房屋租金", "monthly", 620000, "active"],
+    ["健康保险续保", "yearly", 420000, "active"],
+    ["暂停的健身课程", "monthly", 19900, "paused"],
+    ["已结束的语言课程", "monthly", 39900, "ended"],
+  ] as const;
+  for (const [i, [name, frequency, amount_cents, status]] of recurring.entries()) {
     insert("recurring_expenses", {
       id: fixtureId(5000 + i),
       user_id: owner,
-      name: [
-        "通勤预算",
-        "周末采购",
-        "房屋租金",
-        "健康保险续保",
-        "暂停的健身课程",
-        "已结束的语言课程",
-      ][i],
+      name,
       category_id: fixtureId(4000 + (i % 4)),
-      amount_cents: [2400, 36000, 620000, 420000, 19900, 39900][i],
+      amount_cents,
       currency: "CNY",
       account: "工资账户",
       frequency,
@@ -251,15 +248,9 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
       note: "合成计划，可编辑、暂停、恢复及结束",
     });
   }
-  insert("settings", {
-    owner_id: owner,
-    site_name: "山海生活账本",
-    settings: "{}",
-  });
-  const timestamps = {
-    created_at: new Date(DEMO_ANCHOR).getTime(),
-    updated_at: new Date(DEMO_ANCHOR).getTime(),
-  };
+  insert("settings", { owner_id: owner, site_name: "山海生活账本", settings: "{}" });
+  const ts = new Date(DEMO_ANCHOR).getTime();
+  const timestamps = { created_at: ts, updated_at: ts };
   insert("financial_preferences", {
     id: fixtureId(6000),
     user_id: owner,
@@ -267,8 +258,8 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
     expected_return_rate: 3,
     min_return_rate: 1.5,
     max_return_rate: 6,
-    active_income_categories: JSON.stringify(["职业收入"]),
-    fixed_expense_categories: JSON.stringify(["居住", "医疗"]),
+    active_income_categories: '["职业收入"]',
+    fixed_expense_categories: '["居住","医疗"]',
     ...timestamps,
   });
   for (const [index, [account, type, cents]] of [
@@ -302,11 +293,9 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
   });
   statements.push(
     db
-      .prepare(`
-    INSERT INTO analyses (id,user_id,title,markdown,external_id,period_start,period_end,
-      currencies,data_revision,evidence,created_by,created_at,updated_at)
-    SELECT ?,?,?,?,?,?,?,?,coalesce((SELECT revision FROM owner_revisions WHERE owner_id=?),0),?,?,?,?
-  `)
+      .prepare(
+        "INSERT INTO analyses (id,user_id,title,markdown,external_id,period_start,period_end,currencies,data_revision,evidence,created_by,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,coalesce((SELECT revision FROM owner_revisions WHERE owner_id=?),0),?,?,?,?",
+      )
       .bind(
         fixtureId(6300),
         owner,
@@ -318,9 +307,9 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
         '["CNY"]',
         owner,
         "[]",
-        JSON.stringify({ kind: "human", keyId: null }),
-        timestamps.created_at,
-        timestamps.updated_at,
+        '{"kind":"human","keyId":null}',
+        ts,
+        ts,
       ),
   );
   insert("_demo_catalog", { version: CATALOG_VERSION, anchor: DEMO_ANCHOR });

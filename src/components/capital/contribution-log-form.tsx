@@ -1,14 +1,4 @@
-import {
-  Button,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandPalette,
-  CommandPaletteTrigger,
-  DialogClose,
-} from "@nocoo/basalt";
+import { Button, DialogClose } from "@nocoo/basalt";
 import {
   Dialog,
   DialogContent,
@@ -20,13 +10,13 @@ import { Input } from "@nocoo/basalt/components/input";
 import { Label } from "@nocoo/basalt/components/label";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
-import { Check, ChevronsUpDown, XIcon } from "@nocoo/basalt/icons";
+import { XIcon } from "@nocoo/basalt/icons";
 import { useState, useTransition } from "react";
 import {
   createContributionLog,
   updateContributionLog,
 } from "@/app/actions/contribution-log-actions";
-import { SelectField } from "@/components/shared/ui-primitives";
+import { SearchPicker, SelectField } from "@/components/shared/ui-primitives";
 import type {
   ContributionOperationType,
   DomainContributionLog,
@@ -34,7 +24,6 @@ import type {
   DomainUnit,
 } from "@/domain/types";
 import { getLocalDateString } from "@/lib/local-date";
-import { cn } from "@/lib/utils";
 
 const OPERATION_TYPES = [
   { value: "invest", label: "投入" },
@@ -110,7 +99,6 @@ function LogFormInner({
     if (!form.amount || Number.isNaN(parseFloat(form.amount)))
       return void toast.danger("请输入有效金额");
     if (!form.operationDate) return void toast.danger("请选择日期");
-
     const signedAmount =
       form.operationType === "withdraw"
         ? -Math.abs(parseFloat(form.amount))
@@ -136,9 +124,7 @@ function LogFormInner({
       if (res.success) {
         toast.success(isEditing ? "更新成功" : "创建成功");
         onSuccess();
-      } else {
-        toast.danger(res.error);
-      }
+      } else toast.danger(res.error);
     });
   };
 
@@ -150,9 +136,8 @@ function LogFormInner({
           {isEditing ? "修改投入记录信息" : "记录资金的投入或取出操作"}
         </DialogDescription>
       </DialogHeader>
-
       <div className="space-y-4 py-2">
-        <EntityPicker
+        <SearchPicker
           label="资金单元"
           required
           disabled={isEditing}
@@ -167,7 +152,7 @@ function LogFormInner({
           }))}
           onChange={(v) => set("unitId", v)}
         />
-        <EntityPicker
+        <SearchPicker
           label="关联产品（可选）"
           disabled={isEditing}
           placeholder="选择产品..."
@@ -242,7 +227,6 @@ function LogFormInner({
           />
         </div>
       </div>
-
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={() => onOpenChange(false)}>
           取消
@@ -252,91 +236,5 @@ function LogFormInner({
         </Button>
       </div>
     </>
-  );
-}
-
-function EntityPicker({
-  label,
-  required,
-  disabled,
-  placeholder,
-  searchPlaceholder,
-  emptyText,
-  clearLabel,
-  value,
-  items,
-  onChange,
-}: {
-  label: string;
-  required?: boolean;
-  disabled: boolean;
-  placeholder: string;
-  searchPlaceholder: string;
-  emptyText: string;
-  clearLabel?: string;
-  value: string;
-  items: { id: string; label: string; sub: string }[];
-  onChange: (id: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const selected = items.find((i) => i.id === value);
-  return (
-    <div className="space-y-1.5">
-      <Label>
-        {label} {required && <span className="text-basalt-destructive">*</span>}
-      </Label>
-      <CommandPalette open={open} onOpenChange={setOpen}>
-        <CommandPaletteTrigger asChild>
-          <Button
-            variant="outline"
-            role="combobox"
-            aria-expanded={open}
-            className="w-full justify-between"
-            disabled={disabled}
-          >
-            {selected ? selected.label : placeholder}
-            <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
-          </Button>
-        </CommandPaletteTrigger>
-        <CommandInput placeholder={searchPlaceholder} />
-        <CommandList>
-          <CommandEmpty>{emptyText}</CommandEmpty>
-          <CommandGroup>
-            {clearLabel && (
-              <CommandItem
-                value=""
-                onSelect={() => {
-                  onChange("");
-                  setOpen(false);
-                }}
-              >
-                <Check className={cn("mr-2 size-4", !value ? "opacity-100" : "opacity-0")} />
-                <span className="text-basalt-muted-foreground">{clearLabel}</span>
-              </CommandItem>
-            )}
-            {items.map((item) => (
-              <CommandItem
-                key={item.id}
-                value={item.label}
-                onSelect={() => {
-                  onChange(item.id);
-                  setOpen(false);
-                }}
-              >
-                <Check
-                  className={cn("mr-2 size-4", value === item.id ? "opacity-100" : "opacity-0")}
-                />
-                <div className="flex flex-col">
-                  <span>{item.label}</span>
-                  {item.sub && (
-                    <span className="text-basalt-xs text-basalt-muted-foreground">{item.sub}</span>
-                  )}
-                </div>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        </CommandList>
-      </CommandPalette>
-    </div>
   );
 }

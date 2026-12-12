@@ -11,8 +11,7 @@ import { commitUnit, listUnitContributionLogs } from "@/app/actions/contribution
 import { InvestmentTimeline } from "@/components/capital/investment-timeline";
 import { UnitLogTimeline } from "@/components/capital/unit-log-timeline";
 import { UnitOperationsPanel } from "@/components/capital/unit-operations-panel";
-import { SectionTitle } from "@/components/capital/unit-panel-primitives";
-import { SelectField } from "@/components/shared/ui-primitives";
+import { SectionTitle, SelectField } from "@/components/shared/ui-primitives";
 import type {
   DomainContributionLog,
   DomainProduct,

@@ -4,7 +4,6 @@ export type {
 } from "./account-distribution-chart";
 export { AccountDistributionChart } from "./account-distribution-chart";
 export type {
-  CategoryDetailListProps,
   CategoryTransaction,
   PrimaryCategoryGroup,
   SecondaryCategory,

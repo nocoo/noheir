@@ -1,4 +1,16 @@
-import { Label, LayerCard } from "@nocoo/basalt";
+import {
+  Button,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandPalette,
+  CommandPaletteTrigger,
+  CommandSeparator,
+  Label,
+  LayerCard,
+} from "@nocoo/basalt";
 import {
   Select,
   SelectContent,
@@ -6,8 +18,24 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@nocoo/basalt/components/select";
-import type { ReactNode } from "react";
+import { Check, ChevronsUpDown } from "@nocoo/basalt/icons";
+import { type ReactNode, useState } from "react";
+import { CHART_TOKENS } from "@/lib/palette";
 import { cn } from "@/lib/utils";
+
+export const chartTokenColor = (token?: string) =>
+  token && CHART_TOKENS.includes(token)
+    ? `hsl(var(--${token}))`
+    : "hsl(var(--basalt-muted-foreground))";
+
+export function SectionTitle({ icon, label }: { icon: ReactNode; label: string }) {
+  return (
+    <div className="flex items-center gap-1.5 text-basalt-xs font-medium text-basalt-muted-foreground">
+      <span className="opacity-70">{icon}</span>
+      {label}
+    </div>
+  );
+}
 
 export function SectionCard({
   title,
@@ -96,12 +124,122 @@ export function SelectField({
       </SelectContent>
     </Select>
   );
-
   if (!label) return select;
   return (
     <div className="space-y-1.5">
       <Label className="text-basalt-xs text-basalt-muted-foreground">{label}</Label>
       {select}
+    </div>
+  );
+}
+
+export interface SearchPickerItem {
+  id: string;
+  label: string;
+  sub?: string;
+  search?: string;
+}
+
+export function SearchPicker({
+  label,
+  required,
+  disabled,
+  placeholder,
+  searchPlaceholder,
+  emptyText = "未找到匹配项",
+  clearLabel,
+  ariaLabel,
+  value,
+  triggerContent,
+  items,
+  onChange,
+  extraActions,
+}: {
+  label?: ReactNode;
+  required?: boolean;
+  disabled?: boolean;
+  placeholder: string;
+  searchPlaceholder: string;
+  emptyText?: string;
+  clearLabel?: string;
+  ariaLabel?: string;
+  value: string;
+  triggerContent?: ReactNode;
+  items: SearchPickerItem[];
+  onChange: (id: string) => void;
+  extraActions?: (close: () => void) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const selected = items.find((i) => i.id === value);
+  const picker = (
+    <CommandPalette open={open} onOpenChange={setOpen}>
+      <CommandPaletteTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          role="combobox"
+          aria-expanded={open}
+          {...(ariaLabel ? { "aria-label": ariaLabel } : {})}
+          className="w-full justify-between font-normal"
+          disabled={disabled}
+        >
+          <span className="truncate">{triggerContent ?? selected?.label ?? placeholder}</span>
+          <ChevronsUpDown className="ml-2 size-4 shrink-0 text-basalt-muted-foreground opacity-50" />
+        </Button>
+      </CommandPaletteTrigger>
+      <CommandInput placeholder={searchPlaceholder} />
+      <CommandList>
+        <CommandEmpty>{emptyText}</CommandEmpty>
+        <CommandGroup>
+          {clearLabel && (
+            <CommandItem
+              value="__none__"
+              onSelect={() => {
+                onChange("");
+                setOpen(false);
+              }}
+            >
+              <Check className={cn("mr-2 size-4", !value ? "opacity-100" : "opacity-0")} />
+              <span className="text-basalt-muted-foreground">{clearLabel}</span>
+            </CommandItem>
+          )}
+          {items.map((item) => (
+            <CommandItem
+              key={item.id}
+              value={item.search ?? `${item.label} ${item.sub ?? ""}`}
+              onSelect={() => {
+                onChange(item.id);
+                setOpen(false);
+              }}
+            >
+              <Check
+                className={cn("mr-2 size-4", value === item.id ? "opacity-100" : "opacity-0")}
+              />
+              <div className="flex flex-col">
+                <span>{item.label}</span>
+                {item.sub && (
+                  <span className="text-basalt-xs text-basalt-muted-foreground">{item.sub}</span>
+                )}
+              </div>
+            </CommandItem>
+          ))}
+        </CommandGroup>
+        {extraActions && (
+          <>
+            <CommandSeparator />
+            <CommandGroup>{extraActions(() => setOpen(false))}</CommandGroup>
+          </>
+        )}
+      </CommandList>
+    </CommandPalette>
+  );
+  if (!label) return picker;
+  return (
+    <div className="space-y-1.5">
+      <Label className="text-basalt-xs">
+        {label} {required && <span className="text-basalt-destructive">*</span>}
+      </Label>
+      {picker}
     </div>
   );
 }

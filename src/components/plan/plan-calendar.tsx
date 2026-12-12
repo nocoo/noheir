@@ -1,4 +1,5 @@
 import * as React from "react";
+import { chartTokenColor } from "@/components/shared/ui-primitives";
 import { CHART_TOKENS } from "@/lib/palette";
 import { formatAmountCompact } from "@/lib/recurring-expense/format";
 import {
@@ -29,11 +30,7 @@ export interface PlanCalendarProps {
 }
 
 const WEEKDAY_HEADERS = ["日", "一", "二", "三", "四", "五", "六"] as const;
-const FALLBACK_COLOR = "hsl(var(--basalt-muted-foreground))";
 const MAX_BANNERS = 3;
-
-const tokenColor = (token?: string) =>
-  token && CHART_TOKENS.includes(token) ? `hsl(var(--${token}))` : FALLBACK_COLOR;
 
 export interface CalendarCell {
   iso: string;
@@ -173,7 +170,7 @@ export function PlanCalendar({
                         }}
                         title={`${rule.name} · ${formatAmountCompact(rule.amountCents)}`}
                         aria-label={`${rule.name} ${formatAmountCompact(rule.amountCents)}`}
-                        style={{ borderLeftColor: tokenColor(colorToken) }}
+                        style={{ borderLeftColor: chartTokenColor(colorToken) }}
                         className={cn(
                           "flex w-full items-center justify-between gap-1 rounded-sm border-l-[3px] bg-basalt-muted/70 px-1.5 py-0.5 text-basalt-sm font-medium leading-tight text-basalt-foreground outline-none ring-offset-basalt-background transition-colors hover:bg-basalt-muted focus-visible:ring-2 focus-visible:ring-basalt-ring",
                           !cell.inMonth && "opacity-60",

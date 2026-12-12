@@ -1,21 +1,29 @@
-import type { RouteObject } from "react-router";
+import type { ComponentType } from "react";
+import type { LoaderFunction, RouteObject } from "react-router";
 import { getAvailableYears } from "@/app/actions/get-available-years";
 import { AppShell } from "@/components/layout/app-shell";
 import { RootLayout } from "@/components/layout/root-layout";
 import { RouteErrorBoundary } from "@/components/route-error-boundary";
+
+const lazyPage =
+  <T extends { default: ComponentType }, K extends keyof T>(
+    load: () => Promise<T>,
+    loaderKey?: K,
+  ) =>
+  async () => {
+    const mod = await load();
+    return {
+      Component: mod.default,
+      ...(loaderKey ? { loader: mod[loaderKey] as LoaderFunction } : {}),
+    };
+  };
 
 export const routes: RouteObject[] = [
   {
     element: <RootLayout />,
     errorElement: <RouteErrorBoundary />,
     children: [
-      {
-        path: "/login",
-        lazy: async () => {
-          const mod = await import("@/app/login/page");
-          return { Component: mod.default };
-        },
-      },
+      { path: "/login", lazy: lazyPage(() => import("@/app/login/page")) },
       {
         element: <AppShell />,
         loader: getAvailableYears,
@@ -24,230 +32,128 @@ export const routes: RouteObject[] = [
           {
             errorElement: <RouteErrorBoundary />,
             children: [
-              {
-                path: "/",
-                lazy: async () => {
-                  const mod = await import("@/app/page");
-                  return { Component: mod.default, loader: mod.overviewLoader };
-                },
-              },
+              { path: "/", lazy: lazyPage(() => import("@/app/page"), "overviewLoader") },
               {
                 path: "/income",
-                lazy: async () => {
-                  const mod = await import("@/app/income/page");
-                  return { Component: mod.default, loader: mod.incomeLoader };
-                },
+                lazy: lazyPage(() => import("@/app/income/page"), "incomeLoader"),
               },
               {
                 path: "/expense",
-                lazy: async () => {
-                  const mod = await import("@/app/expense/page");
-                  return { Component: mod.default, loader: mod.expenseLoader };
-                },
+                lazy: lazyPage(() => import("@/app/expense/page"), "expenseLoader"),
               },
-              {
-                path: "/flow",
-                lazy: async () => {
-                  const mod = await import("@/app/flow/page");
-                  return { Component: mod.default, loader: mod.flowLoader };
-                },
-              },
+              { path: "/flow", lazy: lazyPage(() => import("@/app/flow/page"), "flowLoader") },
               {
                 path: "/savings",
-                lazy: async () => {
-                  const mod = await import("@/app/savings/page");
-                  return { Component: mod.default, loader: mod.savingsLoader };
-                },
+                lazy: lazyPage(() => import("@/app/savings/page"), "savingsLoader"),
               },
               {
                 path: "/compare",
-                lazy: async () => {
-                  const mod = await import("@/app/compare/page");
-                  return { Component: mod.default, loader: mod.compareLoader };
-                },
+                lazy: lazyPage(() => import("@/app/compare/page"), "compareLoader"),
               },
               {
                 path: "/account",
-                lazy: async () => {
-                  const mod = await import("@/app/account/page");
-                  return { Component: mod.default, loader: mod.accountLoader };
-                },
+                lazy: lazyPage(() => import("@/app/account/page"), "accountLoader"),
               },
               {
                 path: "/account-detail",
-                lazy: async () => {
-                  const mod = await import("@/app/account-detail/page");
-                  return { Component: mod.default, loader: mod.accountDetailLoader };
-                },
+                lazy: lazyPage(() => import("@/app/account-detail/page"), "accountDetailLoader"),
               },
               {
                 path: "/financial-health",
-                lazy: async () => {
-                  const mod = await import("@/app/financial-health/page");
-                  return { Component: mod.default, loader: mod.financialHealthLoader };
-                },
+                lazy: lazyPage(
+                  () => import("@/app/financial-health/page"),
+                  "financialHealthLoader",
+                ),
               },
               {
                 path: "/capital-dashboard",
-                lazy: async () => {
-                  const mod = await import("@/app/capital-dashboard/page");
-                  return { Component: mod.default, loader: mod.capitalDashboardLoader };
-                },
+                lazy: lazyPage(
+                  () => import("@/app/capital-dashboard/page"),
+                  "capitalDashboardLoader",
+                ),
               },
               {
                 path: "/capital-decisions",
-                lazy: async () => {
-                  const mod = await import("@/app/capital-decisions/page");
-                  return { Component: mod.default, loader: mod.capitalDecisionsLoader };
-                },
+                lazy: lazyPage(
+                  () => import("@/app/capital-decisions/page"),
+                  "capitalDecisionsLoader",
+                ),
               },
               {
                 path: "/capital-logs",
-                lazy: async () => {
-                  const mod = await import("@/app/capital-logs/page");
-                  return { Component: mod.default, loader: mod.capitalLogsLoader };
-                },
+                lazy: lazyPage(() => import("@/app/capital-logs/page"), "capitalLogsLoader"),
               },
-              {
-                path: "/funds",
-                lazy: async () => {
-                  const mod = await import("@/app/funds/page");
-                  return { Component: mod.default, loader: mod.fundsLoader };
-                },
-              },
+              { path: "/funds", lazy: lazyPage(() => import("@/app/funds/page"), "fundsLoader") },
               {
                 path: "/liquidity",
-                lazy: async () => {
-                  const mod = await import("@/app/liquidity/page");
-                  return { Component: mod.default, loader: mod.liquidityLoader };
-                },
+                lazy: lazyPage(() => import("@/app/liquidity/page"), "liquidityLoader"),
               },
               {
                 path: "/products",
-                lazy: async () => {
-                  const mod = await import("@/app/products/page");
-                  return { Component: mod.default, loader: mod.productsLoader };
-                },
+                lazy: lazyPage(() => import("@/app/products/page"), "productsLoader"),
               },
               {
                 path: "/strategy",
-                lazy: async () => {
-                  const mod = await import("@/app/strategy/page");
-                  return { Component: mod.default, loader: mod.strategyLoader };
-                },
+                lazy: lazyPage(() => import("@/app/strategy/page"), "strategyLoader"),
               },
               {
                 path: "/warehouse",
-                lazy: async () => {
-                  const mod = await import("@/app/warehouse/page");
-                  return { Component: mod.default, loader: mod.warehouseLoader };
-                },
+                lazy: lazyPage(() => import("@/app/warehouse/page"), "warehouseLoader"),
               },
               {
                 path: "/plan/calendar",
-                lazy: async () => {
-                  const mod = await import("@/app/plan/calendar/page");
-                  return { Component: mod.default, loader: mod.planCalendarLoader };
-                },
+                lazy: lazyPage(() => import("@/app/plan/calendar/page"), "planCalendarLoader"),
               },
               {
                 path: "/plan/categories",
-                lazy: async () => {
-                  const mod = await import("@/app/plan/categories/page");
-                  return { Component: mod.default, loader: mod.planCategoriesLoader };
-                },
+                lazy: lazyPage(() => import("@/app/plan/categories/page"), "planCategoriesLoader"),
               },
               {
                 path: "/settings",
-                lazy: async () => {
-                  const mod = await import("@/app/settings/page");
-                  return { Component: mod.default, loader: mod.settingsLoader };
-                },
+                lazy: lazyPage(() => import("@/app/settings/page"), "settingsLoader"),
               },
               {
                 path: "/category-settings",
-                lazy: async () => {
-                  const mod = await import("@/app/category-settings/page");
-                  return { Component: mod.default, loader: mod.categorySettingsLoader };
-                },
+                lazy: lazyPage(
+                  () => import("@/app/category-settings/page"),
+                  "categorySettingsLoader",
+                ),
               },
               {
                 path: "/account-types",
-                lazy: async () => {
-                  const mod = await import("@/app/account-types/page");
-                  return { Component: mod.default, loader: mod.accountTypesLoader };
-                },
+                lazy: lazyPage(() => import("@/app/account-types/page"), "accountTypesLoader"),
               },
               {
                 path: "/balance-anchors",
-                lazy: async () => {
-                  const mod = await import("@/app/balance-anchors/page");
-                  return { Component: mod.default, loader: mod.balanceAnchorsLoader };
-                },
+                lazy: lazyPage(() => import("@/app/balance-anchors/page"), "balanceAnchorsLoader"),
               },
               {
                 path: "/api-keys",
-                lazy: async () => {
-                  const mod = await import("@/app/api-keys/page");
-                  return { Component: mod.default, loader: mod.apiKeysLoader };
-                },
+                lazy: lazyPage(() => import("@/app/api-keys/page"), "apiKeysLoader"),
               },
               {
                 path: "/analyses",
-                lazy: async () => {
-                  const mod = await import("@/app/analyses/page");
-                  return { Component: mod.default, loader: mod.analysesLoader };
-                },
+                lazy: lazyPage(() => import("@/app/analyses/page"), "analysesLoader"),
               },
               {
                 path: "/analyses/:id",
-                lazy: async () => {
-                  const mod = await import("@/app/analyses/detail-page");
-                  return { Component: mod.default, loader: mod.analysisLoader };
-                },
+                lazy: lazyPage(() => import("@/app/analyses/detail-page"), "analysisLoader"),
               },
               {
                 path: "/manage",
-                lazy: async () => {
-                  const mod = await import("@/app/manage/page");
-                  return { Component: mod.default, loader: mod.manageLoader };
-                },
+                lazy: lazyPage(() => import("@/app/manage/page"), "manageLoader"),
               },
               {
                 path: "/quality",
-                lazy: async () => {
-                  const mod = await import("@/app/quality/page");
-                  return { Component: mod.default, loader: mod.qualityLoader };
-                },
+                lazy: lazyPage(() => import("@/app/quality/page"), "qualityLoader"),
               },
-              {
-                path: "/import",
-                lazy: async () => {
-                  const mod = await import("@/app/import/page");
-                  return { Component: mod.default };
-                },
-              },
+              { path: "/import", lazy: lazyPage(() => import("@/app/import/page")) },
               {
                 path: "/freedom",
-                lazy: async () => {
-                  const mod = await import("@/app/freedom/page");
-                  return { Component: mod.default, loader: mod.freedomLoader };
-                },
+                lazy: lazyPage(() => import("@/app/freedom/page"), "freedomLoader"),
               },
-              {
-                path: "/terms",
-                lazy: async () => {
-                  const mod = await import("@/app/terms/page");
-                  return { Component: mod.default };
-                },
-              },
-              {
-                path: "/privacy",
-                lazy: async () => {
-                  const mod = await import("@/app/privacy/page");
-                  return { Component: mod.default };
-                },
-              },
+              { path: "/terms", lazy: lazyPage(() => import("@/app/terms/page")) },
+              { path: "/privacy", lazy: lazyPage(() => import("@/app/privacy/page")) },
               {
                 path: "*",
                 loader: () => {

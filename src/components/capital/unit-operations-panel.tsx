@@ -1,23 +1,14 @@
-import {
-  Button,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandPalette,
-  CommandPaletteTrigger,
-  LayerCard,
-} from "@nocoo/basalt";
+import { Button, LayerCard } from "@nocoo/basalt";
 import { Input } from "@nocoo/basalt/components/input";
 import { Label } from "@nocoo/basalt/components/label";
 import { ArrowLeftRight, Calendar, Package, Repeat, X } from "@nocoo/basalt/icons";
 import { useState } from "react";
-import { SectionTitle } from "@/components/capital/unit-panel-primitives";
-import { UnitSwapPicker } from "@/components/capital/unit-swap-picker";
+import { SearchPicker, SectionTitle } from "@/components/shared/ui-primitives";
 import type { DomainProduct, SerializedUnit } from "@/domain/types";
+import { formatCurrencyFull } from "@/lib/chart-config";
 import {
   describeStagedOperation,
+  eligibleSwapTargets,
   findStagedOperation,
   type StagedOperation,
 } from "@/lib/unit-commit-plan";
@@ -46,7 +37,6 @@ export function UnitOperationsPanel({
   currentOverride?: string | null;
 }) {
   const [panel, setPanel] = useState<"none" | "switch" | "swap" | "avail">("none");
-  const [productPickerOpen, setProductPickerOpen] = useState(false);
   const [pendingProductId, setPendingProductId] = useState<string | null | undefined>(undefined);
   const [pnlInput, setPnlInput] = useState("");
   const [pendingDate, setPendingDate] = useState(currentOverride ?? currentAvailableDate ?? "");
@@ -57,6 +47,7 @@ export function UnitOperationsPanel({
   const currentProduct = products.find((p) => p.id === currentProductId) ?? null;
   const currentLabel = currentProduct?.name ?? (currentProductId ? currentProductName : null);
   const pendingProduct = products.find((p) => p.id === pendingProductId) ?? null;
+  const swapTargets = eligibleSwapTargets(units, unitId);
 
   const confirmSwitch = () => {
     if (pendingProductId === undefined) return;
@@ -89,96 +80,47 @@ export function UnitOperationsPanel({
       <div className="space-y-2">
         <SectionTitle icon={<Repeat className="size-3" />} label="操作" />
         <div className="flex flex-col gap-1.5">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="justify-start"
-            aria-expanded={panel === "switch"}
-            onClick={() => setPanel((p) => (p === "switch" ? "none" : "switch"))}
-            disabled={stagedSwitch !== undefined}
-          >
-            <Repeat className="mr-1.5 size-3.5" />
-            切换投入产品
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="justify-start"
-            aria-expanded={panel === "swap"}
-            onClick={() => setPanel((p) => (p === "swap" ? "none" : "swap"))}
-            disabled={stagedSwap !== undefined}
-          >
-            <ArrowLeftRight className="mr-1.5 size-3.5" />
-            资金单元番号对换
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="justify-start"
-            aria-expanded={panel === "avail"}
-            onClick={() => {
-              setPendingDate(currentOverride ?? currentAvailableDate ?? "");
-              setPanel((p) => (p === "avail" ? "none" : "avail"));
-            }}
-            disabled={stagedAvail !== undefined}
-          >
-            <Calendar className="mr-1.5 size-3.5" />
-            编辑可用日期
-          </Button>
+          {(
+            [
+              ["switch", "切换投入产品", Repeat, stagedSwitch !== undefined],
+              ["swap", "资金单元番号对换", ArrowLeftRight, stagedSwap !== undefined],
+              ["avail", "编辑可用日期", Calendar, stagedAvail !== undefined],
+            ] as const
+          ).map(([id, label, Icon, disabled]) => (
+            <Button
+              key={id}
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="justify-start"
+              aria-expanded={panel === id}
+              disabled={disabled}
+              onClick={() => {
+                if (id === "avail") setPendingDate(currentOverride ?? currentAvailableDate ?? "");
+                setPanel((p) => (p === id ? "none" : id));
+              }}
+            >
+              <Icon className="mr-1.5 size-3.5" />
+              {label}
+            </Button>
+          ))}
         </div>
 
         {panel === "switch" && !stagedSwitch && (
           <LayerCard.Well className="space-y-2">
-            <Label className="text-basalt-xs">新产品</Label>
-            <CommandPalette open={productPickerOpen} onOpenChange={setProductPickerOpen}>
-              <CommandPaletteTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  role="combobox"
-                  aria-label="选择新产品"
-                  className="w-full justify-between font-normal"
-                >
-                  {pendingProductId === undefined
-                    ? "选择产品..."
-                    : (pendingProduct?.name ?? "取消关联")}
-                </Button>
-              </CommandPaletteTrigger>
-              <CommandInput placeholder="搜索产品..." />
-              <CommandList>
-                <CommandEmpty>未找到产品</CommandEmpty>
-                <CommandGroup>
-                  {currentProductId && (
-                    <CommandItem
-                      value="__none__"
-                      onSelect={() => {
-                        setPendingProductId(null);
-                        setProductPickerOpen(false);
-                      }}
-                    >
-                      <span className="text-basalt-muted-foreground">取消关联</span>
-                    </CommandItem>
-                  )}
-                  {products
-                    .filter((p) => p.id !== currentProductId)
-                    .map((p) => (
-                      <CommandItem
-                        key={p.id}
-                        value={`${p.name} ${p.channel ?? ""}`}
-                        onSelect={() => {
-                          setPendingProductId(p.id);
-                          setProductPickerOpen(false);
-                        }}
-                      >
-                        {p.name}
-                      </CommandItem>
-                    ))}
-                </CommandGroup>
-              </CommandList>
-            </CommandPalette>
+            <SearchPicker
+              label="新产品"
+              ariaLabel="选择新产品"
+              placeholder={pendingProductId === undefined ? "选择产品..." : "取消关联"}
+              searchPlaceholder="搜索产品..."
+              emptyText="未找到产品"
+              {...(currentProductId ? { clearLabel: "取消关联" } : {})}
+              value={pendingProductId ?? ""}
+              items={products
+                .filter((p) => p.id !== currentProductId)
+                .map((p) => ({ id: p.id, label: p.name, search: `${p.name} ${p.channel ?? ""}` }))}
+              onChange={(v) => setPendingProductId(v || null)}
+            />
             {currentProductId && (
               <div className="space-y-1">
                 <Label htmlFor="switch-pnl" className="text-basalt-xs">
@@ -208,12 +150,22 @@ export function UnitOperationsPanel({
 
         {panel === "swap" && !stagedSwap && (
           <LayerCard.Well className="space-y-2">
-            <Label className="text-basalt-xs">与哪个单元对换</Label>
-            <UnitSwapPicker
-              units={units}
-              currentUnitId={unitId}
-              selectedUnitId={null}
-              onSelect={(target) => {
+            <SearchPicker
+              label="与哪个单元对换"
+              ariaLabel="选择要对换番号的目标资金单元"
+              placeholder="选择目标资金单元..."
+              searchPlaceholder="搜索番号..."
+              emptyText="没有可对换的单元"
+              value=""
+              items={swapTargets.map((u) => ({
+                id: u.id,
+                label: u.unitCode,
+                sub: `${formatCurrencyFull(u.amount)} · ${u.productName ?? "未关联产品"}`,
+                search: `${u.unitCode} ${u.productName ?? ""}`,
+              }))}
+              onChange={(targetId) => {
+                const target = swapTargets.find((u) => u.id === targetId);
+                if (!target) return;
                 onStage({
                   kind: "swap_unit_code",
                   targetUnitId: target.id,

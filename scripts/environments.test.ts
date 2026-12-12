@@ -10,33 +10,7 @@ import {
 } from "./local-environments.ts";
 import { createNativeFixture, splitFixtureMigration, TEST_USERS } from "./test-fixture.ts";
 
-test("fixture migrations preserve trigger bodies and SQL text", () => {
-  const database = new DatabaseSync(":memory:");
-  try {
-    const statements = splitFixtureMigration(`
-      CREATE TABLE records (id INTEGER, note TEXT);
-      CREATE TABLE audit (record_id INTEGER, note TEXT);
-      CREATE TRIGGER record_audit AFTER INSERT ON records BEGIN
-        INSERT INTO audit VALUES (NEW.id, 'first;  value');
-        INSERT INTO audit VALUES (NEW.id, 'second -- value');
-      END;
-      INSERT INTO records VALUES (1, 'original');
-    `);
-    assert.equal(statements.length, 4);
-    for (const statement of statements) database.exec(statement);
-    assert.deepEqual(
-      database
-        .prepare("SELECT note FROM audit ORDER BY rowid")
-        .all()
-        .map((row) => row.note),
-      ["first;  value", "second -- value"],
-    );
-  } finally {
-    database.close();
-  }
-});
-
-const request = (path: string, body?: unknown, id?: string, origin = LOCAL_ORIGIN) =>
+const req = (path: string, body?: unknown, id?: string, origin = LOCAL_ORIGIN) =>
   new Request(`${LOCAL_ORIGIN}${path}`, {
     method: body === undefined ? "GET" : "POST",
     headers: {
@@ -46,10 +20,36 @@ const request = (path: string, body?: unknown, id?: string, origin = LOCAL_ORIGI
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-const control = (body: unknown) => request("/__local/environment", body);
+const ctrl = (body: unknown) => req("/__local/environment", body);
+
+test("fixture migrations preserve trigger bodies and SQL text", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    const stmts = splitFixtureMigration(`
+      CREATE TABLE records (id INTEGER, note TEXT);
+      CREATE TABLE audit (record_id INTEGER, note TEXT);
+      CREATE TRIGGER record_audit AFTER INSERT ON records BEGIN
+        INSERT INTO audit VALUES (NEW.id, 'first;  value');
+        INSERT INTO audit VALUES (NEW.id, 'second -- value');
+      END;
+      INSERT INTO records VALUES (1, 'original');
+    `);
+    assert.equal(stmts.length, 4);
+    for (const s of stmts) db.exec(s);
+    assert.deepEqual(
+      db
+        .prepare("SELECT note FROM audit ORDER BY rowid")
+        .all()
+        .map((r) => r.note),
+      ["first;  value", "second -- value"],
+    );
+  } finally {
+    db.close();
+  }
+});
 
 test("originless API requests still require a bound local instance", async () => {
-  const controller = await createEnvironmentController({ origin: LOCAL_ORIGIN, production: false });
+  const c = await createEnvironmentController({ origin: LOCAL_ORIGIN, production: false });
   try {
     for (const [path, origin, expected] of [
       ["/api/v1/transactions", undefined, 410],
@@ -58,103 +58,88 @@ test("originless API requests still require a bound local instance", async () =>
       ["/api/api-keys", undefined, 403],
       ["/__local/environment", undefined, 403],
     ] as const) {
-      const response = await controller.handle(
+      const r = await c.handle(
         new Request(`${LOCAL_ORIGIN}${path}`, {
           method: "POST",
           headers: origin ? { Origin: origin } : {},
         }),
       );
-      assert.equal(response?.status, expected, path);
+      assert.equal(r?.status, expected, path);
     }
   } finally {
-    await controller.close();
+    await c.close();
   }
 });
 
 test("manual E2E is switchable, fresh on reentry; stale requests never retarget", async () => {
   const demo = await createNativeFixture({ siteOrigin: LOCAL_ORIGIN });
-  const controller = await createEnvironmentController({
+  const c = await createEnvironmentController({
     origin: LOCAL_ORIGIN,
     initial: "e2e",
     demoFixture: demo,
     production: false,
   });
   try {
-    const started = await (await controller.handle(
-      control({ action: "start", mode: "demo" }),
-    ))!.json();
+    const started = await (await c.handle(ctrl({ action: "start", mode: "demo" })))!.json();
     assert.equal(started.mode, "e2e");
     assert.equal(started.locked, false);
-    const created = await controller.handle(
-      request("/api/products", { name: "Ephemeral product" }, started.id),
+    assert.equal(
+      (await c.handle(req("/api/products", { name: "Ephemeral product" }, started.id)))?.status,
+      201,
     );
-    assert.equal(created?.status, 201);
-    const other = await (await controller.handle(
-      control({ action: "start", mode: "e2e" }),
-    ))!.json();
-    const otherRows = await (await controller.handle(
-      request("/api/products", undefined, other.id),
-    ))!.json();
-    assert.equal(otherRows.products.length, 0);
-    const pendingWrite = controller.handle(
-      request("/api/products", { name: "In-flight old write" }, started.id),
+    const other = await (await c.handle(ctrl({ action: "start", mode: "e2e" })))!.json();
+    assert.equal(
+      (await (await c.handle(req("/api/products", undefined, other.id)))!.json()).products.length,
+      0,
     );
-    const switched = await (await controller.handle(
-      control({ action: "switch", instance: started.id, mode: "demo" }),
+    const pendingWrite = c.handle(
+      req("/api/products", { name: "In-flight old write" }, started.id),
+    );
+    const switched = await (await c.handle(
+      ctrl({ action: "switch", instance: started.id, mode: "demo" }),
     ))!.json();
     assert.equal(switched.mode, "demo");
     assert.equal((await pendingWrite)?.status, 201);
-    const demoProducts = await (await controller.handle(
-      request("/api/products", undefined, switched.id),
-    ))!.json();
+    const demoProds = await (await c.handle(req("/api/products", undefined, switched.id)))!.json();
     assert.equal(
-      demoProducts.products.some(
-        (product: { name: string }) => product.name === "In-flight old write",
-      ),
+      demoProds.products.some((p: { name: string }) => p.name === "In-flight old write"),
       false,
     );
     assert.equal(
-      (await controller.handle(control({ action: "switch", instance: switched.id, mode: "prod" })))
-        ?.status,
+      (await c.handle(ctrl({ action: "switch", instance: switched.id, mode: "prod" })))?.status,
       503,
     );
+    assert.equal((await c.handle(req("/api/products", undefined, switched.id)))?.status, 200);
     assert.equal(
-      (await controller.handle(request("/api/products", undefined, switched.id)))?.status,
-      200,
-    );
-
-    assert.equal(
-      (await controller.handle(request("/api/products", { name: "Stale write" }, started.id)))
-        ?.status,
+      (await c.handle(req("/api/products", { name: "Stale write" }, started.id)))?.status,
       410,
     );
-    const reentry = await (await controller.handle(
-      control({ action: "switch", instance: switched.id, mode: "e2e" }),
+    const reentry = await (await c.handle(
+      ctrl({ action: "switch", instance: switched.id, mode: "e2e" }),
     ))!.json();
     assert.notEqual(reentry.id, started.id);
     assert.equal(
-      (await (await controller.handle(request("/api/products", undefined, reentry.id)))!.json())
-        .products.length,
+      (await (await c.handle(req("/api/products", undefined, reentry.id)))!.json()).products.length,
       0,
     );
     assert.equal(
       (
-        await controller.handle(
-          control({ action: "switch", instance: reentry.id, mode: "https://example.com" }),
+        await c.handle(
+          ctrl({ action: "switch", instance: reentry.id, mode: "https://example.com" }),
         )
       )?.status,
       400,
     );
     assert.equal(
       (
-        await controller.handle(
-          request("/api/products", { name: "Cross origin" }, reentry.id, "https://example.com"),
+        await c.handle(
+          req("/api/products", { name: "Cross origin" }, reentry.id, "https://example.com"),
         )
       )?.status,
       403,
     );
   } finally {
-    await controller.close();
+    await c.close();
   }
   assert.equal(existsSync(demo.state), false);
 });
@@ -163,7 +148,7 @@ test("remembered manual E2E starts fresh; automated E2E enforces lock and hides 
   const manual = await createEnvironmentController({ origin: LOCAL_ORIGIN });
   try {
     const selected = await (await manual.handle(
-      control({ action: "start", mode: "e2e", instance: "expired" }),
+      ctrl({ action: "start", mode: "e2e", instance: "expired" }),
     ))!.json();
     assert.equal(selected.mode, "e2e");
     assert.equal(selected.locked, false);
@@ -171,37 +156,29 @@ test("remembered manual E2E starts fresh; automated E2E enforces lock and hides 
     await manual.close();
   }
   for (const ci of [false, true]) {
-    const controller = await createEnvironmentController({
-      origin: LOCAL_ORIGIN,
-      automated: true,
-      ci,
-    });
+    const c = await createEnvironmentController({ origin: LOCAL_ORIGIN, automated: true, ci });
     try {
-      const started = await (await controller.handle(control({ action: "start" })))!.json();
+      const started = await (await c.handle(ctrl({ action: "start" })))!.json();
       assert.equal(started.mode, "e2e");
       assert.equal(started.locked, true);
       assert.equal(started.visible, !ci);
       assert.equal(
-        (await controller.handle(control({ action: "switch", instance: started.id, mode: "prod" })))
-          ?.status,
+        (await c.handle(ctrl({ action: "switch", instance: started.id, mode: "prod" })))?.status,
         409,
       );
-      assert.equal(
-        (await controller.handle(control({ action: "start", mode: "demo" })))?.status,
-        409,
-      );
-      assert.equal((await controller.handle(request("/api/auth/me")))?.status, 401);
-      const f = controller.lockedFixture!;
-      for (const key of ["expired", "issuer", "audience"]) {
-        const req = request("/api/auth/me");
-        req.headers.set("Cf-Access-Jwt-Assertion", f.tokens[key]!);
-        assert.equal((await controller.handle(req))?.status, 401);
+      assert.equal((await c.handle(ctrl({ action: "start", mode: "demo" })))?.status, 409);
+      assert.equal((await c.handle(req("/api/auth/me")))?.status, 401);
+      const f = c.lockedFixture!;
+      for (const k of ["expired", "issuer", "audience"]) {
+        const r = req("/api/auth/me");
+        r.headers.set("Cf-Access-Jwt-Assertion", f.tokens[k]!);
+        assert.equal((await c.handle(r))?.status, 401);
       }
-      const req = request("/api/auth/me");
-      req.headers.set("Cf-Access-Jwt-Assertion", f.tokens[TEST_USERS[0]!]!);
-      assert.equal((await controller.handle(req))?.status, 200);
+      const ok = req("/api/auth/me");
+      ok.headers.set("Cf-Access-Jwt-Assertion", f.tokens[TEST_USERS[0]!]!);
+      assert.equal((await c.handle(ok))?.status, 200);
     } finally {
-      await controller.close();
+      await c.close();
     }
   }
 });

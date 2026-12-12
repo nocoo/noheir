@@ -14,8 +14,8 @@ import {
 } from "@nocoo/basalt/icons";
 import { useState, useTransition } from "react";
 import { updateContributionLog } from "@/app/actions/contribution-log-actions";
-import { SectionTitle } from "@/components/capital/unit-panel-primitives";
 import { ProductBadge } from "@/components/shared/colored-badge";
+import { SectionTitle } from "@/components/shared/ui-primitives";
 import type { ContributionOperationType, DomainContributionLog } from "@/domain/types";
 import { formatCurrencyFull } from "@/lib/chart-config";
 import { formatOperationDate } from "@/lib/local-date";

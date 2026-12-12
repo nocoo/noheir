@@ -16,7 +16,7 @@ import {
   pauseRecurringExpense,
   resumeRecurringExpense,
 } from "@/app/actions/recurring-expense-state-actions";
-import { CHART_TOKENS } from "@/lib/palette";
+import { chartTokenColor } from "@/components/shared/ui-primitives";
 import {
   deriveDisplayStatus,
   describeFrequency,
@@ -42,10 +42,6 @@ export interface RuleListProps {
   onActionSuccess?: () => void;
   className?: string;
 }
-
-const FALLBACK_COLOR = "hsl(var(--basalt-muted-foreground))";
-const tokenColor = (token?: string) =>
-  token && CHART_TOKENS.includes(token) ? `hsl(var(--${token}))` : FALLBACK_COLOR;
 
 const STATUS_META: Record<
   RecurringExpenseDisplayStatus,
@@ -145,7 +141,7 @@ export function RuleList({
               aria-hidden="true"
               data-testid={`rule-color-${rule.id}`}
               className="size-3 shrink-0 rounded-full"
-              style={{ backgroundColor: tokenColor(cat?.colorToken) }}
+              style={{ backgroundColor: chartTokenColor(cat?.colorToken) }}
             />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
