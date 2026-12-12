@@ -1,6 +1,7 @@
 import { LayerCard } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
 import { ChartTooltip } from "@nocoo/basalt/components/chart";
+import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import {
   Select,
@@ -9,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@nocoo/basalt/components/select";
+import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import {
   Table,
   TableBody,
@@ -52,11 +54,14 @@ interface AccountDetailClientProps {
   summary: AccountDetailSummary;
 }
 
-const TYPE_LABELS: Record<string, { label: string; color: string }> = {
-  income: { label: "收入", color: "text-income" },
-  expense: { label: "支出", color: "text-expense" },
-  transfer: { label: "转账", color: "text-blue-600" },
-  anchor: { label: "锚点", color: "text-basalt-muted-foreground" },
+const TYPE_META: Record<
+  string,
+  { label: string; color: string; tone: "success" | "danger" | "info" | "neutral" }
+> = {
+  income: { label: "收入", color: "text-income", tone: "success" },
+  expense: { label: "支出", color: "text-expense", tone: "danger" },
+  transfer: { label: "转账", color: "text-basalt-primary", tone: "info" },
+  anchor: { label: "锚点", color: "text-basalt-muted-foreground", tone: "neutral" },
 };
 
 export function AccountDetailClient({
@@ -71,16 +76,9 @@ export function AccountDetailClient({
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  const handleAccountChange = (account: string) => {
+  const updateParams = (mutate: (p: URLSearchParams) => void) => {
     const params = new URLSearchParams(searchParams.toString());
-    params.set("account", account);
-    navigate(`/account-detail?${params.toString()}`);
-  };
-
-  const handleCurrencyChange = (currency: string) => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("currency", currency);
-    params.delete("account");
+    mutate(params);
     navigate(`/account-detail?${params.toString()}`);
   };
 
@@ -97,7 +95,15 @@ export function AccountDetailClient({
         actions={
           <div className="flex items-center gap-2">
             {availableCurrencies.length > 1 && (
-              <Select value={selectedCurrency} onValueChange={handleCurrencyChange}>
+              <Select
+                value={selectedCurrency}
+                onValueChange={(cur) =>
+                  updateParams((p) => {
+                    p.set("currency", cur);
+                    p.delete("account");
+                  })
+                }
+              >
                 <SelectTrigger className="w-[100px]" aria-label="币种">
                   <SelectValue />
                 </SelectTrigger>
@@ -110,7 +116,10 @@ export function AccountDetailClient({
                 </SelectContent>
               </Select>
             )}
-            <Select value={selectedAccount} onValueChange={handleAccountChange}>
+            <Select
+              value={selectedAccount}
+              onValueChange={(acc) => updateParams((p) => p.set("account", acc))}
+            >
               <SelectTrigger className="w-[200px]">
                 <SelectValue placeholder="选择账户" />
               </SelectTrigger>
@@ -126,8 +135,7 @@ export function AccountDetailClient({
         }
       />
 
-      {/* Summary Stats */}
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <StatGrid columns={4}>
         <StatCard
           title="期初余额"
           value={formatCurrencyFull(summary.initialBalance)}
@@ -152,15 +160,14 @@ export function AccountDetailClient({
           icon={CreditCard}
           variant="expense"
         />
-      </div>
+      </StatGrid>
 
-      {/* Balance Line Chart */}
       <LayerCard>
-        <LayerCard.Header className="items-stretch flex-col gap-1.5">
-          <h3 className="text-lg font-semibold leading-none tracking-tight text-basalt-foreground">
+        <LayerCard.Header className="flex-col items-stretch gap-1">
+          <h3 className="text-basalt-foreground text-lg font-semibold leading-none tracking-tight">
             余额变化
           </h3>
-          <p className="text-sm text-basalt-muted-foreground">{selectedAccount} 的日均余额趋势</p>
+          <p className="text-basalt-muted-foreground text-sm">{selectedAccount} 的日均余额趋势</p>
         </LayerCard.Header>
         <LayerCard.Body className="min-h-0 flex-1">
           <div className="h-[350px]">
@@ -185,7 +192,10 @@ export function AccountDetailClient({
                     content={({ active, payload, label }) => {
                       if (!active || !payload?.length) return null;
                       return (
-                        <ChartTooltip className="text-basalt-sm" style={{ maxWidth: "none" }}>
+                        <ChartTooltip
+                          className="text-basalt-sm tabular-nums"
+                          style={{ maxWidth: "none" }}
+                        >
                           <p className="mb-1 font-medium">{label}</p>
                           {payload.map((entry) => (
                             <p key={String(entry.dataKey)} className="text-basalt-muted-foreground">
@@ -204,25 +214,25 @@ export function AccountDetailClient({
                     strokeWidth={2}
                     dot={false}
                     activeDot={{ r: 4 }}
+                    isAnimationActive={false}
                   />
                 </LineChart>
               </ResponsiveContainer>
             ) : (
-              <div className="text-basalt-muted-foreground flex h-full items-center justify-center">
-                暂无余额数据
-              </div>
+              <Empty icon={<CreditCard className="size-8" />} title="暂无余额数据" />
             )}
           </div>
         </LayerCard.Body>
       </LayerCard>
 
-      {/* Transaction Table */}
       <LayerCard>
-        <LayerCard.Header className="items-stretch flex-col gap-1.5">
-          <h3 className="text-lg font-semibold leading-none tracking-tight text-basalt-foreground">
+        <LayerCard.Header className="flex-col items-stretch gap-1">
+          <h3 className="text-basalt-foreground text-lg font-semibold leading-none tracking-tight">
             交易明细
           </h3>
-          <p className="text-sm text-basalt-muted-foreground">{displayEntries.length} 条记录</p>
+          <p className="text-basalt-muted-foreground text-sm tabular-nums">
+            {displayEntries.length} 条记录
+          </p>
         </LayerCard.Header>
         <LayerCard.Body className="min-h-0 flex-1">
           <div className="relative w-full overflow-x-auto">
@@ -238,15 +248,15 @@ export function AccountDetailClient({
               </TableHeader>
               <TableBody>
                 {displayEntries.map((entry) => {
-                  const typeInfo = TYPE_LABELS[entry.type] ?? {
+                  const typeInfo = TYPE_META[entry.type] ?? {
                     label: "支出",
                     color: "text-expense",
+                    tone: "danger" as const,
                   };
                   const isAnchor = entry.isAnchor === true;
-
                   return (
-                    <TableRow key={entry.id} className={cn(isAnchor && "bg-basalt-muted/50")}>
-                      <TableCell>{entry.date}</TableCell>
+                    <TableRow key={entry.id} className={isAnchor ? "bg-basalt-muted/50" : ""}>
+                      <TableCell className="tabular-nums">{entry.date}</TableCell>
                       <TableCell>
                         {isAnchor ? (
                           <Badge variant="outline">锚点</Badge>
@@ -258,17 +268,14 @@ export function AccountDetailClient({
                         )}
                       </TableCell>
                       <TableCell>
-                        <Badge
-                          tone={entry.type === "expense" ? "danger" : "neutral"}
-                          variant={entry.type === "income" ? "solid" : "soft"}
-                        >
-                          {typeInfo.label}
-                        </Badge>
+                        <Badge tone={typeInfo.tone}>{typeInfo.label}</Badge>
                       </TableCell>
-                      <TableCell className={cn("text-right font-medium", typeInfo.color)}>
+                      <TableCell
+                        className={cn("text-right font-medium tabular-nums", typeInfo.color)}
+                      >
                         {isAnchor ? "—" : formatCurrencyFull(entry.amount)}
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right tabular-nums">
                         {formatCurrencyFull(entry.balanceAfter)}
                       </TableCell>
                     </TableRow>

@@ -15,14 +15,19 @@ interface QualityClientProps {
   };
 }
 
-interface QualityCheck {
-  label: string;
-  status: "pass" | "warn" | "info";
-  detail: string;
-}
+type Status = "pass" | "warn" | "info";
+
+const STATUS_META: Record<
+  Status,
+  { label: string; tone: "success" | "warning" | "info"; icon: typeof Info; cls: string }
+> = {
+  pass: { label: "良好", tone: "success", icon: CheckCircle, cls: "text-basalt-success" },
+  warn: { label: "注意", tone: "warning", icon: AlertTriangle, cls: "text-basalt-warning" },
+  info: { label: "信息", tone: "info", icon: Info, cls: "text-basalt-primary" },
+};
 
 export function QualityClient({ metadata }: QualityClientProps) {
-  const checks: QualityCheck[] = [
+  const checks: { label: string; status: Status; detail: string }[] = [
     {
       label: "交易记录",
       status: metadata.transactionCount > 0 ? "pass" : "warn",
@@ -36,7 +41,7 @@ export function QualityClient({ metadata }: QualityClientProps) {
     {
       label: "数据年份覆盖",
       status: metadata.years.length >= 2 ? "pass" : "info",
-      detail: metadata.years.length > 0 ? `${metadata.years.join(", ")}` : "无年份数据",
+      detail: metadata.years.length > 0 ? metadata.years.join(", ") : "无年份数据",
     },
     {
       label: "账户多样性",
@@ -63,27 +68,6 @@ export function QualityClient({ metadata }: QualityClientProps) {
   const passCount = checks.filter((c) => c.status === "pass").length;
   const score = Math.round((passCount / checks.length) * 100);
 
-  const statusIcon = (status: QualityCheck["status"]) => {
-    switch (status) {
-      case "pass":
-        return <CheckCircle className="size-4 text-emerald-500" />;
-      case "warn":
-        return <AlertTriangle className="size-4 text-amber-500" />;
-      case "info":
-        return <Info className="size-4 text-blue-500" />;
-    }
-  };
-
-  const statusBadge = (status: QualityCheck["status"]) => {
-    const map = {
-      pass: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
-      warn: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
-      info: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
-    };
-    const labels = { pass: "良好", warn: "注意", info: "信息" };
-    return <Badge className={map[status] ?? ""}>{labels[status]}</Badge>;
-  };
-
   return (
     <div className="space-y-6">
       <PageHeader
@@ -96,50 +80,58 @@ export function QualityClient({ metadata }: QualityClientProps) {
         description="检查数据完整性与质量指标"
       />
 
-      {/* Score */}
       <LayerCard>
-        <LayerCard.Header className="items-stretch flex-col gap-1.5">
-          <h3 className="font-semibold leading-none tracking-tight text-basalt-foreground text-base">
+        <LayerCard.Header className="flex-col items-stretch gap-1">
+          <h3 className="text-basalt-foreground text-base font-semibold leading-none tracking-tight">
             质量评分
           </h3>
-          <p className="text-sm text-basalt-muted-foreground">基于数据完整度的综合评分</p>
+          <p className="text-basalt-muted-foreground text-sm">基于数据完整度的综合评分</p>
         </LayerCard.Header>
         <LayerCard.Body className="min-h-0 flex-1">
           <div className="flex items-center gap-4">
-            <div className="text-4xl font-bold">{score}%</div>
-            <Meter hideValue value={score} className="flex-1" aria-label="数据质量评分" />
+            <div className="text-4xl font-bold tabular-nums">{score}%</div>
+            <Meter
+              hideValue
+              value={score}
+              tone="auto"
+              className="flex-1"
+              aria-label="数据质量评分"
+            />
           </div>
-          <p className="text-basalt-muted-foreground mt-2 text-xs">
+          <p className="text-basalt-muted-foreground mt-2 text-xs tabular-nums">
             {passCount}/{checks.length} 项检查通过
           </p>
         </LayerCard.Body>
       </LayerCard>
 
-      {/* Checks */}
       <LayerCard>
-        <LayerCard.Header className="items-stretch flex-col gap-1.5">
-          <h3 className="font-semibold leading-none tracking-tight text-basalt-foreground text-base">
+        <LayerCard.Header className="flex-col items-stretch gap-1">
+          <h3 className="text-basalt-foreground text-base font-semibold leading-none tracking-tight">
             检查项目
           </h3>
         </LayerCard.Header>
-        <LayerCard.Body className="min-h-0 flex-1">
-          <div className="space-y-3">
-            {checks.map((check) => (
+        <LayerCard.Body className="min-h-0 flex-1 space-y-2.5">
+          {checks.map((check) => {
+            const meta = STATUS_META[check.status];
+            const Icon = meta.icon;
+            return (
               <div
                 key={check.label}
-                className="flex items-center justify-between rounded-lg border p-3"
+                className="border-basalt-border flex items-center justify-between rounded-lg border p-3"
               >
                 <div className="flex items-center gap-2">
-                  {statusIcon(check.status)}
+                  <Icon className={`size-4 ${meta.cls}`} />
                   <span className="text-sm font-medium">{check.label}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-basalt-muted-foreground text-xs">{check.detail}</span>
-                  {statusBadge(check.status)}
+                  <span className="text-basalt-muted-foreground text-xs tabular-nums">
+                    {check.detail}
+                  </span>
+                  <Badge tone={meta.tone}>{meta.label}</Badge>
                 </div>
               </div>
-            ))}
-          </div>
+            );
+          })}
         </LayerCard.Body>
       </LayerCard>
     </div>

@@ -1,13 +1,3 @@
-/**
- * Vertical history timeline for one capital unit (column 3 of the unit editor).
- *
- * Distinct from InvestmentTimeline, which is a forward-looking Gantt of the
- * product's lock/open cycles. This one renders what actually happened.
- *
- * Per-row pnl edits fire immediately rather than joining the staged commit set:
- * they amend history, they are not part of the pending change (docs/003 § 待确认 3).
- */
-
 import { Button } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
 import { Input } from "@nocoo/basalt/components/input";
@@ -38,20 +28,20 @@ const OPERATION_META: Record<
   invest: {
     label: "投入",
     icon: ArrowDownLeft,
-    dot: "bg-green-500",
-    text: "text-green-600 dark:text-green-400",
+    dot: "bg-basalt-success",
+    text: "text-basalt-success",
   },
   withdraw: {
     label: "取出",
     icon: ArrowUpRight,
-    dot: "bg-red-500",
-    text: "text-red-600 dark:text-red-400",
+    dot: "bg-basalt-destructive",
+    text: "text-basalt-destructive",
   },
   adjust: {
     label: "调整",
     icon: Settings2,
-    dot: "bg-blue-500",
-    text: "text-blue-600 dark:text-blue-400",
+    dot: "bg-basalt-primary",
+    text: "text-basalt-primary",
   },
 };
 
@@ -67,7 +57,6 @@ interface UnitLogTimelineProps {
   logs: DomainContributionLog[];
   loading: boolean;
   onRefresh: () => void;
-  /** Cap applied server-side; surfaced so a truncated view says so. */
   limit?: number;
 }
 
@@ -92,9 +81,7 @@ export function UnitLogTimeline({ logs, loading, onRefresh, limit = 500 }: UnitL
     startTransition(async () => {
       const result = await updateContributionLog(
         log.id,
-        {
-          pnl: trimmed === "" ? null : Number(trimmed),
-        },
+        { pnl: trimmed === "" ? null : Number(trimmed) },
         editing?.version,
       );
       if (result.success) {
@@ -131,10 +118,8 @@ export function UnitLogTimeline({ logs, loading, onRefresh, limit = 500 }: UnitL
         {totalPnl !== 0 && (
           <span
             className={cn(
-              "font-mono text-[11px] tabular-nums",
-              totalPnl > 0
-                ? "text-green-600 dark:text-green-400"
-                : "text-red-600 dark:text-red-400",
+              "font-mono text-basalt-xs tabular-nums",
+              totalPnl > 0 ? "text-basalt-success" : "text-basalt-destructive",
             )}
           >
             累计损益 {totalPnl > 0 ? "+" : ""}
@@ -156,8 +141,6 @@ export function UnitLogTimeline({ logs, loading, onRefresh, limit = 500 }: UnitL
 
             return (
               <li key={log.id} className={cn("space-y-1.5 py-3", log.isDeleted && "opacity-50")}>
-                {/* Row 1: what happened, when, and for how much. Kept on one
-                    line so the amount always lands at the right edge. */}
                 <div className="flex items-center gap-2">
                   <span className={cn("size-2 shrink-0 rounded-full", meta.dot)} />
                   <Icon className={cn("size-3.5 shrink-0", meta.text)} />
@@ -168,8 +151,8 @@ export function UnitLogTimeline({ logs, loading, onRefresh, limit = 500 }: UnitL
                   <span
                     className={cn(
                       "ml-auto shrink-0 font-mono text-xs tabular-nums",
-                      log.amount > 0 && "text-green-600 dark:text-green-400",
-                      log.amount < 0 && "text-red-600 dark:text-red-400",
+                      log.amount > 0 && "text-basalt-success",
+                      log.amount < 0 && "text-basalt-destructive",
                       log.amount === 0 && "text-basalt-muted-foreground",
                     )}
                   >
@@ -178,7 +161,6 @@ export function UnitLogTimeline({ logs, loading, onRefresh, limit = 500 }: UnitL
                   </span>
                 </div>
 
-                {/* Row 2: context and the pnl affordance, indented under the dot. */}
                 <div className="flex flex-wrap items-center gap-1.5 pl-4">
                   {(log.productName ?? log.product?.name) && (
                     <ProductBadge
@@ -236,9 +218,7 @@ export function UnitLogTimeline({ logs, loading, onRefresh, limit = 500 }: UnitL
                         <span
                           className={cn(
                             "font-mono tabular-nums",
-                            log.pnl >= 0
-                              ? "text-green-600 dark:text-green-400"
-                              : "text-red-600 dark:text-red-400",
+                            log.pnl >= 0 ? "text-basalt-success" : "text-basalt-destructive",
                           )}
                         >
                           {log.pnl > 0 ? "+" : ""}

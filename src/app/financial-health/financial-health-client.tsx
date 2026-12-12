@@ -32,51 +32,82 @@ interface FinancialHealthClientProps {
   monthlyData: MonthlyData[];
 }
 
-const gradeColors: Record<string, { text: string; bg: string; border: string }> = {
-  "A+": {
-    text: "text-basalt-primary",
-    bg: "bg-basalt-primary/10",
-    border: "border-basalt-primary",
-  },
-  A: { text: "text-basalt-primary", bg: "bg-basalt-primary/10", border: "border-basalt-primary" },
-  B: { text: "text-chart-2", bg: "bg-chart-2/10", border: "border-chart-2" },
-  C: { text: "text-yellow-600", bg: "bg-yellow-100", border: "border-yellow-600" },
-  D: {
-    text: "text-basalt-destructive",
-    bg: "bg-basalt-destructive/10",
-    border: "border-basalt-destructive",
-  },
+const GRADE_STYLE: Record<
+  string,
+  { text: string; tone: "success" | "info" | "warning" | "danger" }
+> = {
+  "A+": { text: "text-basalt-success", tone: "success" },
+  A: { text: "text-basalt-primary", tone: "info" },
+  B: { text: "text-basalt-primary", tone: "info" },
+  C: { text: "text-basalt-warning", tone: "warning" },
+  D: { text: "text-basalt-destructive", tone: "danger" },
 };
 
-const dimensionConfig = [
-  { key: "growth" as const, name: "成长性", icon: TrendingUp, max: 20 },
-  { key: "rigidity" as const, name: "刚性", icon: Shield, max: 25 },
-  { key: "quality" as const, name: "质量", icon: Target, max: 15 },
-  { key: "resilience" as const, name: "韧性", icon: Zap, max: 20 },
-  { key: "savings" as const, name: "储蓄力", icon: PiggyBank, max: 20 },
-];
-
-function getStatusBadge(score: number, max: number) {
-  const pct = (score / max) * 100;
-  if (pct >= 80) return { label: "优秀", tone: "neutral" as const, variant: "solid" as const };
-  if (pct >= 50) return { label: "一般", tone: "neutral" as const, variant: "soft" as const };
-  return { label: "需改善", tone: "danger" as const, variant: "soft" as const };
-}
+const DIMENSIONS = [
+  {
+    key: "growth" as const,
+    name: "成长性",
+    icon: TrendingUp,
+    max: 20,
+    tips: [
+      "支出增长快于收入，需要调整消费结构。",
+      "收入增速尚可，但需关注支出增长趋势。",
+      "收入增长势头良好，继续保持！",
+    ],
+  },
+  {
+    key: "rigidity" as const,
+    name: "刚性",
+    icon: Shield,
+    max: 25,
+    tips: [
+      "固定开支占比过高，灵活度不足，建议重新审视必要支出。",
+      "固定支出占比偏高，建议优化订阅和固定合同。",
+      "固定开支控制优秀，弹性空间充足。",
+    ],
+  },
+  {
+    key: "quality" as const,
+    name: "质量",
+    icon: Target,
+    max: 15,
+    tips: [
+      "收入过于依赖单一来源，风险较大。",
+      "收入来源较集中，建议拓展副业或投资收入。",
+      "收入来源多元化，抗风险能力强。",
+    ],
+  },
+  {
+    key: "resilience" as const,
+    name: "韧性",
+    icon: Zap,
+    max: 20,
+    tips: [
+      "现金流波动大，多个月份出现赤字。",
+      "偶有现金流压力，建议建立应急储备。",
+      "现金流稳定，安全边际充足。",
+    ],
+  },
+  {
+    key: "savings" as const,
+    name: "储蓄力",
+    icon: PiggyBank,
+    max: 20,
+    tips: [
+      "储蓄率过低或为负，建议优先保障基本储蓄。",
+      "储蓄率一般，建议制定明确的储蓄目标。",
+      "储蓄能力突出，财富积累良性循环。",
+    ],
+  },
+] as const;
 
 export function FinancialHealthClient({ healthResult, monthlyData }: FinancialHealthClientProps) {
   const { totalScore, maxScore, grade, dimensions } = healthResult;
-  const colors = gradeColors[grade] ??
-    gradeColors.D ?? {
-      text: "text-basalt-destructive",
-      bg: "bg-basalt-destructive/10",
-      border: "border-basalt-destructive",
-    };
+  const style = GRADE_STYLE[grade] ?? { text: "text-basalt-destructive", tone: "danger" as const };
   const scorePct = (totalScore / maxScore) * 100;
-
   const StatusIcon = scorePct >= 80 ? CheckCircle2 : scorePct >= 60 ? AlertCircle : XCircle;
 
-  // Build radar chart data
-  const radarData = dimensionConfig.map((dim) => ({
+  const radarData = DIMENSIONS.map((dim) => ({
     dimension: dim.name,
     score: dimensions[dim.key].score,
     fullMark: dim.max,
@@ -86,45 +117,41 @@ export function FinancialHealthClient({ healthResult, monthlyData }: FinancialHe
     <div className="space-y-6">
       <PageHeader title="财务健康分析" description="5维度反脆弱评估体系" />
 
-      {/* Overall Score Card */}
-      <LayerCard className={cn("border-2", colors.border)}>
-        <LayerCard.Body className="min-h-0 flex-1 flex items-center gap-6 pt-6">
-          <HeartPulse className={cn("size-12", colors.text)} />
+      <LayerCard>
+        <LayerCard.Body className="flex min-h-0 flex-1 items-center gap-5">
+          <HeartPulse className={cn("size-10 shrink-0", style.text)} />
           <div className="flex-1">
-            <h3 className="font-semibold leading-none tracking-tight text-basalt-foreground text-lg">
+            <h3 className="text-basalt-foreground text-lg font-semibold leading-none tracking-tight">
               综合评分
             </h3>
-            <p className="text-sm text-basalt-muted-foreground">
+            <p className="text-basalt-muted-foreground mt-1 text-sm">
               基于 {monthlyData.length} 个月数据评估
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <StatusIcon className={cn("size-8", colors.text)} />
-            <div className="text-right">
-              <p className={cn("text-3xl font-bold", colors.text)}>
+            <StatusIcon className={cn("size-7", style.text)} />
+            <div className="text-right tabular-nums">
+              <p className={cn("text-3xl font-bold", style.text)}>
                 {totalScore}
                 <span className="text-basalt-muted-foreground text-lg font-normal">
                   /{maxScore}
                 </span>
               </p>
-              <Badge className={cn(colors.bg, colors.text, "border-transparent")}>
-                等级 {grade}
-              </Badge>
+              <Badge tone={style.tone}>等级 {grade}</Badge>
             </div>
           </div>
         </LayerCard.Body>
       </LayerCard>
 
-      {/* Radar Chart */}
       <LayerCard>
-        <LayerCard.Header className="items-stretch flex-col gap-1.5">
-          <h3 className="text-lg font-semibold leading-none tracking-tight text-basalt-foreground">
+        <LayerCard.Header className="flex-col items-stretch gap-1">
+          <h3 className="text-basalt-foreground text-lg font-semibold leading-none tracking-tight">
             财务健康雷达图
           </h3>
-          <p className="text-sm text-basalt-muted-foreground">5维度综合评估，凹陷处代表短板</p>
+          <p className="text-basalt-muted-foreground text-sm">5维度综合评估，凹陷处代表短板</p>
         </LayerCard.Header>
         <LayerCard.Body className="min-h-0 flex-1">
-          <div className="h-[400px]">
+          <div className="h-[380px]">
             <ResponsiveContainer width="100%" height="100%">
               <RadarChart data={radarData}>
                 <PolarGrid />
@@ -134,15 +161,14 @@ export function FinancialHealthClient({ healthResult, monthlyData }: FinancialHe
                   content={({ active, payload }) => {
                     if (!active || !payload?.length) return null;
                     const data = payload[0]?.payload as
-                      | {
-                          dimension: string;
-                          score: number;
-                          fullMark: number;
-                        }
+                      | { dimension: string; score: number; fullMark: number }
                       | undefined;
                     if (!data) return null;
                     return (
-                      <ChartTooltip className="text-basalt-sm" style={{ maxWidth: "none" }}>
+                      <ChartTooltip
+                        className="text-basalt-sm tabular-nums"
+                        style={{ maxWidth: "none" }}
+                      >
                         <p className="font-medium">{data.dimension}</p>
                         <p className="text-basalt-muted-foreground">
                           {data.score} / {data.fullMark} 分
@@ -158,6 +184,7 @@ export function FinancialHealthClient({ healthResult, monthlyData }: FinancialHe
                   fill="hsl(var(--chart-1))"
                   fillOpacity={0.3}
                   strokeWidth={2}
+                  isAnimationActive={false}
                 />
               </RadarChart>
             </ResponsiveContainer>
@@ -165,53 +192,46 @@ export function FinancialHealthClient({ healthResult, monthlyData }: FinancialHe
         </LayerCard.Body>
       </LayerCard>
 
-      {/* Dimension Detail Cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {dimensionConfig.map((dim) => {
+        {DIMENSIONS.map((dim) => {
           const result = dimensions[dim.key];
-          const status = getStatusBadge(result.score, result.maxScore);
-          const Icon = dim.icon;
           const pct = (result.score / result.maxScore) * 100;
-          const interpretation = result.details.interpretation;
-          const borderColor =
-            pct >= 80
-              ? "border-l-basalt-success"
-              : pct >= 50
-                ? "border-l-amber-500"
-                : "border-l-basalt-destructive";
-          const iconColor =
-            pct >= 80
+          const level = pct >= 80 ? 2 : pct >= 50 ? 1 : 0;
+          const tone = level === 2 ? "success" : level === 1 ? "warning" : "danger";
+          const iconClass =
+            level === 2
               ? "text-basalt-success"
-              : pct >= 50
-                ? "text-amber-500"
+              : level === 1
+                ? "text-basalt-warning"
                 : "text-basalt-destructive";
+          const Icon = dim.icon;
 
           return (
-            <LayerCard key={dim.key} className={cn("border-l-4", borderColor)}>
-              <LayerCard.Header className="items-stretch flex-col gap-1.5 pb-3">
+            <LayerCard key={dim.key}>
+              <LayerCard.Header className="flex-col items-stretch gap-1 pb-2">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-semibold leading-none tracking-tight text-basalt-foreground flex items-center gap-2 text-base">
-                    <Icon className={cn("size-5", iconColor)} />
+                  <h3 className="text-basalt-foreground flex items-center gap-2 text-base font-semibold leading-none tracking-tight">
+                    <Icon className={cn("size-5", iconClass)} />
                     {dim.name}
                   </h3>
-                  <span className="text-basalt-muted-foreground text-sm font-medium">
+                  <span className="text-basalt-muted-foreground text-sm font-medium tabular-nums">
                     {result.score}/{result.maxScore}
                   </span>
                 </div>
               </LayerCard.Header>
               <LayerCard.Body className="min-h-0 flex-1 space-y-3">
-                <Meter hideValue value={pct} size="lg" aria-label={`${dim.name}评分`} />
+                <Meter hideValue value={pct} tone={tone} size="lg" aria-label={`${dim.name}评分`} />
                 <div className="flex items-center gap-2">
-                  <Badge tone={status.tone} variant={status.variant}>
-                    {status.label}
+                  <Badge tone={tone}>
+                    {level === 2 ? "优秀" : level === 1 ? "一般" : "需改善"}
                   </Badge>
-                  <span className="text-basalt-muted-foreground text-sm">{interpretation}</span>
+                  <span className="text-basalt-muted-foreground text-sm">
+                    {result.details.interpretation}
+                  </span>
                 </div>
-                <div className="flex items-start gap-2 rounded-md p-3">
+                <div className="bg-basalt-muted/40 flex items-start gap-2 rounded-md p-3">
                   <Info className="text-basalt-muted-foreground mt-0.5 size-4 shrink-0" />
-                  <p className="text-basalt-muted-foreground text-xs">
-                    {getRecommendation(dim.key, pct)}
-                  </p>
+                  <p className="text-basalt-muted-foreground text-xs">{dim.tips[level]}</p>
                 </div>
               </LayerCard.Body>
             </LayerCard>
@@ -220,38 +240,4 @@ export function FinancialHealthClient({ healthResult, monthlyData }: FinancialHe
       </div>
     </div>
   );
-}
-
-function getRecommendation(
-  dimension: (typeof dimensionConfig)[number]["key"],
-  scorePct: number,
-): string {
-  if (scorePct >= 80) {
-    const excellent: Record<string, string> = {
-      growth: "收入增长势头良好，继续保持！",
-      rigidity: "固定开支控制优秀，弹性空间充足。",
-      quality: "收入来源多元化，抗风险能力强。",
-      resilience: "现金流稳定，安全边际充足。",
-      savings: "储蓄能力突出，财富积累良性循环。",
-    };
-    return excellent[dimension] ?? "";
-  }
-  if (scorePct >= 50) {
-    const moderate: Record<string, string> = {
-      growth: "收入增速尚可，但需关注支出增长趋势。",
-      rigidity: "固定支出占比偏高，建议优化订阅和固定合同。",
-      quality: "收入来源较集中，建议拓展副业或投资收入。",
-      resilience: "偶有现金流压力，建议建立应急储备。",
-      savings: "储蓄率一般，建议制定明确的储蓄目标。",
-    };
-    return moderate[dimension] ?? "";
-  }
-  const poor: Record<string, string> = {
-    growth: "支出增长快于收入，需要调整消费结构。",
-    rigidity: "固定开支占比过高，灵活度不足，建议重新审视必要支出。",
-    quality: "收入过于依赖单一来源，风险较大。",
-    resilience: "现金流波动大，多个月份出现赤字。",
-    savings: "储蓄率过低或为负，建议优先保障基本储蓄。",
-  };
-  return poor[dimension] ?? "";
 }

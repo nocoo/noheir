@@ -20,17 +20,14 @@ export function SettingsClient({ preferences }: SettingsClientProps) {
   const revalidator = useRevalidator();
   const [isPending, startTransition] = useTransition();
   const [baseVersion, setBaseVersion] = useState(preferences.version);
-
-  // Savings rate settings
   const [savingsTarget, setSavingsTarget] = useState(preferences.savingsRateTarget);
-
-  // Return rate settings
   const [minReturnRate, setMinReturnRate] = useState(preferences.minReturnRate);
   const [maxReturnRate, setMaxReturnRate] = useState(preferences.maxReturnRate);
-
   const [expectedReturnRate, setExpectedReturnRate] = useState(preferences.expectedReturnRate);
 
   const savingsRateTone = getSavingsRateTone(savingsTarget);
+  const lowPct = Math.min(Math.max((minReturnRate / 15) * 100, 0), 100);
+  const highPct = Math.min(Math.max((maxReturnRate / 15) * 100, lowPct), 100);
 
   const handleSave = () => {
     startTransition(async () => {
@@ -83,12 +80,13 @@ export function SettingsClient({ preferences }: SettingsClientProps) {
           <Link to="/balance-anchors">余额锚点</Link>
         </Button>
       </div>
+
       <LayerCard>
-        <LayerCard.Header className="items-stretch flex-col gap-1.5">
-          <h3 className="font-semibold leading-none tracking-tight text-basalt-foreground text-base">
+        <LayerCard.Header className="flex-col items-stretch gap-1">
+          <h3 className="text-basalt-foreground text-base font-semibold leading-none tracking-tight">
             预期年化收益率
           </h3>
-          <p className="text-sm text-basalt-muted-foreground">财务规划假设，不代表投资承诺。</p>
+          <p className="text-basalt-muted-foreground text-sm">财务规划假设，不代表投资承诺。</p>
         </LayerCard.Header>
         <LayerCard.Body className="min-h-0 flex-1">
           <Field label="预期年化收益率 (%)" htmlFor="expected-return">
@@ -104,20 +102,22 @@ export function SettingsClient({ preferences }: SettingsClientProps) {
           </Field>
         </LayerCard.Body>
       </LayerCard>
-      {/* Savings Rate Settings */}
+
       <LayerCard>
-        <LayerCard.Header className="items-stretch flex-col gap-1.5">
-          <h3 className="font-semibold leading-none tracking-tight text-basalt-foreground flex items-center gap-2 text-base">
+        <LayerCard.Header className="flex-col items-stretch gap-1">
+          <h3 className="text-basalt-foreground flex items-center gap-2 text-base font-semibold leading-none tracking-tight">
             <Target className="size-4" />
             目标储蓄率
           </h3>
-          <p className="text-sm text-basalt-muted-foreground">设置每月的储蓄目标比例</p>
+          <p className="text-basalt-muted-foreground text-sm">设置每月的储蓄目标比例</p>
         </LayerCard.Header>
         <LayerCard.Body className="min-h-0 flex-1 space-y-4">
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <Label>目标储蓄率</Label>
-              <span className="text-basalt-primary text-2xl font-bold">{savingsTarget}%</span>
+              <span className="text-basalt-primary text-2xl font-bold tabular-nums">
+                {savingsTarget}%
+              </span>
             </div>
             <Slider
               value={[savingsTarget]}
@@ -127,7 +127,7 @@ export function SettingsClient({ preferences }: SettingsClientProps) {
               step={5}
               className="w-full"
             />
-            <div className="text-basalt-muted-foreground flex justify-between text-xs">
+            <div className="text-basalt-muted-foreground flex justify-between text-xs tabular-nums">
               <span>0%</span>
               <span>25%</span>
               <span>50%</span>
@@ -143,7 +143,7 @@ export function SettingsClient({ preferences }: SettingsClientProps) {
                 savingsRateTone === "high"
                   ? "text-income"
                   : savingsRateTone === "ok"
-                    ? "text-yellow-600 dark:text-yellow-400"
+                    ? "text-basalt-warning"
                     : "text-expense",
               )}
             >
@@ -153,23 +153,21 @@ export function SettingsClient({ preferences }: SettingsClientProps) {
         </LayerCard.Body>
       </LayerCard>
 
-      {/* Return Rate Settings */}
       <LayerCard>
-        <LayerCard.Header className="items-stretch flex-col gap-1.5">
-          <h3 className="font-semibold leading-none tracking-tight text-basalt-foreground flex items-center gap-2 text-base">
+        <LayerCard.Header className="flex-col items-stretch gap-1">
+          <h3 className="text-basalt-foreground flex items-center gap-2 text-base font-semibold leading-none tracking-tight">
             <TrendingUp className="size-4" />
             收益率范围
           </h3>
-          <p className="text-sm text-basalt-muted-foreground">
+          <p className="text-basalt-muted-foreground text-sm">
             设置理财产品收益率的合理范围，用于识别过低或过高的收益率
           </p>
         </LayerCard.Header>
         <LayerCard.Body className="min-h-0 flex-1 space-y-6">
-          {/* Min Return Rate */}
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <Label>保底收益率 (%)</Label>
-              <span className="text-amber-600 dark:text-amber-400 text-sm font-medium">
+              <span className="text-basalt-warning text-sm font-medium tabular-nums">
                 {minReturnRate.toFixed(2)}%
               </span>
             </div>
@@ -182,16 +180,15 @@ export function SettingsClient({ preferences }: SettingsClientProps) {
             />
             <div className="text-basalt-muted-foreground flex justify-between text-xs">
               <span>0%</span>
-              <span>低于此值显示为黄色警告</span>
+              <span>低于此值显示警告</span>
               <span>10%</span>
             </div>
           </div>
 
-          {/* Max Return Rate */}
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <Label>风险收益率阈值 (%)</Label>
-              <span className="text-rose-600 dark:text-rose-400 text-sm font-medium">
+              <span className="text-basalt-destructive text-sm font-medium tabular-nums">
                 {maxReturnRate.toFixed(2)}%
               </span>
             </div>
@@ -204,47 +201,49 @@ export function SettingsClient({ preferences }: SettingsClientProps) {
             />
             <div className="text-basalt-muted-foreground flex justify-between text-xs">
               <span>0%</span>
-              <span>高于此值显示为红色风险</span>
+              <span>高于此值显示风险</span>
               <span>15%</span>
             </div>
           </div>
 
-          {/* Visual Range Display */}
-          <div className="mt-6 space-y-3 rounded-lg p-4">
-            <p className="text-sm font-medium">收益率范围可视化:</p>
-            <div className="relative h-8 overflow-hidden rounded-md bg-gradient-to-r from-amber-200 via-emerald-200 to-rose-200 dark:from-amber-900/30 dark:via-emerald-900/30 dark:to-rose-900/30">
-              {/* Min marker */}
+          <div className="bg-basalt-muted/40 space-y-3 rounded-lg p-4">
+            <p className="text-sm font-medium">收益率范围可视化</p>
+            <div className="relative flex h-6 overflow-hidden rounded-md">
+              <div className="bg-basalt-warning/30 h-full" style={{ width: `${lowPct}%` }} />
               <div
-                className="absolute top-0 bottom-0 w-0.5 bg-amber-600 dark:bg-amber-400"
-                style={{ left: `${(minReturnRate / 15) * 100}%` }}
-              >
-                <div className="absolute -top-1 left-1/2 size-3 -translate-x-1/2 rounded-full bg-amber-600 dark:bg-amber-400" />
-              </div>
-              {/* Max marker */}
+                className="bg-basalt-success/30 h-full"
+                style={{ width: `${Math.max(highPct - lowPct, 0)}%` }}
+              />
               <div
-                className="absolute top-0 bottom-0 w-0.5 bg-rose-600 dark:bg-rose-400"
-                style={{ left: `${(maxReturnRate / 15) * 100}%` }}
-              >
-                <div className="absolute -top-1 left-1/2 size-3 -translate-x-1/2 rounded-full bg-rose-600 dark:bg-rose-400" />
-              </div>
+                className="bg-basalt-destructive/30 h-full"
+                style={{ width: `${Math.max(100 - highPct, 0)}%` }}
+              />
+              <div
+                className="bg-basalt-warning absolute top-0 bottom-0 w-0.5"
+                style={{ left: `${lowPct}%` }}
+              />
+              <div
+                className="bg-basalt-destructive absolute top-0 bottom-0 w-0.5"
+                style={{ left: `${highPct}%` }}
+              />
             </div>
-            <div className="text-basalt-muted-foreground flex justify-between text-xs">
+            <div className="text-basalt-muted-foreground flex justify-between text-xs tabular-nums">
               <span>0%</span>
               <span>15%</span>
             </div>
-            <div className="grid grid-cols-3 gap-2 text-xs">
-              <div className="flex items-center gap-1">
-                <div className="size-2 rounded-full bg-amber-600 dark:bg-amber-400" />
+            <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
+              <div className="flex items-center gap-1.5">
+                <span className="bg-basalt-warning size-2 rounded-full" />
                 <span>过低: &lt;{minReturnRate.toFixed(2)}%</span>
               </div>
-              <div className="flex items-center gap-1">
-                <div className="size-2 rounded-full bg-emerald-600 dark:bg-emerald-400" />
+              <div className="flex items-center gap-1.5">
+                <span className="bg-basalt-success size-2 rounded-full" />
                 <span>
                   正常: {minReturnRate.toFixed(2)}% - {maxReturnRate.toFixed(2)}%
                 </span>
               </div>
-              <div className="flex items-center gap-1">
-                <div className="size-2 rounded-full bg-rose-600 dark:bg-rose-400" />
+              <div className="flex items-center gap-1.5">
+                <span className="bg-basalt-destructive size-2 rounded-full" />
                 <span>风险: &gt;{maxReturnRate.toFixed(2)}%</span>
               </div>
             </div>
@@ -252,7 +251,6 @@ export function SettingsClient({ preferences }: SettingsClientProps) {
         </LayerCard.Body>
       </LayerCard>
 
-      {/* Save */}
       <div className="flex justify-end">
         <Button onClick={handleSave} disabled={isPending}>
           <Save className="mr-2 size-4" />

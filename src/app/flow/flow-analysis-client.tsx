@@ -1,5 +1,6 @@
-import { LayerCard } from "@nocoo/basalt";
+import { LayerCard, Meter } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
+import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nocoo/basalt/components/tabs";
 import { ArrowRight, ArrowRightLeft } from "@nocoo/basalt/icons";
@@ -17,31 +18,19 @@ interface FlowAnalysisClientProps {
   expenseFlows: FlowNode[];
 }
 
-const INCOME_COLORS = [
-  "bg-emerald-500",
-  "bg-emerald-400",
-  "bg-emerald-300",
-  "bg-teal-500",
-  "bg-teal-400",
-];
-
-const EXPENSE_COLORS = ["bg-rose-500", "bg-rose-400", "bg-rose-300", "bg-red-500", "bg-red-400"];
-
-function FlowList({ flows, colors }: { flows: FlowNode[]; colors: string[] }) {
+function FlowList({ flows, tone }: { flows: FlowNode[]; tone: "success" | "danger" }) {
   const maxValue = flows[0]?.value ?? 1;
 
   if (flows.length === 0) {
-    return <div className="text-basalt-muted-foreground py-8 text-center text-sm">暂无数据</div>;
+    return <Empty icon={<ArrowRightLeft className="size-8" />} title="暂无资金流向数据" />;
   }
 
   return (
-    <div className="space-y-2">
-      {flows.map((flow, index) => {
-        const widthPct = Math.max((flow.value / maxValue) * 100, 5);
-        const colorClass = colors[index % colors.length] ?? colors[0] ?? "bg-gray-400";
-
+    <div className="space-y-3">
+      {flows.map((flow) => {
+        const pct = Math.max((flow.value / maxValue) * 100, 4);
         return (
-          <div key={`${flow.source}-${flow.target}`} className="space-y-1">
+          <div key={`${flow.source}-${flow.target}`} className="space-y-1.5">
             <div className="flex items-center justify-between text-sm">
               <div className="flex items-center gap-2">
                 <Badge variant="outline" className="text-xs">
@@ -52,14 +41,15 @@ function FlowList({ flows, colors }: { flows: FlowNode[]; colors: string[] }) {
                   {flow.target}
                 </Badge>
               </div>
-              <span className="font-medium">{formatCurrencyFull(flow.value)}</span>
+              <span className="font-medium tabular-nums">{formatCurrencyFull(flow.value)}</span>
             </div>
-            <div className="bg-basalt-muted h-2 overflow-hidden rounded-full">
-              <div
-                className={`h-full rounded-full ${colorClass}`}
-                style={{ width: `${widthPct}%` }}
-              />
-            </div>
+            <Meter
+              hideValue
+              value={pct}
+              tone={tone}
+              size="sm"
+              aria-label={`${flow.source} 到 ${flow.target}`}
+            />
           </div>
         );
       })}
@@ -68,7 +58,7 @@ function FlowList({ flows, colors }: { flows: FlowNode[]; colors: string[] }) {
 }
 
 export function FlowAnalysisClient({ incomeFlows, expenseFlows }: FlowAnalysisClientProps) {
-  const [tab, setTab] = useState<string>("income");
+  const [tab, setTab] = useState("income");
 
   return (
     <div className="space-y-6">
@@ -82,13 +72,12 @@ export function FlowAnalysisClient({ incomeFlows, expenseFlows }: FlowAnalysisCl
         description="可视化资金从来源到分类的流向分布"
       />
 
-      {/* Flow Chart */}
       <LayerCard>
-        <LayerCard.Header className="items-stretch flex-col gap-1.5">
-          <h3 className="text-lg font-semibold leading-none tracking-tight text-basalt-foreground">
+        <LayerCard.Header className="flex-col items-stretch gap-1">
+          <h3 className="text-basalt-foreground text-lg font-semibold leading-none tracking-tight">
             资金流向
           </h3>
-          <p className="text-sm text-basalt-muted-foreground">
+          <p className="text-basalt-muted-foreground text-sm">
             展示账户到分类、分类到子分类的资金流向
           </p>
         </LayerCard.Header>
@@ -99,10 +88,10 @@ export function FlowAnalysisClient({ incomeFlows, expenseFlows }: FlowAnalysisCl
               <TabsTrigger value="expense">支出流向 ({expenseFlows.length})</TabsTrigger>
             </TabsList>
             <TabsContent value="income" className="pt-4">
-              <FlowList flows={incomeFlows} colors={INCOME_COLORS} />
+              <FlowList flows={incomeFlows} tone="success" />
             </TabsContent>
             <TabsContent value="expense" className="pt-4">
-              <FlowList flows={expenseFlows} colors={EXPENSE_COLORS} />
+              <FlowList flows={expenseFlows} tone="danger" />
             </TabsContent>
           </Tabs>
         </LayerCard.Body>

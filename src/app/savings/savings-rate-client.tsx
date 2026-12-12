@@ -1,7 +1,7 @@
 import { LayerCard } from "@nocoo/basalt";
-import { Badge } from "@nocoo/basalt/components/badge";
 import { ChartTooltip } from "@nocoo/basalt/components/chart";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
+import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import { PiggyBank, Target, TrendingDown, TrendingUp, Wallet } from "@nocoo/basalt/icons";
 import {
   Bar,
@@ -15,9 +15,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { StatCard } from "@/components/shared/stat-card";
 import type { SavingsRateChartPoint, SavingsRateSummary } from "@/domain/dashboard/savings-rate";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
-import { cn } from "@/lib/utils";
 
 interface SavingsRateClientProps {
   chartData: SavingsRateChartPoint[];
@@ -33,19 +33,12 @@ export function SavingsRateClient({
   summary,
   targetSavingsRate,
 }: SavingsRateClientProps) {
-  const savingsRateStatus =
+  const rateVariant =
     summary.annualSavingsRate >= targetSavingsRate + 5
-      ? "exceeded"
+      ? "income"
       : summary.annualSavingsRate >= targetSavingsRate
-        ? "met"
-        : "below";
-
-  const savingsRateColorClass =
-    savingsRateStatus === "below"
-      ? "text-basalt-destructive"
-      : savingsRateStatus === "met"
-        ? "text-basalt-primary"
-        : "text-basalt-success";
+        ? "primary"
+        : "expense";
 
   return (
     <div className="space-y-6">
@@ -59,103 +52,43 @@ export function SavingsRateClient({
         description="月度储蓄率趋势和累计储蓄"
       />
 
-      {/* Summary Stats */}
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <LayerCard
-          className={cn(
-            "border-l-4",
-            savingsRateStatus === "below" && "border-l-basalt-destructive",
-            savingsRateStatus === "met" && "border-l-basalt-primary",
-            savingsRateStatus === "exceeded" && "border-l-basalt-success",
-          )}
-        >
-          <LayerCard.Body className="min-h-0 flex-1 flex items-center justify-between">
-            <div className="min-w-0 flex-1">
-              <p className="text-basalt-muted-foreground text-xs">年度储蓄率</p>
-              <div className="flex items-baseline gap-2">
-                <p className={cn("text-xl font-bold", savingsRateColorClass)}>
-                  {summary.annualSavingsRate.toFixed(1)}%
-                </p>
-                <Badge
-                  tone={summary.savingsRateDiff >= 0 ? "neutral" : "danger"}
-                  variant={summary.savingsRateDiff >= 0 ? "solid" : "soft"}
-                  className="text-xs"
-                >
-                  {summary.savingsRateDiff >= 0 ? "+" : ""}
-                  {summary.savingsRateDiff.toFixed(1)}%
-                </Badge>
-              </div>
-              <p className="text-basalt-muted-foreground mt-1 text-xs">
-                目标: {targetSavingsRate}%
-              </p>
-            </div>
-            <Target
-              className={cn(
-                "size-7 shrink-0 opacity-40",
-                savingsRateStatus === "below" && "text-basalt-destructive",
-                savingsRateStatus === "met" && "text-basalt-primary",
-                savingsRateStatus === "exceeded" && "text-basalt-success",
-              )}
-            />
-          </LayerCard.Body>
-        </LayerCard>
-        <LayerCard className="border-l-4 border-l-basalt-primary">
-          <LayerCard.Body className="min-h-0 flex-1 flex items-center justify-between">
-            <div className="min-w-0 flex-1">
-              <p className="text-basalt-muted-foreground text-xs">累计储蓄</p>
-              <p className="text-basalt-primary text-xl font-bold">
-                {formatCurrencyFull(summary.totalSavings)}
-              </p>
-              <div className="mt-1 flex items-center gap-1">
-                <Badge
-                  tone={summary.savingsGap >= 0 ? "neutral" : "danger"}
-                  variant={summary.savingsGap >= 0 ? "solid" : "soft"}
-                  className="text-xs"
-                >
-                  {summary.savingsGap >= 0 ? "+" : ""}
-                  {formatCurrencyFull(Math.abs(summary.savingsGap))}
-                </Badge>
-                <span className="text-basalt-muted-foreground text-xs">
-                  {summary.savingsGap >= 0 ? "超额" : "还差"}
-                </span>
-              </div>
-            </div>
-            <Wallet className="text-basalt-primary size-7 shrink-0 opacity-40" />
-          </LayerCard.Body>
-        </LayerCard>
-        <LayerCard className="border-l-4 border-l-basalt-success">
-          <LayerCard.Body className="min-h-0 flex-1 flex items-center justify-between">
-            <div className="min-w-0 flex-1">
-              <p className="text-basalt-muted-foreground text-xs">最佳月份</p>
-              <p className="text-lg font-semibold">{summary.bestMonth?.month ?? "—"}</p>
-              <p className="text-basalt-success text-sm">
-                {summary.bestMonth?.savingsRate.toFixed(1) ?? "0"}%
-              </p>
-            </div>
-            <TrendingUp className="text-basalt-success size-7 shrink-0 opacity-40" />
-          </LayerCard.Body>
-        </LayerCard>
-        <LayerCard className="border-l-4 border-l-basalt-destructive">
-          <LayerCard.Body className="min-h-0 flex-1 flex items-center justify-between">
-            <div className="min-w-0 flex-1">
-              <p className="text-basalt-muted-foreground text-xs">待改善月份</p>
-              <p className="text-lg font-semibold">{summary.worstMonth?.month ?? "—"}</p>
-              <p className="text-basalt-destructive text-sm">
-                {summary.worstMonth?.savingsRate.toFixed(1) ?? "0"}%
-              </p>
-            </div>
-            <TrendingDown className="text-basalt-destructive size-7 shrink-0 opacity-40" />
-          </LayerCard.Body>
-        </LayerCard>
-      </div>
+      <StatGrid columns={4}>
+        <StatCard
+          title="年度储蓄率"
+          value={`${summary.annualSavingsRate.toFixed(1)}%`}
+          subtitle={`目标 ${targetSavingsRate}% · ${summary.savingsRateDiff >= 0 ? "+" : ""}${summary.savingsRateDiff.toFixed(1)}%`}
+          icon={Target}
+          variant={rateVariant}
+        />
+        <StatCard
+          title="累计储蓄"
+          value={formatCurrencyFull(summary.totalSavings)}
+          subtitle={`${summary.savingsGap >= 0 ? "超额" : "还差"} ${formatCurrencyFull(Math.abs(summary.savingsGap))}`}
+          icon={Wallet}
+          variant={summary.savingsGap >= 0 ? "primary" : "expense"}
+        />
+        <StatCard
+          title="最佳月份"
+          value={summary.bestMonth?.month ?? "—"}
+          subtitle={`${summary.bestMonth?.savingsRate.toFixed(1) ?? "0.0"}%`}
+          icon={TrendingUp}
+          variant="income"
+        />
+        <StatCard
+          title="待改善月份"
+          value={summary.worstMonth?.month ?? "—"}
+          subtitle={`${summary.worstMonth?.savingsRate.toFixed(1) ?? "0.0"}%`}
+          icon={TrendingDown}
+          variant="expense"
+        />
+      </StatGrid>
 
-      {/* Chart */}
       <LayerCard>
-        <LayerCard.Header className="items-stretch flex-col gap-1.5">
-          <h3 className="text-lg font-semibold leading-none tracking-tight text-basalt-foreground">
+        <LayerCard.Header className="flex-col items-stretch gap-1">
+          <h3 className="text-basalt-foreground text-lg font-semibold leading-none tracking-tight">
             月度储蓄率趋势
           </h3>
-          <p className="text-sm text-basalt-muted-foreground">柱状图为储蓄额，折线为储蓄率</p>
+          <p className="text-basalt-muted-foreground text-sm">柱状图为储蓄额，折线为储蓄率</p>
         </LayerCard.Header>
         <LayerCard.Body className="min-h-0 flex-1">
           <div className="h-[350px]">
@@ -185,19 +118,17 @@ export function SavingsRateClient({
                   content={({ active, payload, label }) => {
                     if (!active || !payload?.length) return null;
                     return (
-                      <ChartTooltip className="text-basalt-sm" style={{ maxWidth: "none" }}>
+                      <ChartTooltip
+                        className="text-basalt-sm tabular-nums"
+                        style={{ maxWidth: "none" }}
+                      >
                         <p className="mb-1 font-medium">{label}</p>
                         {payload.map((entry) => {
                           const key = String(entry.dataKey ?? "");
                           const val = Number(entry.value ?? 0);
                           if (key === "savingsRate") {
                             return (
-                              <p
-                                key={key}
-                                style={{
-                                  color: val >= 0 ? INCOME_HEX : EXPENSE_HEX,
-                                }}
-                              >
+                              <p key={key} style={{ color: val >= 0 ? INCOME_HEX : EXPENSE_HEX }}>
                                 储蓄率: {val.toFixed(1)}%
                               </p>
                             );
@@ -245,7 +176,13 @@ export function SavingsRateClient({
                     position: "insideTopRight",
                   }}
                 />
-                <Bar yAxisId="right" dataKey="savings" opacity={0.6} radius={[4, 4, 0, 0]}>
+                <Bar
+                  yAxisId="right"
+                  dataKey="savings"
+                  opacity={0.6}
+                  radius={[4, 4, 0, 0]}
+                  isAnimationActive={false}
+                >
                   {chartData.map((entry, index) => (
                     <Cell
                       // biome-ignore lint/suspicious/noArrayIndexKey: recharts Cell binds to data position
@@ -260,12 +197,9 @@ export function SavingsRateClient({
                   dataKey="savingsRate"
                   stroke="hsl(var(--chart-1))"
                   strokeWidth={3}
-                  dot={{
-                    fill: "hsl(var(--chart-1))",
-                    strokeWidth: 2,
-                    r: 4,
-                  }}
+                  dot={{ fill: "hsl(var(--chart-1))", strokeWidth: 2, r: 4 }}
                   activeDot={{ r: 6, fill: "hsl(var(--chart-1))" }}
+                  isAnimationActive={false}
                 />
               </ComposedChart>
             </ResponsiveContainer>
