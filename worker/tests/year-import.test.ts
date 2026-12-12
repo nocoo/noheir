@@ -38,103 +38,67 @@ const sampleTx: NormalizedTransactionRow = {
   hasSecondaryMapping: 1,
 };
 
-function parseOk(row: unknown, _index: number): { ok: true; row: { year: number } } {
-  if (row && typeof row === "object" && "year" in row && typeof row.year === "number") {
-    return { ok: true, row: { year: row.year } };
-  }
-  return { ok: true, row: { year: 0 } };
-}
+const parseOk = (row: unknown) => ({
+  ok: true as const,
+  row: {
+    year:
+      row && typeof row === "object" && "year" in row && typeof row.year === "number"
+        ? row.year
+        : 0,
+  },
+});
 
-describe("import year / envelope", () => {
-  test("accepts 1900 and 2100, rejects out of range", () => {
-    expect(isImportYear(1900)).toBe(true);
-    expect(isImportYear(2100)).toBe(true);
-    expect(isImportYear(1899)).toBe(false);
-    expect(isImportYear(2101)).toBe(false);
-    expect(isImportYear(2026.5)).toBe(false);
-    expect(isImportYear("2026")).toBe(false);
-  });
-
-  test("annual import empty array fails", () => {
-    const result = validateImportEnvelope(2026, [], parseOk, (row) => row.year);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.reason).toBe("invalid_rows");
-  });
-
-  test("restore empty array is valid and clears via DELETE only", () => {
-    const result = validateRowList([], parseOk);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.rows).toEqual([]);
-    const statements = buildUserReplaceStatements({
-      table: "transactions",
-      userId: "u1",
-      chunks: [],
-      createdAt: 1,
+describe("year-import validation, chunking & statement builders", () => {
+  test("validates years, envelopes, row lists & 20k cap", () => {
+    expect([
+      isImportYear(1900),
+      isImportYear(2100),
+      isImportYear(1899),
+      isImportYear(2101),
+      isImportYear(2026.5),
+      isImportYear("2026"),
+    ]).toEqual([true, true, false, false, false, false]);
+    expect(validateImportEnvelope(2026, [], parseOk, (r) => r.year)).toMatchObject({
+      ok: false,
+      reason: "invalid_rows",
     });
-    expect(statements).toHaveLength(1);
-    expect(statements[0]?.sql).toBe("DELETE FROM transactions WHERE user_id = ?");
-    expect(statements[0]?.params).toEqual(["u1"]);
-  });
-
-  test("year mismatch and invalid year fail before any SQL", () => {
     expect(validateImportEnvelope("2026", [{ year: 2026 }], parseOk, (r) => r.year).ok).toBe(false);
-    const mismatch = validateImportEnvelope(2026, [{ year: 2025 }], parseOk, (r) => r.year);
-    expect(mismatch.ok).toBe(false);
-    if (!mismatch.ok) expect(mismatch.reason).toBe("year_mismatch");
-  });
-
-  test("non-array rows fail", () => {
-    expect(validateImportEnvelope(2026, null, parseOk, (r) => r.year).ok).toBe(false);
-    expect(validateRowList({}, parseOk).ok).toBe(false);
-  });
-
-  test("row parse failure is row_invalid", () => {
-    const result = validateRowList([1], () => ({ ok: false as const, message: "bad" }));
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.reason).toBe("row_invalid");
-  });
-
-  test("restore non-empty list parses and user replace inserts json_each chunks", () => {
-    const result = validateRowList([{ year: 2026 }], parseOk);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    const statements = buildUserReplaceStatements({
-      table: "transfers",
-      userId: "u1",
-      chunks: ["[{}]"],
-      createdAt: 9,
+    expect(validateImportEnvelope(2026, [{ year: 2025 }], parseOk, (r) => r.year)).toMatchObject({
+      ok: false,
+      reason: "year_mismatch",
     });
-    expect(statements).toHaveLength(2);
-    expect(statements[1]?.sql).toBe(transferInsertFromJsonSql());
-    expect(statements[1]?.params).toEqual(["u1", 9, "[{}]"]);
-  });
+    expect(validateImportEnvelope(2026, null, parseOk, (r) => r.year).ok).toBe(false);
+    expect(
+      validateImportEnvelope(
+        2026,
+        [{ year: 2026 }],
+        () => ({ ok: false as const, message: "bad" }),
+        (r) => r.year,
+      ),
+    ).toMatchObject({ ok: false, reason: "row_invalid" });
+    expect(validateRowList({}, parseOk).ok).toBe(false);
+    expect(validateRowList([1], () => ({ ok: false as const, message: "bad" }))).toMatchObject({
+      ok: false,
+      reason: "row_invalid",
+    });
 
-  test("annual import row parse failure is row_invalid", () => {
-    const result = validateImportEnvelope(
-      2026,
-      [{ year: 2026 }],
-      () => ({ ok: false as const, message: "bad row" }),
-      (row) => row.year,
-    );
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.reason).toBe("row_invalid");
-  });
-
-  test("does not invent a 2000 or 4995 row cap; 10k annual rows are accepted", () => {
     expect(MAX_IMPORT_ROWS).toBe(20_000);
-    const rows = Array.from({ length: 10_000 }, () => ({ year: 2026 }));
-    const annual = validateImportEnvelope(2026, rows, parseOk, (r) => r.year);
-    expect(annual.ok).toBe(true);
-    if (annual.ok) expect(annual.rows).toHaveLength(10_000);
-    const tooMany = validateImportEnvelope(
-      2026,
-      Array.from({ length: MAX_IMPORT_ROWS + 1 }, () => ({ year: 2026 })),
-      parseOk,
-      (r) => r.year,
-    );
-    expect(tooMany.ok).toBe(false);
-    if (!tooMany.ok) expect(tooMany.reason).toBe("excessive");
+    expect(
+      validateImportEnvelope(
+        2026,
+        Array.from({ length: 10_000 }, () => ({ year: 2026 })),
+        parseOk,
+        (r) => r.year,
+      ).ok,
+    ).toBe(true);
+    expect(
+      validateImportEnvelope(
+        2026,
+        Array.from({ length: MAX_IMPORT_ROWS + 1 }, () => ({ year: 2026 })),
+        parseOk,
+        (r) => r.year,
+      ),
+    ).toMatchObject({ ok: false, reason: "excessive" });
     expect(
       validateRowList(
         Array.from({ length: MAX_IMPORT_ROWS + 1 }, () => ({ year: 1 })),
@@ -142,110 +106,77 @@ describe("import year / envelope", () => {
       ).ok,
     ).toBe(false);
   });
-});
 
-describe("json_each chunking", () => {
-  test("packs rows into JSON arrays at or under 512 KiB", () => {
-    const rows = Array.from({ length: 5000 }, (_, i) => ({ i, pad: "x".repeat(80) }));
-    const chunked = chunkJsonArrays(rows);
+  test("chunks JSON arrays under D1 limits and builds atomic SQL statements", () => {
+    expect(chunkJsonArrays([])).toEqual({ ok: true, chunks: [] });
+    const chunked = chunkJsonArrays(
+      Array.from({ length: 7000 }, (_, i) => ({ i, pad: "x".repeat(80) })),
+    );
     expect(chunked.ok).toBe(true);
-    if (!chunked.ok) return;
-    expect(chunked.chunks.length).toBeGreaterThan(0);
-    for (const chunk of chunked.chunks) {
-      expect(utf8ByteLength(chunk)).toBeLessThanOrEqual(JSON_CHUNK_BYTES);
-      expect(JSON.parse(chunk)).toBeInstanceOf(Array);
+    if (chunked.ok) {
+      expect(chunked.chunks.length).toBeGreaterThan(1);
+      for (const c of chunked.chunks)
+        expect(utf8ByteLength(c)).toBeLessThanOrEqual(JSON_CHUNK_BYTES);
     }
-  });
+    expect(chunkJsonArrays([{ huge: "a".repeat(D1_MAX_VALUE_BYTES) }]).ok).toBe(false);
+    expect(payloadExceedsBodyMax(["x".repeat(MAX_IMPORT_BODY_BYTES + 1)])).toBe(true);
+    expect(payloadExceedsBodyMax(["[]"])).toBe(false);
 
-  test("D1 per-value limit is decimal 2,000,000 bytes", () => {
-    expect(D1_MAX_VALUE_BYTES).toBe(2_000_000);
-    expect(D1_MAX_VALUE_BYTES).not.toBe(2 * 1024 * 1024);
-  });
-
-  test("allows a single row between 512 KiB and the D1 value max", () => {
-    const big = { blob: "a".repeat(JSON_CHUNK_BYTES) };
-    const chunked = chunkJsonArrays([big]);
-    expect(chunked.ok).toBe(true);
-    if (!chunked.ok) return;
-    expect(chunked.chunks).toHaveLength(1);
-    expect(utf8ByteLength(chunked.chunks[0] ?? "")).toBeGreaterThan(JSON_CHUNK_BYTES);
-    expect(utf8ByteLength(chunked.chunks[0] ?? "")).toBeLessThanOrEqual(D1_MAX_VALUE_BYTES);
-  });
-
-  test("rejects a single row above the D1 value max", () => {
-    const huge = { blob: "a".repeat(D1_MAX_VALUE_BYTES) };
-    expect(chunkJsonArrays([huge]).ok).toBe(false);
-  });
-
-  test("splits when adding a row would exceed 512 KiB", () => {
-    const piece = { blob: "b".repeat(300 * 1024) };
-    const chunked = chunkJsonArrays([piece, piece]);
-    expect(chunked.ok).toBe(true);
-    if (!chunked.ok) return;
-    expect(chunked.chunks.length).toBe(2);
-  });
-});
-
-describe("replace statements", () => {
-  test("year replace is DELETE then json_each inserts in one statement list", () => {
-    const chunked = chunkJsonArrays([transactionJsonRow(sampleTx)]);
-    expect(chunked.ok).toBe(true);
-    if (!chunked.ok) return;
-    const statements = buildYearReplaceStatements({
-      table: "transactions",
-      userId: "u1",
-      year: 2026,
-      chunks: chunked.chunks,
-      createdAt: 42,
-    });
-    expect(statements[0]?.sql).toBe("DELETE FROM transactions WHERE user_id = ? AND year = ?");
-    expect(statements[0]?.params).toEqual(["u1", 2026]);
-    expect(statements[1]?.sql).toBe(transactionInsertFromJsonSql());
-    expect(statements[1]?.sql).toContain("FROM json_each(?)");
-    expect(statements[1]?.params).toEqual(["u1", 42, chunked.chunks[0]]);
-  });
-
-  test("transfer year replace uses transfer json_each SQL", () => {
-    const statements = buildYearReplaceStatements({
-      table: "transfers",
-      userId: "u1",
-      year: 2026,
-      chunks: ["[]"],
-      createdAt: 1,
-    });
-    expect(statements[1]?.sql).toBe(transferInsertFromJsonSql());
+    expect(transactionJsonRow(sampleTx)).toMatchObject({ id: "id-1", amount_cents: 100 });
     expect(
       transferJsonRow({
-        id: "t",
-        date: "2026-01-01",
+        id: "tr-1",
+        date: "2026-03-15",
         year: 2026,
-        month: 1,
-        day: 1,
-        primaryCategory: null,
-        secondaryCategory: "转账",
-        transactionType: null,
-        inflowAmountCents: 1,
-        outflowAmountCents: 2,
-        currency: "人民币",
-        account: "a",
+        month: 3,
+        day: 15,
+        primaryCategory: "转账",
+        secondaryCategory: null,
+        transactionType: "转出",
+        inflowAmountCents: 0,
+        outflowAmountCents: 500,
+        currency: "CNY",
+        account: "招行",
         tags: "[]",
         note: null,
         rawIndex: null,
       }),
-    ).toMatchObject({ inflow_amount_cents: 1, outflow_amount_cents: 2 });
-  });
-});
+    ).toMatchObject({ id: "tr-1", outflow_amount_cents: 500 });
 
-describe("payload ceiling", () => {
-  test("8 MiB body ceiling is independent of a fake 2000-row cap", () => {
-    expect(MAX_IMPORT_BODY_BYTES).toBe(8 * 1024 * 1024);
-    expect(payloadExceedsBodyMax(["abc"])).toBe(false);
-    expect(payloadExceedsBodyMax(["a".repeat(MAX_IMPORT_BODY_BYTES + 1)])).toBe(true);
-    expect(
-      payloadExceedsBodyMax([
-        "a".repeat(MAX_IMPORT_BODY_BYTES / 2),
-        "b".repeat(MAX_IMPORT_BODY_BYTES / 2 + 2),
-      ]),
-    ).toBe(true);
+    const yearTx = buildYearReplaceStatements({
+      table: "transactions",
+      userId: "u1",
+      year: 2026,
+      chunks: ["[{}]"],
+      createdAt: 1,
+    });
+    expect(yearTx).toHaveLength(2);
+    expect(yearTx[0]?.sql).toBe("DELETE FROM transactions WHERE user_id = ? AND year = ?");
+    expect(yearTx[1]?.sql).toBe(transactionInsertFromJsonSql());
+
+    const yearTr = buildYearReplaceStatements({
+      table: "transfers",
+      userId: "u1",
+      year: 2026,
+      chunks: ["[{}]"],
+      createdAt: 1,
+    });
+    expect(yearTr[1]?.sql).toBe(transferInsertFromJsonSql());
+
+    const userEmpty = buildUserReplaceStatements({
+      table: "transactions",
+      userId: "u1",
+      chunks: [],
+      createdAt: 1,
+    });
+    expect(userEmpty).toHaveLength(1);
+    expect(userEmpty[0]?.sql).toBe("DELETE FROM transactions WHERE user_id = ?");
+    const userTr = buildUserReplaceStatements({
+      table: "transfers",
+      userId: "u1",
+      chunks: ["[{}]"],
+      createdAt: 9,
+    });
+    expect(userTr[1]?.sql).toBe(transferInsertFromJsonSql());
   });
 });

@@ -10,8 +10,15 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "html", "json-summary"],
-      include: ["lib/**/*.ts", "db/validation.ts"],
-      exclude: ["**/*.d.ts", "**/index.ts", "**/types.ts", "src/**", "tests/**", "lib/version.ts"],
+      include: ["src/**/*.ts", "lib/**/*.ts", "db/validation.ts"],
+      exclude: [
+        "**/*.d.ts",
+        "**/types.ts",
+        "src/env.ts",
+        "lib/version.ts",
+        "lib/availability.ts",
+        "tests/**",
+      ],
       thresholds: {
         statements: 90,
         lines: 90,

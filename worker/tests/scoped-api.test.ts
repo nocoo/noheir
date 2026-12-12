@@ -4,35 +4,12 @@ import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import workerApp, { type AppEnv } from "../src/index";
 import { beginApiRequest, createHumanApi, createMachineApi, problem } from "../src/scoped-api";
+import { createD1Harness } from "./d1-harness";
 
 let sqlite: Database.Database;
 let app: Hono<AppEnv>;
 let d1: D1Database;
 const env = { SITE_URL: "https://noheir.test", DB: undefined as unknown as D1Database };
-function statement(sql: string, values: unknown[] = []): D1PreparedStatement {
-  const execute = () => {
-    const stmt = sqlite.prepare(sql);
-    const results = stmt.reader ? stmt.all(...values) : [];
-    const changes = stmt.reader ? 0 : stmt.run(...values).changes;
-    return { success: true, results, meta: { changes } };
-  };
-  return {
-    bind: (...params: unknown[]) => statement(sql, params),
-    all: async () => execute(),
-    run: async () => execute(),
-    first: async (column?: string) => {
-      const row = sqlite.prepare(sql).get(...values) as Record<string, unknown> | undefined;
-      return (column ? row?.[column] : row) ?? null;
-    },
-    raw: async () =>
-      sqlite
-        .prepare(sql)
-        .raw()
-        .all(...values),
-    _execute: execute,
-    _sql: sql,
-  } as unknown as D1PreparedStatement;
-}
 function request(path: string, method = "GET", body?: unknown, token?: string, headers = {}) {
   return app.request(
     `https://noheir.test${path}`,
@@ -68,24 +45,9 @@ const tx = {
   tags: ["a", "a%b"],
 };
 beforeEach(() => {
-  sqlite = new Database(":memory:");
-  sqlite.pragma("foreign_keys = ON");
-  const directory = new URL("../db/migrations/", import.meta.url);
-  for (const name of readdirSync(directory)
-    .filter((name) => name.endsWith(".sql"))
-    .sort()) {
-    sqlite.exec(readFileSync(new URL(name, directory), "utf8"));
-  }
-  sqlite.exec(
-    "INSERT INTO users(id,email,provider_account_id) VALUES('owner','owner@test','google-owner'),('other','other@test','google-other')",
-  );
-  d1 = {
-    prepare: statement,
-    batch: async (statements: D1PreparedStatement[]) =>
-      sqlite.transaction(() =>
-        statements.map((s) => (s as unknown as { _execute: () => unknown })._execute()),
-      )(),
-  } as D1Database;
+  const harness = createD1Harness();
+  sqlite = harness.sqlite;
+  d1 = harness.d1;
   env.DB = d1;
   app = new Hono<AppEnv>();
   app.use("*", async (c, next) => {
