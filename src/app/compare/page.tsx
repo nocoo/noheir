@@ -1,5 +1,4 @@
 import { LayerCard } from "@nocoo/basalt";
-import { ChartTooltip } from "@nocoo/basalt/components/chart";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nocoo/basalt/components/tabs";
@@ -18,9 +17,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
+import { ChartTip, PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
 import { buildMonthVsMonthData, buildYearVsYearData } from "@/domain/dashboard/metrics";
-import type { MonthlyData } from "@/domain/types";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { MONTH_NAMES } from "@/lib/constants";
 import { financeApi } from "@/lib/finance-api";
@@ -28,13 +26,7 @@ import { chart, withAlpha } from "@/lib/palette";
 import { workerDbClient } from "@/lib/worker-db-client";
 import { summaryToMonthlyData } from "../loader-helpers";
 
-export interface CompareLoaderData {
-  yearlyMonthlyData: Record<number, MonthlyData[]>;
-  availableYears: number[];
-  targetSavingsRate: number;
-}
-
-export async function compareLoader(): Promise<CompareLoaderData> {
+export async function compareLoader() {
   const [metadata, settingsResult] = await Promise.all([
     workerDbClient.getMetadata(),
     financeApi.getFinancialPreferences(),
@@ -60,7 +52,7 @@ const TARGET_COLOR = chart.amber;
 
 export default function ComparePage() {
   const { yearlyMonthlyData, availableYears, targetSavingsRate } =
-    useLoaderData<CompareLoaderData>();
+    useLoaderData<typeof compareLoader>();
   const descYears = useMemo(() => [...availableYears].sort((a, b) => b - a), [availableYears]);
   const [yearA, setYearA] = useState(descYears[1] ?? descYears[0] ?? 2024);
   const [yearB, setYearB] = useState(descYears[0] ?? 2025);
@@ -359,7 +351,7 @@ function ComparisonChart({
           <Tooltip
             content={({ active, payload, label }) =>
               active && payload?.length ? (
-                <ChartTooltip className="text-basalt-sm" style={{ maxWidth: "none" }}>
+                <ChartTip>
                   <p className="mb-1 font-medium">{label}</p>
                   {payload.map((entry) => {
                     const key = String(entry.dataKey ?? "");
@@ -371,7 +363,7 @@ function ComparisonChart({
                         : SAVINGS_COLOR
                       : String(entry.color ?? "");
                     return (
-                      <p key={key} className="tabular-nums" style={{ color }}>
+                      <p key={key} style={{ color }}>
                         {isRate
                           ? `${key === "savingsRateA" && yearA ? `${yearA} ` : key === "savingsRateB" && yearB ? `${yearB} ` : ""}储蓄率: ${val.toFixed(1)}%`
                           : `${entry.name}: ${formatCurrencyFull(val)}`}
@@ -379,12 +371,12 @@ function ComparisonChart({
                     );
                   })}
                   <p
-                    className="mt-1 border-t border-basalt-border/50 pt-1 tabular-nums"
+                    className="mt-1 border-t border-basalt-border/50 pt-1"
                     style={{ color: TARGET_COLOR }}
                   >
                     目标储蓄率: {targetSavingsRate}%
                   </p>
-                </ChartTooltip>
+                </ChartTip>
               ) : null
             }
           />

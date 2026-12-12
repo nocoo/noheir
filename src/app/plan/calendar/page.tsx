@@ -27,19 +27,7 @@ import {
 } from "@/lib/recurring-expense";
 import { workerDbClient } from "@/lib/worker-db-client";
 
-export interface PlanCalendarLoaderData {
-  categories: Array<{
-    id: string;
-    version: number;
-    name: string;
-    colorToken: string;
-    sortOrder: number;
-  }>;
-  rules: RecurrenceRule[];
-  today: string;
-}
-
-export async function planCalendarLoader(): Promise<PlanCalendarLoaderData> {
+export async function planCalendarLoader() {
   if (!FEATURE_PLAN_CALENDAR)
     throw data({ message: "Page not found" }, { status: 404, statusText: "Not Found" });
   const [catRes, ruleRes] = await Promise.all([
@@ -86,7 +74,7 @@ const ruleToFormInitial = (r: RecurrenceRule): RecurringExpenseFormInitial => ({
 });
 
 export default function PlanCalendarPage() {
-  const { rules, categories, today: todayIso } = useLoaderData<PlanCalendarLoaderData>();
+  const { rules, categories, today: todayIso } = useLoaderData<typeof planCalendarLoader>();
   const revalidator = useRevalidator();
   const [viewMonth, setViewMonth] = useState(() => monthStartFromIso(todayIso));
   const [selectedDay, setSelectedDay] = useState<string | null>(null);

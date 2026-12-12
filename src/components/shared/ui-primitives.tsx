@@ -12,6 +12,7 @@ import {
   Label,
   LayerCard,
 } from "@nocoo/basalt";
+import { ChartTooltip } from "@nocoo/basalt/components/chart";
 import {
   Select,
   SelectContent,
@@ -19,11 +20,60 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@nocoo/basalt/components/select";
-import { TableHead, TableSortableHeader } from "@nocoo/basalt/components/table";
+import { Table, TableHead, TableSortableHeader } from "@nocoo/basalt/components/table";
+import { toast } from "@nocoo/basalt/components/toast";
 import { Check, ChevronsUpDown, XIcon } from "@nocoo/basalt/icons";
-import { type ComponentType, type ReactNode, useState } from "react";
+import { type ComponentType, type ReactNode, useState, useTransition } from "react";
 import { CHART_TOKENS } from "@/lib/palette";
 import { cn } from "@/lib/utils";
+
+export function useSort<T extends string>(col: T, dir: "asc" | "desc" = "asc") {
+  const [sort, setSort] = useState<{ col: T; dir: "asc" | "desc" }>({ col, dir });
+  const toggleSort = (next: T) =>
+    setSort((s) =>
+      s.col === next
+        ? { col: next, dir: s.dir === "asc" ? "desc" : "asc" }
+        : { col: next, dir: "asc" },
+    );
+  return { sort, toggleSort };
+}
+
+export function useRunAction(revalidate: () => void) {
+  const [isPending, startTransition] = useTransition();
+  const run = <T = unknown>(
+    op: () => Promise<{ success: boolean; data?: T; error?: string }>,
+    okMsg?: string | ((data: T) => string),
+    onSuccess?: () => void,
+  ) =>
+    startTransition(async () => {
+      const res = await op();
+      if (res.success) {
+        const msg = typeof okMsg === "function" ? okMsg(res.data as T) : okMsg;
+        if (msg) toast.success(msg);
+        revalidate();
+        onSuccess?.();
+      } else {
+        toast.danger(res.error ?? "操作失败");
+      }
+    });
+  return { isPending, run };
+}
+
+export function ChartTip({ children }: { children: ReactNode }) {
+  return (
+    <ChartTooltip className="text-basalt-sm tabular-nums" style={{ maxWidth: "none" }}>
+      {children}
+    </ChartTooltip>
+  );
+}
+
+export function TableScroll({ children }: { children: ReactNode }) {
+  return (
+    <div className="relative w-full overflow-x-auto">
+      <Table>{children}</Table>
+    </div>
+  );
+}
 
 export function ModalClose() {
   return (

@@ -12,42 +12,6 @@ export const RECURRING_EXPENSE_STATUSES = ["active", "paused", "ended"] as const
 export type RecurringExpenseStatus = (typeof RECURRING_EXPENSE_STATUSES)[number];
 export type RecurringExpenseDisplayStatus = RecurringExpenseStatus | "expired";
 
-export interface RecurringExpenseRow {
-  version: number;
-  id: string;
-  userId: string;
-  name: string;
-  categoryId: string | null;
-  amountCents: number;
-  currency: string;
-  account: string | null;
-  frequency: string;
-  interval: number;
-  dayOfMonth: number | null;
-  monthOfYear: number | null;
-  weekday: number | null;
-  startDate: string;
-  endDate: string | null;
-  status: string;
-  endedAt: string | null;
-  note: string | null;
-  categoryName?: string | null;
-  colorToken?: string | null;
-  createdAt?: number;
-  updatedAt?: number;
-}
-
-export interface CategoryRow {
-  version: number;
-  id: string;
-  userId: string;
-  name: string;
-  colorToken: string;
-  sortOrder: number;
-  createdAt?: number;
-  updatedAt?: number;
-}
-
 export interface RecurrenceRule {
   version: number;
   id: string;
@@ -77,6 +41,20 @@ export interface ExpenseCategory {
   colorToken: string;
   sortOrder: number;
 }
+
+export type RecurringExpenseRow = Omit<RecurrenceRule, "frequency" | "status"> & {
+  frequency: string;
+  status: string;
+  categoryName?: string | null;
+  colorToken?: string | null;
+  createdAt?: string | number | Date;
+  updatedAt?: string | number | Date;
+};
+
+export type CategoryRow = ExpenseCategory & {
+  createdAt?: string | number | Date;
+  updatedAt?: string | number | Date;
+};
 
 export interface RecurrenceRuleView extends RecurrenceRule {
   categoryName: string | null;

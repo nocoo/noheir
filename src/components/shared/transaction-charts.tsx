@@ -1,8 +1,6 @@
 import { Button } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
-import { ChartTooltip } from "@nocoo/basalt/components/chart";
 import {
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -32,7 +30,7 @@ import {
   YAxis,
 } from "recharts";
 import { LabelBadge } from "@/components/shared/colored-badge";
-import { SectionCard, SelectField } from "@/components/shared/ui-primitives";
+import { ChartTip, SectionCard, SelectField, TableScroll } from "@/components/shared/ui-primitives";
 import type { MonthlyData } from "@/domain/types";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { chart } from "@/lib/palette";
@@ -132,15 +130,12 @@ export function MonthlyTrendChart({
             <Tooltip
               content={({ active, payload, label }) =>
                 active && payload?.length ? (
-                  <ChartTooltip
-                    className="text-basalt-sm tabular-nums"
-                    style={{ maxWidth: "none" }}
-                  >
+                  <ChartTip>
                     <p className="font-medium">{label}</p>
                     <p className="text-basalt-muted-foreground">
                       {labelText}: {formatCurrencyFull(Number(payload[0]?.value ?? 0))}
                     </p>
-                  </ChartTooltip>
+                  </ChartTip>
                 ) : null
               }
             />
@@ -237,17 +232,14 @@ export function CategoryDistributionChart({
             <Tooltip
               content={({ active, payload }) =>
                 active && payload?.length ? (
-                  <ChartTooltip
-                    className="text-basalt-sm tabular-nums"
-                    style={{ maxWidth: "none" }}
-                  >
+                  <ChartTip>
                     <p className="font-medium">
                       {String((payload[0]?.payload as { name?: string })?.name ?? "")}
                     </p>
                     <p style={{ color: tooltipColor }}>
                       金额: {formatCurrencyFull(Number(payload[0]?.value ?? 0))}
                     </p>
-                  </ChartTooltip>
+                  </ChartTip>
                 ) : null
               }
             />
@@ -332,16 +324,13 @@ export function AccountDistributionChart({
                 if (!active || !payload?.length) return null;
                 const d = payload[0]?.payload as AccountChartData | undefined;
                 return (
-                  <ChartTooltip
-                    className="text-basalt-sm tabular-nums"
-                    style={{ maxWidth: "none" }}
-                  >
+                  <ChartTip>
                     <p className="font-medium">{d?.name}</p>
                     <p className="text-basalt-muted-foreground">
                       金额: {formatCurrencyFull(Number(payload[0]?.value ?? 0))}
                       {d?.percentage ? ` (${d.percentage.toFixed(1)}%)` : ""}
                     </p>
-                  </ChartTooltip>
+                  </ChartTip>
                 );
               }}
             />
@@ -582,54 +571,52 @@ export function TopTransactionsTable({
       }
       {...(description ? { description } : {})}
     >
-      <div className="relative w-full overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-16">排名</TableHead>
-              <TableHead>日期</TableHead>
-              <TableHead>一级分类</TableHead>
-              <TableHead>二级分类</TableHead>
-              <TableHead>三级分类</TableHead>
-              <TableHead className="hidden xl:table-cell">账户</TableHead>
-              <TableHead>备注</TableHead>
-              <TableHead className="text-right">金额</TableHead>
+      <TableScroll>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-16">排名</TableHead>
+            <TableHead>日期</TableHead>
+            <TableHead>一级分类</TableHead>
+            <TableHead>二级分类</TableHead>
+            <TableHead>三级分类</TableHead>
+            <TableHead className="hidden xl:table-cell">账户</TableHead>
+            <TableHead>备注</TableHead>
+            <TableHead className="text-right">金额</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {transactions.map((t, index) => (
+            <TableRow key={t.id}>
+              <TableCell className="font-medium tabular-nums">
+                {index < 3 ? (
+                  <Badge tone={RANK_TONES[index] ?? "neutral"}>#{index + 1}</Badge>
+                ) : (
+                  <span className="text-basalt-muted-foreground">#{index + 1}</span>
+                )}
+              </TableCell>
+              <TableCell className="text-basalt-sm tabular-nums">{t.date}</TableCell>
+              <TableCell>
+                <LabelBadge label={t.primaryCategory} />
+              </TableCell>
+              <TableCell>
+                {t.secondaryCategory && <LabelBadge label={t.secondaryCategory} />}
+              </TableCell>
+              <TableCell>
+                <LabelBadge label={t.tertiaryCategory} />
+              </TableCell>
+              <TableCell className="hidden text-basalt-muted-foreground xl:table-cell">
+                {t.account}
+              </TableCell>
+              <TableCell className="text-basalt-sm text-basalt-muted-foreground">
+                {t.description ?? "-"}
+              </TableCell>
+              <TableCell className={cn("text-right font-semibold tabular-nums", colorClass)}>
+                {formatCurrencyFull(t.amount)}
+              </TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {transactions.map((t, index) => (
-              <TableRow key={t.id}>
-                <TableCell className="font-medium tabular-nums">
-                  {index < 3 ? (
-                    <Badge tone={RANK_TONES[index] ?? "neutral"}>#{index + 1}</Badge>
-                  ) : (
-                    <span className="text-basalt-muted-foreground">#{index + 1}</span>
-                  )}
-                </TableCell>
-                <TableCell className="text-basalt-sm tabular-nums">{t.date}</TableCell>
-                <TableCell>
-                  <LabelBadge label={t.primaryCategory} />
-                </TableCell>
-                <TableCell>
-                  {t.secondaryCategory && <LabelBadge label={t.secondaryCategory} />}
-                </TableCell>
-                <TableCell>
-                  <LabelBadge label={t.tertiaryCategory} />
-                </TableCell>
-                <TableCell className="hidden text-basalt-muted-foreground xl:table-cell">
-                  {t.account}
-                </TableCell>
-                <TableCell className="text-basalt-sm text-basalt-muted-foreground">
-                  {t.description ?? "-"}
-                </TableCell>
-                <TableCell className={cn("text-right font-semibold tabular-nums", colorClass)}>
-                  {formatCurrencyFull(t.amount)}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+          ))}
+        </TableBody>
+      </TableScroll>
     </SectionCard>
   );
 }

@@ -25,10 +25,10 @@ import {
   Wallet,
   XCircle,
 } from "@nocoo/basalt/icons";
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { useLoaderData, useNavigate, useRevalidator } from "react-router";
 import { clearAllData, exportBackup, restoreBackup } from "@/app/actions";
-import { PageTitle, SectionCard } from "@/components/shared/ui-primitives";
+import { PageTitle, SectionCard, useRunAction } from "@/components/shared/ui-primitives";
 import {
   buildDataHealthMetrics,
   buildDataSummary,
@@ -41,12 +41,7 @@ import { toDomainTransaction, toDomainTransfer } from "@/lib/transaction-mappers
 import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";
 
-export interface ManageLoaderData {
-  dataSummary: ReturnType<typeof buildDataSummary>;
-  healthMetrics: ReturnType<typeof buildDataHealthMetrics>;
-}
-
-export async function manageLoader(): Promise<ManageLoaderData> {
+export async function manageLoader() {
   const metadata = await workerDbClient.getMetadata();
   const perYear = await Promise.all(
     metadata.years.map(async (year) => {
@@ -71,13 +66,13 @@ export async function manageLoader(): Promise<ManageLoaderData> {
 }
 
 export default function ManagePage() {
-  const { dataSummary, healthMetrics } = useLoaderData<ManageLoaderData>();
+  const { dataSummary, healthMetrics } = useLoaderData<typeof manageLoader>();
   const revalidator = useRevalidator();
   const navigate = useNavigate();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<"idle" | "export" | "import">("idle");
   const [clearOpen, setClearOpen] = useState(false);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useRunAction(() => revalidator.revalidate());
   const [expandedYears, setExpandedYears] = useState<Set<number>>(() => new Set());
 
   const healthScore = getHealthScore(healthMetrics);
@@ -435,16 +430,7 @@ export default function ManagePage() {
         confirmLabel="确认清除"
         cancelLabel="取消"
         variant="destructive"
-        onConfirm={() =>
-          startTransition(async () => {
-            const res = await clearAllData();
-            if (res.success) {
-              toast.success("所有数据已清除");
-              revalidator.revalidate();
-            } else toast.danger(res.error);
-            setClearOpen(false);
-          })
-        }
+        onConfirm={() => run(clearAllData, "所有数据已清除", () => setClearOpen(false))}
         loading={isPending}
       />
     </div>

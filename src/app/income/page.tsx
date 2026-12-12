@@ -27,12 +27,7 @@ import { CHART_COLORS } from "@/lib/palette";
 import { buildMonthlyData } from "@/lib/transaction-mappers";
 import { loadCnyTransactions, resolveSelectedYear } from "../loader-helpers";
 
-export interface IncomeLoaderData {
-  transactions: DomainTransaction[];
-  selectedYear: number;
-}
-
-export async function incomeLoader({ request }: { request: Request }): Promise<IncomeLoaderData> {
+export async function incomeLoader({ request }: { request: Request }) {
   const { selectedYear } = await resolveSelectedYear(request);
   return { transactions: await loadCnyTransactions(selectedYear), selectedYear };
 }
@@ -156,7 +151,7 @@ export default function IncomePage() {
   return (
     <TransactionAnalysisView
       type="income"
-      transactions={useLoaderData<IncomeLoaderData>().transactions}
+      transactions={useLoaderData<typeof incomeLoader>().transactions}
     />
   );
 }

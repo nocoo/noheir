@@ -36,7 +36,6 @@ import {
 } from "@/components/shared/colored-badge";
 import { PageTitle } from "@/components/shared/ui-primitives";
 import { sumCurrency } from "@/domain/currency-summary";
-import type { DomainProduct } from "@/domain/types";
 import { STRATEGIES, TACTICS, UNIT_STATUSES } from "@/lib/capital-enums";
 import { formatCurrencyFull } from "@/lib/chart-config";
 import {
@@ -50,10 +49,6 @@ import {
 import { cn } from "@/lib/utils";
 import { loadUnitsAndProducts } from "../loader-helpers";
 
-export interface WarehouseLoaderData {
-  serialized: SerializedUnit[];
-  products: DomainProduct[];
-}
 export const warehouseLoader = loadUnitsAndProducts;
 
 type AvailabilityFilter = "all" | "available" | "soon" | "locked";
@@ -115,7 +110,7 @@ const getGroupToken = (name: string, by: GroupByOption) =>
       : getStatusToken(name);
 
 export default function WarehousePage() {
-  const { serialized: units, products } = useLoaderData<WarehouseLoaderData>();
+  const { serialized: units, products } = useLoaderData<typeof warehouseLoader>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const revalidator = useRevalidator();

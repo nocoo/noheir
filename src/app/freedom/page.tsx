@@ -13,19 +13,12 @@ import {
   buildIncreaseIncomeScenario,
   buildReduceExpenseScenario,
 } from "@/domain/dashboard/metrics";
-import type { DomainTransaction } from "@/domain/types";
 import { formatCurrencyFull } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";
 import { workerDbClient } from "@/lib/worker-db-client";
 import { loadCnyTransactions, resolveSelectedYear } from "../loader-helpers";
 
-export interface FreedomLoaderData {
-  transactions: DomainTransaction[];
-  totalExpenseFromSummary: number;
-  activeIncomeCategories: string[];
-}
-
-export async function freedomLoader({ request }: { request: Request }): Promise<FreedomLoaderData> {
+export async function freedomLoader({ request }: { request: Request }) {
   const { selectedYear } = await resolveSelectedYear(request);
   const [summary, transactions, preferences] = await Promise.all([
     workerDbClient.getYearlySummary(selectedYear, "CNY"),
@@ -52,7 +45,7 @@ export default function FreedomPage() {
     transactions,
     totalExpenseFromSummary: totalExpense,
     activeIncomeCategories,
-  } = useLoaderData<FreedomLoaderData>();
+  } = useLoaderData<typeof freedomLoader>();
   const [reductionPct, setReductionPct] = useState(20);
   const [increasePct, setIncreasePct] = useState(50);
 

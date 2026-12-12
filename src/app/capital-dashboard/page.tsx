@@ -1,5 +1,4 @@
 import { Button, LayerCard } from "@nocoo/basalt";
-import { ChartTooltip } from "@nocoo/basalt/components/chart";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import { BarChart3, Clock, Percent, PiggyBank, X } from "@nocoo/basalt/icons";
@@ -7,7 +6,7 @@ import { useMemo, useState } from "react";
 import { useLoaderData } from "react-router";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { StatCard } from "@/components/shared/stat-card";
-import { PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
+import { ChartTip, PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
 import {
   buildAvailabilityDistribution,
   buildCurrencyDistribution,
@@ -17,18 +16,13 @@ import {
   buildTotalAssetsAll,
   buildTotalAssetsByCurrency,
 } from "@/domain/assets/capital-dashboard";
-import type { UnitDisplayInfo } from "@/domain/types";
 import { CURRENCIES, STRATEGIES, TACTICS, UNIT_STATUSES } from "@/lib/capital-enums";
 import { toUnitDisplayInfo } from "@/lib/capital-mappers";
 import { formatCurrencyFull } from "@/lib/chart-config";
 import { CHART_COLORS, chart } from "@/lib/palette";
 import { workerDbClient } from "@/lib/worker-db-client";
 
-export interface CapitalDashboardLoaderData {
-  units: UnitDisplayInfo[];
-}
-
-export async function capitalDashboardLoader(): Promise<CapitalDashboardLoaderData> {
+export async function capitalDashboardLoader() {
   const result = await workerDbClient.listUnits({ with_products: true });
   return { units: result.units.map((raw) => toUnitDisplayInfo(raw as Record<string, unknown>)) };
 }
@@ -42,7 +36,7 @@ const PIE_COLORS = [...CHART_COLORS.slice(0, 5), chart.steel];
 const EMPTY_FILTERS = { status: "all", strategy: "all", tactics: "all", currency: "all" };
 
 export default function CapitalDashboardPage() {
-  const { units } = useLoaderData<CapitalDashboardLoaderData>();
+  const { units } = useLoaderData<typeof capitalDashboardLoader>();
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const activeFilterCount = Object.values(filters).filter((v) => v !== "all").length;
 
@@ -236,12 +230,12 @@ function DistributionPie({
                     ? (payload?.[0]?.payload as DistributionItem | undefined)
                     : undefined;
                   return d ? (
-                    <ChartTooltip className="text-basalt-sm" style={{ maxWidth: "none" }}>
+                    <ChartTip>
                       <p className="font-medium">{d.name}</p>
-                      <p className="text-basalt-muted-foreground tabular-nums">
+                      <p className="text-basalt-muted-foreground">
                         {formatCurrencyFull(d.value)} ({d.percentage.toFixed(1)}%)
                       </p>
-                    </ChartTooltip>
+                    </ChartTip>
                   ) : null;
                 }}
               />

@@ -1,15 +1,20 @@
-import { Button, Input, Label, LayerCard } from "@nocoo/basalt";
+import { Button, Input, LayerCard } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { toast } from "@nocoo/basalt/components/toast";
 import { AlertCircle, Anchor, Calendar, Check, Plus, Save, Trash2 } from "@nocoo/basalt/icons";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useLoaderData, useRevalidator } from "react-router";
 import { reconcileAccountBalance, saveBalanceAnchors } from "@/app/actions";
 import { FinancialSnapshotNotice } from "@/components/shared/financial-snapshot-notice";
-import { PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
+import {
+  Field,
+  PageTitle,
+  SectionCard,
+  SelectField,
+  useRunAction,
+} from "@/components/shared/ui-primitives";
 import type { AccountBalanceItem, BalanceDirection } from "@/domain/api-contract";
 import { groupAnchorsByAccount, mergeAccountNames } from "@/domain/settings";
 import type { BalanceAnchor } from "@/domain/types";
@@ -20,15 +25,7 @@ import { getLocalDateString } from "@/lib/local-date";
 import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";
 
-export interface BalanceAnchorsLoaderData {
-  accounts: string[];
-  revision: number;
-  anchors: BalanceAnchor[];
-  balances: AccountBalanceItem[];
-  asOf: string;
-}
-
-export async function balanceAnchorsLoader(): Promise<BalanceAnchorsLoaderData> {
+export async function balanceAnchorsLoader() {
   const asOf = getLocalDateString();
   const [metadata, settingsResult, balancesResult] = await Promise.all([
     workerDbClient.getMetadata(),
@@ -68,10 +65,10 @@ export default function BalanceAnchorsPage() {
     revision,
     balances,
     asOf,
-  } = useLoaderData<BalanceAnchorsLoaderData>();
+  } = useLoaderData<typeof balanceAnchorsLoader>();
   const revalidator = useRevalidator();
-  const [isPending, startTransition] = useTransition();
-  const [anchors, setAnchors] = useState(initialAnchors);
+  const { isPending, run } = useRunAction(() => revalidator.revalidate());
+  const [anchors, setAnchors] = useState<BalanceAnchor[]>(initialAnchors);
   const [baseRevision, setBaseRevision] = useState(revision);
   const [draft, setDraft] = useState({ account: "", date: "", balance: "", currency: "CNY" });
   const [reconcile, setReconcile] = useState<{
@@ -94,21 +91,19 @@ export default function BalanceAnchorsPage() {
 
   const handleConfirmReconcile = () => {
     if (!reconcile || parsedActualCents === null || !reconcile.date) return;
-    startTransition(async () => {
-      const res = await reconcileAccountBalance({
-        accountName: reconcile.item.account,
-        currency: reconcile.item.currency,
-        date: reconcile.date,
-        actualBalanceCents: parsedActualCents,
-        mode: reconcile.mode,
-        note: reconcile.note.trim() || null,
-      });
-      if (res.success) {
-        toast.success(res.data.transactionId ? "余额已校准并补记对账流水" : "余额锚点已更新");
-        setReconcile(null);
-        revalidator.revalidate();
-      } else toast.danger(res.error);
-    });
+    run(
+      () =>
+        reconcileAccountBalance({
+          accountName: reconcile.item.account,
+          currency: reconcile.item.currency,
+          date: reconcile.date,
+          actualBalanceCents: parsedActualCents,
+          mode: reconcile.mode,
+          note: reconcile.note.trim() || null,
+        }),
+      (d) => (d.transactionId ? "余额已校准并补记对账流水" : "余额锚点已更新"),
+      () => setReconcile(null),
+    );
   };
 
   const handleAddAnchor = () => {
@@ -167,17 +162,15 @@ export default function BalanceAnchorsPage() {
           bodyClassName="space-y-4"
         >
           <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-            <div className="space-y-1.5">
-              <Label>校准日期</Label>
+            <Field label="校准日期">
               <Input
                 type="date"
                 value={reconcile.date}
                 onChange={(e) => setReconcile((r) => (r ? { ...r, date: e.target.value } : null))}
                 max={getLocalDateString()}
               />
-            </div>
-            <div className="space-y-1.5">
-              <Label>实际余额 ({reconcile.item.currency})</Label>
+            </Field>
+            <Field label={`实际余额 (${reconcile.item.currency})`}>
               <Input
                 type="number"
                 step="0.01"
@@ -185,7 +178,7 @@ export default function BalanceAnchorsPage() {
                 onChange={(e) => setReconcile((r) => (r ? { ...r, actual: e.target.value } : null))}
                 placeholder="输入实际余额"
               />
-            </div>
+            </Field>
             <SelectField
               label="校准方式"
               value={reconcile.mode}
@@ -199,14 +192,13 @@ export default function BalanceAnchorsPage() {
                 )
               }
             />
-            <div className="space-y-1.5">
-              <Label>备注（可选）</Label>
+            <Field label="备注（可选）">
               <Input
                 value={reconcile.note}
                 onChange={(e) => setReconcile((r) => (r ? { ...r, note: e.target.value } : null))}
                 placeholder="如：月底对账"
               />
-            </div>
+            </Field>
           </div>
 
           {previewDeltaCents !== null && (
@@ -321,17 +313,15 @@ export default function BalanceAnchorsPage() {
             options={accounts}
             onChange={(account) => setDraft((d) => ({ ...d, account }))}
           />
-          <div className="space-y-1.5">
-            <Label>日期</Label>
+          <Field label="日期">
             <Input
               type="date"
               value={draft.date}
               onChange={(e) => setDraft((d) => ({ ...d, date: e.target.value }))}
               max={getLocalDateString()}
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label>余额</Label>
+          </Field>
+          <Field label="余额">
             <Input
               type="number"
               step="0.01"
@@ -339,7 +329,7 @@ export default function BalanceAnchorsPage() {
               value={draft.balance}
               onChange={(e) => setDraft((d) => ({ ...d, balance: e.target.value }))}
             />
-          </div>
+          </Field>
           <SelectField
             label="币种"
             ariaLabel="币种"
@@ -412,15 +402,7 @@ export default function BalanceAnchorsPage() {
 
       <div className="flex justify-end">
         <Button
-          onClick={() =>
-            startTransition(async () => {
-              const res = await saveBalanceAnchors(anchors, baseRevision);
-              if (res.success) {
-                toast.success("余额锚点已保存");
-                revalidator.revalidate();
-              } else toast.danger(res.error);
-            })
-          }
+          onClick={() => run(() => saveBalanceAnchors(anchors, baseRevision), "余额锚点已保存")}
           disabled={isPending}
         >
           <Save className="mr-2 size-4" />

@@ -4,7 +4,6 @@ import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import {
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -16,7 +15,13 @@ import { useMemo, useState } from "react";
 import { useLoaderData } from "react-router";
 import { CurrencyBadge, StrategyBadge, UnitCodeBadge } from "@/components/shared/colored-badge";
 import { StatCard } from "@/components/shared/stat-card";
-import { PageTitle, SectionCard, SortHead } from "@/components/shared/ui-primitives";
+import {
+  PageTitle,
+  SectionCard,
+  SortHead,
+  TableScroll,
+  useSort,
+} from "@/components/shared/ui-primitives";
 import {
   buildDecisionStats,
   buildFilterCounts,
@@ -28,34 +33,7 @@ import { CAPITAL_TABLE_COLUMNS } from "@/lib/table-columns";
 import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";
 
-interface SerializedDecision {
-  unitCode: string;
-  amount: number;
-  currency: string;
-  strategy: string;
-  availableDate: string | null;
-  daysUntilAvailable?: number | null;
-  urgency: string;
-  reason: string;
-  action: string;
-}
-
-export interface CapitalDecisionsLoaderData {
-  decisions: SerializedDecision[];
-  stats: {
-    totalDecisions: number;
-    urgentCount: number;
-    soonCount: number;
-    normalCount: number;
-    totalAmount: number;
-    urgentAmount: number;
-    soonAmount: number;
-    normalAmount: number;
-  };
-  filterCounts: ReturnType<typeof buildFilterCounts>;
-}
-
-export async function capitalDecisionsLoader(): Promise<CapitalDecisionsLoaderData> {
+export async function capitalDecisionsLoader() {
   const { units } = await workerDbClient.listUnits({ with_products: true });
   const decisions = classifyDecisions(
     units.map((r) => toUnitDisplayInfo(r as Record<string, unknown>)),
@@ -97,17 +75,9 @@ const URGENCY_CONFIG: Record<string, { label: string; tone: BadgeTone }> = {
 };
 
 export default function CapitalDecisionsPage() {
-  const { decisions, stats, filterCounts } = useLoaderData<CapitalDecisionsLoaderData>();
+  const { decisions, stats, filterCounts } = useLoaderData<typeof capitalDecisionsLoader>();
   const [filter, setFilter] = useState("all");
-  const [sort, setSort] = useState<{ col: SortCol; dir: "asc" | "desc" }>({
-    col: "urgency",
-    dir: "asc",
-  });
-
-  const toggleSort = (col: SortCol) =>
-    setSort((s) =>
-      s.col === col ? { col, dir: s.dir === "asc" ? "desc" : "asc" } : { col, dir: "asc" },
-    );
+  const { sort, toggleSort } = useSort<SortCol>("urgency");
 
   const rows = useMemo(() => {
     const list = filter === "all" ? [...decisions] : decisions.filter((d) => d.urgency === filter);
@@ -203,99 +173,97 @@ export default function CapitalDecisionsPage() {
         {rows.length === 0 ? (
           <Empty title="该筛选条件下没有项目" />
         ) : (
-          <div className="relative w-full overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <SortHead
-                    col="urgency"
-                    label="紧急度"
-                    sort={sort}
-                    onToggle={toggleSort}
-                    className={CAPITAL_TABLE_COLUMNS.urgency}
-                  />
-                  <SortHead
-                    col="unitCode"
-                    label="单位"
-                    sort={sort}
-                    onToggle={toggleSort}
-                    className={CAPITAL_TABLE_COLUMNS.unitCode}
-                  />
-                  <SortHead
-                    col="strategy"
-                    label="策略"
-                    sort={sort}
-                    onToggle={toggleSort}
-                    className={CAPITAL_TABLE_COLUMNS.strategy}
-                  />
-                  <SortHead
-                    col="amount"
-                    label="金额"
-                    sort={sort}
-                    onToggle={toggleSort}
-                    className={CAPITAL_TABLE_COLUMNS.amount}
-                    alignEnd
-                  />
-                  <TableHead className={CAPITAL_TABLE_COLUMNS.date}>到期</TableHead>
-                  <TableHead className={CAPITAL_TABLE_COLUMNS.reason}>原因</TableHead>
-                  <TableHead className={CAPITAL_TABLE_COLUMNS.reason}>建议操作</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((d) => {
-                  const cfg = URGENCY_CONFIG[d.urgency];
-                  return (
-                    <TableRow key={d.unitCode}>
-                      <TableCell>
-                        <Badge tone={cfg?.tone ?? "neutral"} variant="soft">
-                          {cfg?.label ?? d.urgency}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <UnitCodeBadge unitCode={d.unitCode} />
-                      </TableCell>
-                      <TableCell>
-                        <StrategyBadge strategy={d.strategy} />
-                      </TableCell>
-                      <TableCell className="font-medium tabular-nums">
-                        {formatCurrencyFull(d.amount)}{" "}
-                        <CurrencyBadge currency={d.currency} className="ml-1 text-basalt-xs" />
-                      </TableCell>
-                      <TableCell className="tabular-nums">
-                        {d.availableDate ?? "—"}
-                        {d.daysUntilAvailable != null && (
-                          <span
-                            className={cn(
-                              "ml-1 text-basalt-xs",
-                              d.daysUntilAvailable <= 0
-                                ? "text-basalt-success"
-                                : d.daysUntilAvailable <= 30
-                                  ? "text-basalt-warning"
-                                  : "text-basalt-destructive",
-                            )}
-                          >
-                            (
-                            {d.daysUntilAvailable <= 0
-                              ? "可用"
+          <TableScroll>
+            <TableHeader>
+              <TableRow>
+                <SortHead
+                  col="urgency"
+                  label="紧急度"
+                  sort={sort}
+                  onToggle={toggleSort}
+                  className={CAPITAL_TABLE_COLUMNS.urgency}
+                />
+                <SortHead
+                  col="unitCode"
+                  label="单位"
+                  sort={sort}
+                  onToggle={toggleSort}
+                  className={CAPITAL_TABLE_COLUMNS.unitCode}
+                />
+                <SortHead
+                  col="strategy"
+                  label="策略"
+                  sort={sort}
+                  onToggle={toggleSort}
+                  className={CAPITAL_TABLE_COLUMNS.strategy}
+                />
+                <SortHead
+                  col="amount"
+                  label="金额"
+                  sort={sort}
+                  onToggle={toggleSort}
+                  className={CAPITAL_TABLE_COLUMNS.amount}
+                  alignEnd
+                />
+                <TableHead className={CAPITAL_TABLE_COLUMNS.date}>到期</TableHead>
+                <TableHead className={CAPITAL_TABLE_COLUMNS.reason}>原因</TableHead>
+                <TableHead className={CAPITAL_TABLE_COLUMNS.reason}>建议操作</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((d) => {
+                const cfg = URGENCY_CONFIG[d.urgency];
+                return (
+                  <TableRow key={d.unitCode}>
+                    <TableCell>
+                      <Badge tone={cfg?.tone ?? "neutral"} variant="soft">
+                        {cfg?.label ?? d.urgency}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <UnitCodeBadge unitCode={d.unitCode} />
+                    </TableCell>
+                    <TableCell>
+                      <StrategyBadge strategy={d.strategy} />
+                    </TableCell>
+                    <TableCell className="font-medium tabular-nums">
+                      {formatCurrencyFull(d.amount)}{" "}
+                      <CurrencyBadge currency={d.currency} className="ml-1 text-basalt-xs" />
+                    </TableCell>
+                    <TableCell className="tabular-nums">
+                      {d.availableDate ?? "—"}
+                      {d.daysUntilAvailable != null && (
+                        <span
+                          className={cn(
+                            "ml-1 text-basalt-xs",
+                            d.daysUntilAvailable <= 0
+                              ? "text-basalt-success"
                               : d.daysUntilAvailable <= 30
-                                ? `${d.daysUntilAvailable}天`
-                                : "锁定中"}
-                            )
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-basalt-sm text-basalt-muted-foreground">
-                        {d.reason}
-                      </TableCell>
-                      <TableCell className="text-basalt-sm font-medium text-basalt-primary">
-                        {d.action}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+                                ? "text-basalt-warning"
+                                : "text-basalt-destructive",
+                          )}
+                        >
+                          (
+                          {d.daysUntilAvailable <= 0
+                            ? "可用"
+                            : d.daysUntilAvailable <= 30
+                              ? `${d.daysUntilAvailable}天`
+                              : "锁定中"}
+                          )
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-basalt-sm text-basalt-muted-foreground">
+                      {d.reason}
+                    </TableCell>
+                    <TableCell className="text-basalt-sm font-medium text-basalt-primary">
+                      {d.action}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </TableScroll>
         )}
       </SectionCard>
     </div>

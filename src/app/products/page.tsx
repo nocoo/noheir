@@ -1,4 +1,4 @@
-import { Button, ConfirmDialog, DialogClose, LayerCard } from "@nocoo/basalt";
+import { Button, ConfirmDialog, LayerCard } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
 import {
   Dialog,
@@ -10,10 +10,8 @@ import {
 } from "@nocoo/basalt/components/dialog";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { Input } from "@nocoo/basalt/components/input";
-import { Label } from "@nocoo/basalt/components/label";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import {
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -33,13 +31,22 @@ import {
   Trash2,
   Warehouse,
   X,
-  XIcon,
 } from "@nocoo/basalt/icons";
 import { useMemo, useState, useTransition } from "react";
 import { Link, useLoaderData, useNavigate, useRevalidator, useSearchParams } from "react-router";
 import { createProduct, deleteProduct, updateProduct } from "@/app/actions";
 import { CategoryBadge, ChannelBadge, CurrencyBadge } from "@/components/shared/colored-badge";
-import { PageTitle, SectionCard, SelectField, SortHead } from "@/components/shared/ui-primitives";
+import {
+  Field,
+  ModalClose,
+  PageTitle,
+  SectionCard,
+  SelectField,
+  SortHead,
+  TableScroll,
+  useRunAction,
+  useSort,
+} from "@/components/shared/ui-primitives";
 import {
   DEFAULT_MAX_RETURN_RATE,
   DEFAULT_MIN_RETURN_RATE,
@@ -51,12 +58,7 @@ import { CHANNELS, PRODUCT_CATEGORIES } from "@/lib/capital-enums";
 import { toDomainProduct, toUnitDisplayInfo } from "@/lib/capital-mappers";
 import { workerDbClient } from "@/lib/worker-db-client";
 
-export interface ProductsLoaderData {
-  products: DomainProduct[];
-  unitCounts: Record<string, number>;
-}
-
-export async function productsLoader(): Promise<ProductsLoaderData> {
+export async function productsLoader() {
   const [productsRes, unitsRes] = await Promise.all([
     workerDbClient.listProducts({ includeArchived: true }),
     workerDbClient.listUnits({ with_products: true }),
@@ -81,7 +83,7 @@ const CURRENCY_OPTS = [
 const EMPTY_FILTERS = { channel: "all", category: "all", currency: "all", showArchived: false };
 
 export default function ProductsPage() {
-  const { products, unitCounts } = useLoaderData<ProductsLoaderData>();
+  const { products, unitCounts } = useLoaderData<typeof productsLoader>();
   const revalidator = useRevalidator();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -96,11 +98,8 @@ export default function ProductsPage() {
   const [deleteTarget, setDeleteTarget] = useState<DomainProduct | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [sort, setSort] = useState<{ col: SortCol; dir: "asc" | "desc" }>({
-    col: "name",
-    dir: "asc",
-  });
-  const [isPending, startTransition] = useTransition();
+  const { sort, toggleSort } = useSort<SortCol>("name");
+  const { isPending, run: runMutation } = useRunAction(() => revalidator.revalidate());
 
   const activeFilterCount =
     [filters.channel, filters.category, filters.currency].filter((v) => v !== "all").length +
@@ -134,22 +133,6 @@ export default function ProductsPage() {
         return sort.dir === "asc" ? cmp : -cmp;
       });
   }, [products, search, filters, sort]);
-
-  const toggleSort = (col: SortCol) =>
-    setSort((s) =>
-      s.col === col ? { col, dir: s.dir === "asc" ? "desc" : "asc" } : { col, dir: "asc" },
-    );
-
-  const runMutation = (op: () => Promise<{ success: boolean; error?: string }>, okMsg: string) =>
-    startTransition(async () => {
-      const res = await op();
-      if (res.success) {
-        toast.success(okMsg);
-        revalidator.revalidate();
-      } else {
-        toast.danger(res.error ?? "操作失败");
-      }
-    });
 
   const activeCount = products.filter((p) => !p.isArchived).length;
 
@@ -225,16 +208,7 @@ export default function ProductsPage() {
                     revalidator.revalidate();
                   }}
                 />
-                <DialogClose asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="absolute right-2 top-2"
-                    aria-label="Close"
-                  >
-                    <XIcon aria-hidden="true" />
-                  </Button>
-                </DialogClose>
+                <ModalClose />
               </DialogContent>
             </Dialog>
           </>
@@ -292,141 +266,137 @@ export default function ProductsPage() {
             description="调整筛选条件或点击右上角新增理财产品"
           />
         ) : (
-          <div className="relative w-full overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <SortHead col="name" label="名称" sort={sort} onToggle={toggleSort} />
-                  <TableHead>代码</TableHead>
-                  <SortHead col="channel" label="渠道" sort={sort} onToggle={toggleSort} />
-                  <SortHead col="category" label="类别" sort={sort} onToggle={toggleSort} />
-                  <TableHead>币种</TableHead>
-                  <SortHead col="lockPeriodDays" label="锁定期" sort={sort} onToggle={toggleSort} />
-                  <SortHead
-                    col="annualReturnRate"
-                    label="预期收益"
-                    sort={sort}
-                    onToggle={toggleSort}
-                  />
-                  <TableHead className="w-24 text-right">操作</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((p) => {
-                  const count = unitCounts[p.id] ?? 0;
-                  return (
-                    <TableRow key={p.id} className={p.isArchived ? "opacity-60" : ""}>
-                      <TableCell className="font-medium">
-                        <div className="flex items-center gap-2">
-                          {p.name}
-                          {p.isArchived && <Badge tone="warning">已存档</Badge>}
-                        </div>
-                      </TableCell>
-                      <TableCell className="font-mono text-basalt-xs text-basalt-muted-foreground">
-                        {p.code ?? "—"}
-                      </TableCell>
-                      <TableCell>
-                        {p.channel ? <ChannelBadge channel={p.channel} /> : "—"}
-                      </TableCell>
-                      <TableCell>
-                        {p.category ? <CategoryBadge category={p.category} /> : "—"}
-                      </TableCell>
-                      <TableCell>
-                        <CurrencyBadge currency={p.currency ?? "CNY"} />
-                      </TableCell>
-                      <TableCell className="tabular-nums">
-                        {p.lockPeriodDays != null ? (
-                          <>
-                            {p.lockPeriodDays}天
-                            {p.openDays != null && p.cycleDays != null && (
-                              <span className="ml-1 text-basalt-xs text-basalt-muted-foreground">
-                                ({p.openDays}/{p.cycleDays})
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          "—"
-                        )}
-                      </TableCell>
-                      <TableCell className="tabular-nums">
-                        {p.annualReturnRate != null ? (
-                          <ReturnRateCell rate={p.annualReturnRate} />
-                        ) : (
-                          "—"
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-1">
-                          {count > 0 && (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  aria-label={`查看 ${p.name} 的关联资本单位`}
-                                  asChild
-                                >
-                                  <Link to={`/warehouse?q=${encodeURIComponent(p.name)}`}>
-                                    <Warehouse className="size-3.5" />
-                                  </Link>
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>查看关联的 {count} 个资本单位</TooltipContent>
-                            </Tooltip>
+          <TableScroll>
+            <TableHeader>
+              <TableRow>
+                <SortHead col="name" label="名称" sort={sort} onToggle={toggleSort} />
+                <TableHead>代码</TableHead>
+                <SortHead col="channel" label="渠道" sort={sort} onToggle={toggleSort} />
+                <SortHead col="category" label="类别" sort={sort} onToggle={toggleSort} />
+                <TableHead>币种</TableHead>
+                <SortHead col="lockPeriodDays" label="锁定期" sort={sort} onToggle={toggleSort} />
+                <SortHead
+                  col="annualReturnRate"
+                  label="预期收益"
+                  sort={sort}
+                  onToggle={toggleSort}
+                />
+                <TableHead className="w-24 text-right">操作</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtered.map((p) => {
+                const count = unitCounts[p.id] ?? 0;
+                return (
+                  <TableRow key={p.id} className={p.isArchived ? "opacity-60" : ""}>
+                    <TableCell className="font-medium">
+                      <div className="flex items-center gap-2">
+                        {p.name}
+                        {p.isArchived && <Badge tone="warning">已存档</Badge>}
+                      </div>
+                    </TableCell>
+                    <TableCell className="font-mono text-basalt-xs text-basalt-muted-foreground">
+                      {p.code ?? "—"}
+                    </TableCell>
+                    <TableCell>{p.channel ? <ChannelBadge channel={p.channel} /> : "—"}</TableCell>
+                    <TableCell>
+                      {p.category ? <CategoryBadge category={p.category} /> : "—"}
+                    </TableCell>
+                    <TableCell>
+                      <CurrencyBadge currency={p.currency ?? "CNY"} />
+                    </TableCell>
+                    <TableCell className="tabular-nums">
+                      {p.lockPeriodDays != null ? (
+                        <>
+                          {p.lockPeriodDays}天
+                          {p.openDays != null && p.cycleDays != null && (
+                            <span className="ml-1 text-basalt-xs text-basalt-muted-foreground">
+                              ({p.openDays}/{p.cycleDays})
+                            </span>
                           )}
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </TableCell>
+                    <TableCell className="tabular-nums">
+                      {p.annualReturnRate != null ? (
+                        <ReturnRateCell rate={p.annualReturnRate} />
+                      ) : (
+                        "—"
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1">
+                        {count > 0 && (
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                aria-label={`${p.isArchived ? "取消存档" : "存档"} ${p.name}`}
-                                onClick={() =>
-                                  runMutation(
-                                    () =>
-                                      updateProduct(p.id, { isArchived: !p.isArchived }, p.version),
-                                    p.isArchived ? "已取消存档" : "已存档",
-                                  )
-                                }
-                                disabled={isPending}
+                                aria-label={`查看 ${p.name} 的关联资本单位`}
+                                asChild
                               >
-                                {p.isArchived ? (
-                                  <ArchiveRestore className="size-3.5" />
-                                ) : (
-                                  <Archive className="size-3.5" />
-                                )}
+                                <Link to={`/warehouse?q=${encodeURIComponent(p.name)}`}>
+                                  <Warehouse className="size-3.5" />
+                                </Link>
                               </Button>
                             </TooltipTrigger>
-                            <TooltipContent>{p.isArchived ? "取消存档" : "存档"}</TooltipContent>
+                            <TooltipContent>查看关联的 {count} 个资本单位</TooltipContent>
                           </Tooltip>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`编辑 ${p.name}`}
-                            onClick={() => {
-                              setEditing(p);
-                              setDialogOpen(true);
-                            }}
-                          >
-                            <Pencil className="size-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="text-basalt-destructive"
-                            aria-label={`删除 ${p.name}`}
-                            onClick={() => setDeleteTarget(p)}
-                            disabled={isPending}
-                          >
-                            <Trash2 className="size-3.5" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+                        )}
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`${p.isArchived ? "取消存档" : "存档"} ${p.name}`}
+                              onClick={() =>
+                                runMutation(
+                                  () =>
+                                    updateProduct(p.id, { isArchived: !p.isArchived }, p.version),
+                                  p.isArchived ? "已取消存档" : "已存档",
+                                )
+                              }
+                              disabled={isPending}
+                            >
+                              {p.isArchived ? (
+                                <ArchiveRestore className="size-3.5" />
+                              ) : (
+                                <Archive className="size-3.5" />
+                              )}
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>{p.isArchived ? "取消存档" : "存档"}</TooltipContent>
+                        </Tooltip>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`编辑 ${p.name}`}
+                          onClick={() => {
+                            setEditing(p);
+                            setDialogOpen(true);
+                          }}
+                        >
+                          <Pencil className="size-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="text-basalt-destructive"
+                          aria-label={`删除 ${p.name}`}
+                          onClick={() => setDeleteTarget(p)}
+                          disabled={isPending}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </TableScroll>
         )}
       </SectionCard>
 
@@ -507,17 +477,13 @@ function ProductForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="space-y-1.5">
-        <Label htmlFor="name">
-          名称 <span className="text-basalt-destructive">*</span>
-        </Label>
+      <Field label="名称" htmlFor="name" required>
         <Input id="name" value={form.name} onChange={(e) => set("name", e.target.value)} required />
-      </div>
+      </Field>
       <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-1.5">
-          <Label htmlFor="code">代码</Label>
+        <Field label="代码" htmlFor="code">
           <Input id="code" value={form.code} onChange={(e) => set("code", e.target.value)} />
-        </div>
+        </Field>
         <SelectField
           label="币种"
           value={form.currency}
@@ -539,17 +505,15 @@ function ProductForm({
           options={PRODUCT_CATEGORIES}
           onChange={(v) => set("category", v)}
         />
-        <div className="space-y-1.5">
-          <Label htmlFor="lockDays">锁定期 (天)</Label>
+        <Field label="锁定期 (天)" htmlFor="lockDays">
           <Input
             id="lockDays"
             type="number"
             value={form.lockDays}
             onChange={(e) => set("lockDays", e.target.value)}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="rate">预期年化收益 (%)</Label>
+        </Field>
+        <Field label="预期年化收益 (%)" htmlFor="rate">
           <Input
             id="rate"
             type="number"
@@ -557,7 +521,7 @@ function ProductForm({
             value={form.rate}
             onChange={(e) => set("rate", e.target.value)}
           />
-        </div>
+        </Field>
       </div>
       {Number(form.lockDays) > 0 && (
         <LayerCard.Well className="grid grid-cols-2 gap-4">
@@ -570,8 +534,7 @@ function ProductForm({
               ["cycleDays", "周期天数", "如 30"],
             ] as const
           ).map(([id, label, placeholder]) => (
-            <div key={id} className="space-y-1.5">
-              <Label htmlFor={id}>{label}</Label>
+            <Field key={id} label={label} htmlFor={id}>
               <Input
                 id={id}
                 type="number"
@@ -580,7 +543,7 @@ function ProductForm({
                 value={form[id]}
                 onChange={(e) => set(id, e.target.value)}
               />
-            </div>
+            </Field>
           ))}
         </LayerCard.Well>
       )}

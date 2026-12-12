@@ -16,12 +16,8 @@ interface FlowNode {
   target: string;
   value: number;
 }
-export interface FlowLoaderData {
-  incomeFlows: FlowNode[];
-  expenseFlows: FlowNode[];
-}
 
-export async function flowLoader({ request }: { request: Request }): Promise<FlowLoaderData> {
+export async function flowLoader({ request }: { request: Request }) {
   const { selectedYear } = await resolveSelectedYear(request);
   const flowData = await workerDbClient.getFlowSummary(selectedYear, "CNY");
   const build = (type: "income" | "expense"): FlowNode[] => {
@@ -49,7 +45,7 @@ export async function flowLoader({ request }: { request: Request }): Promise<Flo
 }
 
 export default function FlowPage() {
-  const { incomeFlows, expenseFlows } = useLoaderData<FlowLoaderData>();
+  const { incomeFlows, expenseFlows } = useLoaderData<typeof flowLoader>();
   const [tab, setTab] = useState("income");
   const renderList = (flows: FlowNode[], tone: "success" | "danger") => {
     const max = flows[0]?.value ?? 1;

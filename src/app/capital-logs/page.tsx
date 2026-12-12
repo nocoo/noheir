@@ -4,14 +4,12 @@ import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import {
-  Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
 } from "@nocoo/basalt/components/table";
-import { toast } from "@nocoo/basalt/components/toast";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -24,32 +22,27 @@ import {
   TrendingUp,
   X,
 } from "@nocoo/basalt/icons";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import { useLoaderData, useRevalidator } from "react-router";
 import { deleteContributionLog, restoreContributionLog } from "@/app/actions";
 import { ContributionLogForm } from "@/components/capital/contribution-log-form";
 import { ProductBadge, UnitCodeBadge } from "@/components/shared/colored-badge";
 import { StatCard } from "@/components/shared/stat-card";
-import { PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
-import type {
-  ContributionOperationType,
-  DomainContributionLog,
-  DomainProduct,
-  DomainUnit,
-} from "@/domain/types";
+import {
+  PageTitle,
+  SectionCard,
+  SelectField,
+  TableScroll,
+  useRunAction,
+} from "@/components/shared/ui-primitives";
+import type { ContributionOperationType, DomainContributionLog } from "@/domain/types";
 import { toDomainContributionLog, toDomainProduct, toDomainUnit } from "@/lib/capital-mappers";
 import { formatCurrencyFull } from "@/lib/chart-config";
 import { formatOperationDate } from "@/lib/local-date";
 import { CAPITAL_TABLE_COLUMNS } from "@/lib/table-columns";
 import { workerDbClient } from "@/lib/worker-db-client";
 
-export interface CapitalLogsLoaderData {
-  logs: DomainContributionLog[];
-  units: DomainUnit[];
-  products: DomainProduct[];
-}
-
-export async function capitalLogsLoader(): Promise<CapitalLogsLoaderData> {
+export async function capitalLogsLoader() {
   const [logsRes, unitsRes, productsRes] = await Promise.all([
     workerDbClient.searchContributionLogs({ limit: 100 }),
     workerDbClient.listUnits({}),
@@ -87,9 +80,9 @@ const getOp = (type: ContributionOperationType) =>
 const getSourceLabel = (source: string) => SOURCES.find((s) => s.value === source)?.label ?? source;
 
 export default function CapitalLogsPage() {
-  const { logs, units, products } = useLoaderData<CapitalLogsLoaderData>();
+  const { logs, units, products } = useLoaderData<typeof capitalLogsLoader>();
   const revalidator = useRevalidator();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useRunAction(() => revalidator.revalidate());
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [formOpen, setFormOpen] = useState(false);
   const [editingLog, setEditingLog] = useState<DomainContributionLog | null>(null);
@@ -131,16 +124,7 @@ export default function CapitalLogsPage() {
     op: (id: string, version: number | undefined) => Promise<{ success: boolean; error?: string }>,
     id: string,
     okMsg: string,
-  ) =>
-    startTransition(async () => {
-      const res = await op(id, logs.find((l) => l.id === id)?.version);
-      if (res.success) {
-        await revalidator.revalidate();
-        toast.success(okMsg);
-      } else {
-        toast.danger(res.error ?? "操作失败");
-      }
-    });
+  ) => run(() => op(id, logs.find((l) => l.id === id)?.version), okMsg);
 
   const filterSelects = [
     {
@@ -257,128 +241,124 @@ export default function CapitalLogsPage() {
         {filteredLogs.length === 0 ? (
           <Empty title="暂无记录" description="调整筛选条件或点击右上角新增投入记录" />
         ) : (
-          <div className="relative w-full overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {(
-                    [
-                      [CAPITAL_TABLE_COLUMNS.date, "日期"],
-                      [CAPITAL_TABLE_COLUMNS.operationType, "类型"],
-                      [CAPITAL_TABLE_COLUMNS.amount, "金额"],
-                      [CAPITAL_TABLE_COLUMNS.pnl, "收益"],
-                      [CAPITAL_TABLE_COLUMNS.unitCode, "资金单元"],
-                      [CAPITAL_TABLE_COLUMNS.product, "产品"],
-                      [CAPITAL_TABLE_COLUMNS.source, "来源"],
-                      [CAPITAL_TABLE_COLUMNS.note, "备注"],
-                      [CAPITAL_TABLE_COLUMNS.actions, "操作"],
-                    ] as const
-                  ).map(([cls, label]) => (
-                    <TableHead key={label} className={cls}>
-                      {label}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredLogs.map((log) => {
-                  const op = getOp(log.operationType);
-                  const OpIcon = op.icon;
-                  return (
-                    <TableRow key={log.id} className={log.isDeleted ? "opacity-50" : ""}>
-                      <TableCell className="whitespace-nowrap text-basalt-xs tabular-nums">
-                        {formatOperationDate(log.operationDate)}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-1 text-basalt-xs">
-                          <OpIcon className={`size-3.5 ${op.color}`} />
-                          <span>{op.label}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell
-                        className={`text-right font-medium tabular-nums ${log.amount >= 0 ? "text-income" : "text-expense"}`}
-                      >
-                        {log.amount >= 0 ? "+" : ""}
-                        {formatCurrencyFull(log.amount)}
-                      </TableCell>
-                      <TableCell
-                        className={`text-right font-medium tabular-nums ${log.pnl == null ? "text-basalt-muted-foreground" : log.pnl >= 0 ? "text-income" : "text-expense"}`}
-                      >
-                        {log.pnl == null
-                          ? "-"
-                          : `${log.pnl > 0 ? "+" : ""}${formatCurrencyFull(log.pnl)}`}
-                      </TableCell>
-                      <TableCell>
-                        {log.unit?.unitCode ? (
-                          <UnitCodeBadge unitCode={log.unit.unitCode} />
+          <TableScroll>
+            <TableHeader>
+              <TableRow>
+                {(
+                  [
+                    [CAPITAL_TABLE_COLUMNS.date, "日期"],
+                    [CAPITAL_TABLE_COLUMNS.operationType, "类型"],
+                    [CAPITAL_TABLE_COLUMNS.amount, "金额"],
+                    [CAPITAL_TABLE_COLUMNS.pnl, "收益"],
+                    [CAPITAL_TABLE_COLUMNS.unitCode, "资金单元"],
+                    [CAPITAL_TABLE_COLUMNS.product, "产品"],
+                    [CAPITAL_TABLE_COLUMNS.source, "来源"],
+                    [CAPITAL_TABLE_COLUMNS.note, "备注"],
+                    [CAPITAL_TABLE_COLUMNS.actions, "操作"],
+                  ] as const
+                ).map(([cls, label]) => (
+                  <TableHead key={label} className={cls}>
+                    {label}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredLogs.map((log) => {
+                const op = getOp(log.operationType);
+                const OpIcon = op.icon;
+                return (
+                  <TableRow key={log.id} className={log.isDeleted ? "opacity-50" : ""}>
+                    <TableCell className="whitespace-nowrap text-basalt-xs tabular-nums">
+                      {formatOperationDate(log.operationDate)}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-1 text-basalt-xs">
+                        <OpIcon className={`size-3.5 ${op.color}`} />
+                        <span>{op.label}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell
+                      className={`text-right font-medium tabular-nums ${log.amount >= 0 ? "text-income" : "text-expense"}`}
+                    >
+                      {log.amount >= 0 ? "+" : ""}
+                      {formatCurrencyFull(log.amount)}
+                    </TableCell>
+                    <TableCell
+                      className={`text-right font-medium tabular-nums ${log.pnl == null ? "text-basalt-muted-foreground" : log.pnl >= 0 ? "text-income" : "text-expense"}`}
+                    >
+                      {log.pnl == null
+                        ? "-"
+                        : `${log.pnl > 0 ? "+" : ""}${formatCurrencyFull(log.pnl)}`}
+                    </TableCell>
+                    <TableCell>
+                      {log.unit?.unitCode ? (
+                        <UnitCodeBadge unitCode={log.unit.unitCode} />
+                      ) : (
+                        <span className="text-basalt-muted-foreground">-</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {log.productName || log.product?.name ? (
+                        <ProductBadge
+                          productName={log.productName ?? log.product?.name ?? ""}
+                          category={log.product?.category}
+                        />
+                      ) : (
+                        <span className="text-basalt-xs text-basalt-muted-foreground">-</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline">{getSourceLabel(log.source)}</Badge>
+                    </TableCell>
+                    <TableCell className="max-w-[160px] truncate text-basalt-xs text-basalt-muted-foreground">
+                      {log.note ?? "-"}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-1">
+                        {log.isDeleted ? (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="恢复记录"
+                            onClick={() => runLogAction(restoreContributionLog, log.id, "已恢复")}
+                            disabled={isPending}
+                          >
+                            <RotateCcw className="size-3.5" />
+                          </Button>
                         ) : (
-                          <span className="text-basalt-muted-foreground">-</span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        {log.productName || log.product?.name ? (
-                          <ProductBadge
-                            productName={log.productName ?? log.product?.name ?? ""}
-                            category={log.product?.category}
-                          />
-                        ) : (
-                          <span className="text-basalt-xs text-basalt-muted-foreground">-</span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline">{getSourceLabel(log.source)}</Badge>
-                      </TableCell>
-                      <TableCell className="max-w-[160px] truncate text-basalt-xs text-basalt-muted-foreground">
-                        {log.note ?? "-"}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-1">
-                          {log.isDeleted ? (
+                          <>
                             <Button
                               variant="ghost"
                               size="icon"
-                              aria-label="恢复记录"
-                              onClick={() => runLogAction(restoreContributionLog, log.id, "已恢复")}
+                              aria-label="编辑记录"
+                              onClick={() => {
+                                setEditingLog(log);
+                                setFormOpen(true);
+                              }}
                               disabled={isPending}
                             >
-                              <RotateCcw className="size-3.5" />
+                              <Pencil className="size-3.5" />
                             </Button>
-                          ) : (
-                            <>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label="编辑记录"
-                                onClick={() => {
-                                  setEditingLog(log);
-                                  setFormOpen(true);
-                                }}
-                                disabled={isPending}
-                              >
-                                <Pencil className="size-3.5" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="text-basalt-destructive"
-                                aria-label="删除记录"
-                                onClick={() =>
-                                  runLogAction(deleteContributionLog, log.id, "已删除")
-                                }
-                                disabled={isPending}
-                              >
-                                <Trash2 className="size-3.5" />
-                              </Button>
-                            </>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="text-basalt-destructive"
+                              aria-label="删除记录"
+                              onClick={() => runLogAction(deleteContributionLog, log.id, "已删除")}
+                              disabled={isPending}
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </TableScroll>
         )}
       </SectionCard>
 

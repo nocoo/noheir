@@ -34,21 +34,6 @@ export interface MonthlyData {
   balance: number;
 }
 
-export interface CategorySummary {
-  category: string;
-  total: number;
-  percentage: number;
-  subcategories: Array<{ name: string; total: number }>;
-}
-
-export interface YearlyComparison {
-  year: number;
-  totalIncome: number;
-  totalExpense: number;
-  balance: number;
-  categoryBreakdown: CategorySummary[];
-}
-
 export interface DomainTransfer {
   id: string;
   date: string;
@@ -125,15 +110,6 @@ export interface DomainContributionLog {
   createdAt: Date;
 }
 
-export interface ContributionSummary {
-  totalInvested: number;
-  totalWithdrawn: number;
-  netAmount: number;
-  totalPnl: number;
-  logCount: number;
-  unitCount?: number;
-}
-
 export interface ExpectedUnitSnapshot {
   unitCode: string;
   amountCents: number;
@@ -146,10 +122,6 @@ export interface ExpectedUnitSnapshot {
   endDate: string | null;
   note: string | null;
   availableDateOverride: string | null;
-}
-
-export interface UnitTimelineLog extends DomainContributionLog {
-  createdAtMs: number | null;
 }
 
 export interface SerializedUnit {
@@ -194,6 +166,3 @@ export interface BalanceAnchor {
   date: string;
   balance: number;
 }
-
-export type Theme = "light" | "dark" | "system";
-export type ColorScheme = "default" | "swapped";

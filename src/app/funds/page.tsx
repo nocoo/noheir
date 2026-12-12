@@ -4,16 +4,14 @@ import { Empty } from "@nocoo/basalt/components/empty";
 import { Input } from "@nocoo/basalt/components/input";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import {
-  Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
 } from "@nocoo/basalt/components/table";
-import { toast } from "@nocoo/basalt/components/toast";
 import { Filter, Landmark, Pencil, Plus, Search, Trash2, X } from "@nocoo/basalt/icons";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import { useLoaderData, useRevalidator } from "react-router";
 import { deleteUnit } from "@/app/actions";
 import { type SerializedUnit, UnitEditor } from "@/components/capital/unit-editor";
@@ -24,44 +22,40 @@ import {
   TacticsBadge,
   UnitCodeBadge,
 } from "@/components/shared/colored-badge";
-import { PageTitle, SectionCard, SelectField, SortHead } from "@/components/shared/ui-primitives";
+import {
+  PageTitle,
+  SectionCard,
+  SelectField,
+  SortHead,
+  TableScroll,
+  useRunAction,
+  useSort,
+} from "@/components/shared/ui-primitives";
 import { sumCurrency } from "@/domain/currency-summary";
-import type { DomainProduct } from "@/domain/types";
 import { STRATEGIES, TACTICS, UNIT_STATUSES } from "@/lib/capital-enums";
 import { formatCurrencyFull } from "@/lib/chart-config";
 import { CAPITAL_TABLE_COLUMNS } from "@/lib/table-columns";
 import { cn } from "@/lib/utils";
 import { loadUnitsAndProducts } from "../loader-helpers";
 
-export interface FundsLoaderData {
-  serialized: SerializedUnit[];
-  products: DomainProduct[];
-}
 export const fundsLoader = loadUnitsAndProducts;
 
 type SortCol = "unitCode" | "amount" | "availableDate" | "status" | "strategy";
 const EMPTY_FILTERS = { status: "all", strategy: "all", tactics: "all" };
 
 export default function FundsPage() {
-  const { serialized: units, products } = useLoaderData<FundsLoaderData>();
+  const { serialized: units, products } = useLoaderData<typeof fundsLoader>();
   const revalidator = useRevalidator();
   const [search, setSearch] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingUnit, setEditingUnit] = useState<SerializedUnit | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SerializedUnit | null>(null);
-  const [sort, setSort] = useState<{ col: SortCol; dir: "asc" | "desc" }>({
-    col: "unitCode",
-    dir: "asc",
-  });
+  const { sort, toggleSort } = useSort<SortCol>("unitCode");
   const [showFilters, setShowFilters] = useState(false);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useRunAction(() => revalidator.revalidate());
 
   const activeFilterCount = Object.values(filters).filter((v) => v !== "all").length;
-  const toggleSort = (col: SortCol) =>
-    setSort((s) =>
-      s.col === col ? { col, dir: s.dir === "asc" ? "desc" : "asc" } : { col, dir: "asc" },
-    );
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
@@ -182,133 +176,131 @@ export default function FundsPage() {
             description="调整筛选条件或点击右上角新增资本单位"
           />
         ) : (
-          <div className="relative w-full overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <SortHead
-                    col="unitCode"
-                    label="编号"
-                    sort={sort}
-                    onToggle={toggleSort}
-                    className={CAPITAL_TABLE_COLUMNS.unitCode}
-                  />
-                  <SortHead
-                    col="amount"
-                    label="金额"
-                    sort={sort}
-                    onToggle={toggleSort}
-                    className={CAPITAL_TABLE_COLUMNS.amount}
-                    alignEnd
-                  />
-                  <SortHead
-                    col="strategy"
-                    label="策略"
-                    sort={sort}
-                    onToggle={toggleSort}
-                    className={CAPITAL_TABLE_COLUMNS.strategy}
-                  />
-                  <TableHead className={CAPITAL_TABLE_COLUMNS.tactics}>战术</TableHead>
-                  <TableHead className={CAPITAL_TABLE_COLUMNS.product}>产品</TableHead>
-                  <SortHead
-                    col="status"
-                    label="状态"
-                    sort={sort}
-                    onToggle={toggleSort}
-                    className={CAPITAL_TABLE_COLUMNS.status}
-                  />
-                  <SortHead
-                    col="availableDate"
-                    label="可用日期"
-                    sort={sort}
-                    onToggle={toggleSort}
-                    className={CAPITAL_TABLE_COLUMNS.date}
-                  />
-                  <TableHead className={CAPITAL_TABLE_COLUMNS.actions}>操作</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((unit) => (
-                  <TableRow key={unit.id}>
-                    <TableCell>
-                      <UnitCodeBadge unitCode={unit.unitCode} />
-                    </TableCell>
-                    <TableCell className="font-semibold tabular-nums">
-                      {formatCurrencyFull(unit.amount)}{" "}
-                      <CurrencyBadge
-                        currency={unit.currency}
-                        className="ml-1 text-basalt-xs font-normal"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <StrategyBadge strategy={unit.strategy} />
-                    </TableCell>
-                    <TableCell>
-                      <TacticsBadge tactics={unit.tactics} />
-                    </TableCell>
-                    <TableCell className="text-basalt-xs text-basalt-muted-foreground">
-                      {unit.productName ?? "—"}
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge status={unit.status} />
-                    </TableCell>
-                    <TableCell className="tabular-nums">
-                      <span
-                        className={cn(
-                          "text-basalt-sm font-medium",
-                          unit.isAvailable
-                            ? "text-basalt-success"
-                            : unit.daysUntilAvailable != null && unit.daysUntilAvailable <= 30
-                              ? "text-basalt-warning"
-                              : unit.daysUntilAvailable != null
-                                ? "text-basalt-destructive"
-                                : "text-basalt-muted-foreground",
-                        )}
+          <TableScroll>
+            <TableHeader>
+              <TableRow>
+                <SortHead
+                  col="unitCode"
+                  label="编号"
+                  sort={sort}
+                  onToggle={toggleSort}
+                  className={CAPITAL_TABLE_COLUMNS.unitCode}
+                />
+                <SortHead
+                  col="amount"
+                  label="金额"
+                  sort={sort}
+                  onToggle={toggleSort}
+                  className={CAPITAL_TABLE_COLUMNS.amount}
+                  alignEnd
+                />
+                <SortHead
+                  col="strategy"
+                  label="策略"
+                  sort={sort}
+                  onToggle={toggleSort}
+                  className={CAPITAL_TABLE_COLUMNS.strategy}
+                />
+                <TableHead className={CAPITAL_TABLE_COLUMNS.tactics}>战术</TableHead>
+                <TableHead className={CAPITAL_TABLE_COLUMNS.product}>产品</TableHead>
+                <SortHead
+                  col="status"
+                  label="状态"
+                  sort={sort}
+                  onToggle={toggleSort}
+                  className={CAPITAL_TABLE_COLUMNS.status}
+                />
+                <SortHead
+                  col="availableDate"
+                  label="可用日期"
+                  sort={sort}
+                  onToggle={toggleSort}
+                  className={CAPITAL_TABLE_COLUMNS.date}
+                />
+                <TableHead className={CAPITAL_TABLE_COLUMNS.actions}>操作</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtered.map((unit) => (
+                <TableRow key={unit.id}>
+                  <TableCell>
+                    <UnitCodeBadge unitCode={unit.unitCode} />
+                  </TableCell>
+                  <TableCell className="font-semibold tabular-nums">
+                    {formatCurrencyFull(unit.amount)}{" "}
+                    <CurrencyBadge
+                      currency={unit.currency}
+                      className="ml-1 text-basalt-xs font-normal"
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <StrategyBadge strategy={unit.strategy} />
+                  </TableCell>
+                  <TableCell>
+                    <TacticsBadge tactics={unit.tactics} />
+                  </TableCell>
+                  <TableCell className="text-basalt-xs text-basalt-muted-foreground">
+                    {unit.productName ?? "—"}
+                  </TableCell>
+                  <TableCell>
+                    <StatusBadge status={unit.status} />
+                  </TableCell>
+                  <TableCell className="tabular-nums">
+                    <span
+                      className={cn(
+                        "text-basalt-sm font-medium",
+                        unit.isAvailable
+                          ? "text-basalt-success"
+                          : unit.daysUntilAvailable != null && unit.daysUntilAvailable <= 30
+                            ? "text-basalt-warning"
+                            : unit.daysUntilAvailable != null
+                              ? "text-basalt-destructive"
+                              : "text-basalt-muted-foreground",
+                      )}
+                    >
+                      {unit.availableDate ?? "—"}
+                      {unit.daysUntilAvailable != null && (
+                        <span className="ml-1 text-basalt-xs">
+                          (
+                          {unit.isAvailable
+                            ? "可用"
+                            : unit.daysUntilAvailable <= 30
+                              ? `${unit.daysUntilAvailable}天`
+                              : "锁定中"}
+                          )
+                        </span>
+                      )}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`编辑 ${unit.unitCode}`}
+                        onClick={() => {
+                          setEditingUnit(unit);
+                          setDialogOpen(true);
+                        }}
                       >
-                        {unit.availableDate ?? "—"}
-                        {unit.daysUntilAvailable != null && (
-                          <span className="ml-1 text-basalt-xs">
-                            (
-                            {unit.isAvailable
-                              ? "可用"
-                              : unit.daysUntilAvailable <= 30
-                                ? `${unit.daysUntilAvailable}天`
-                                : "锁定中"}
-                            )
-                          </span>
-                        )}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex gap-1">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`编辑 ${unit.unitCode}`}
-                          onClick={() => {
-                            setEditingUnit(unit);
-                            setDialogOpen(true);
-                          }}
-                        >
-                          <Pencil className="size-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="text-basalt-destructive"
-                          aria-label={`删除 ${unit.unitCode}`}
-                          onClick={() => setDeleteTarget(unit)}
-                          disabled={isPending}
-                        >
-                          <Trash2 className="size-3.5" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                        <Pencil className="size-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="text-basalt-destructive"
+                        aria-label={`删除 ${unit.unitCode}`}
+                        onClick={() => setDeleteTarget(unit)}
+                        disabled={isPending}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </TableScroll>
         )}
       </SectionCard>
 
@@ -322,16 +314,11 @@ export default function FundsPage() {
         variant="destructive"
         onConfirm={() => {
           if (!deleteTarget) return;
-          startTransition(async () => {
-            const res = await deleteUnit(deleteTarget.id, deleteTarget.version);
-            if (res.success) {
-              toast.success("资本单位已删除");
-              revalidator.revalidate();
-            } else {
-              toast.danger(res.error);
-            }
-            setDeleteTarget(null);
-          });
+          run(
+            () => deleteUnit(deleteTarget.id, deleteTarget.version),
+            "资本单位已删除",
+            () => setDeleteTarget(null),
+          );
         }}
         loading={isPending}
       />

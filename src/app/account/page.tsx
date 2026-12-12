@@ -1,6 +1,5 @@
 import { Button, LayerCard } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
-import { ChartTooltip } from "@nocoo/basalt/components/chart";
 import {
   Collapsible,
   CollapsibleContent,
@@ -9,7 +8,6 @@ import {
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import {
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -40,15 +38,13 @@ import {
   YAxis,
 } from "recharts";
 import { StatCard } from "@/components/shared/stat-card";
-import { PageTitle, SectionCard } from "@/components/shared/ui-primitives";
-import type { AccountBalanceItem, BalanceSheetCurrencySummary } from "@/domain/api-contract";
+import { ChartTip, PageTitle, SectionCard, TableScroll } from "@/components/shared/ui-primitives";
 import {
   type AccountSummary,
   buildAccountGroups,
   buildChartData,
   buildPieData,
 } from "@/domain/dashboard/account-analysis";
-import type { AccountType } from "@/domain/types";
 import { formatCents, formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";
 import { getLocalDateString } from "@/lib/local-date";
@@ -57,17 +53,7 @@ import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";
 import { resolveSelectedYear } from "../loader-helpers";
 
-type SerializedAcc = Pick<
-  AccountSummary,
-  "name" | "income" | "expense" | "balance" | "transactionCount"
->;
-const strip = ({
-  name,
-  income,
-  expense,
-  balance,
-  transactionCount,
-}: AccountSummary): SerializedAcc => ({
+const strip = ({ name, income, expense, balance, transactionCount }: AccountSummary) => ({
   name,
   income,
   expense,
@@ -75,32 +61,7 @@ const strip = ({
   transactionCount,
 });
 
-export interface AccountLoaderData {
-  accounts: SerializedAcc[];
-  accountGroups: Array<{
-    prefix: string;
-    totalIncome: number;
-    totalExpense: number;
-    totalBalance: number;
-    totalTransactions: number;
-    accountType?: AccountType | undefined;
-    accounts: SerializedAcc[];
-  }>;
-  chartData: ReturnType<typeof buildChartData>;
-  pieData: ReturnType<typeof buildPieData>;
-  summaryStats: {
-    accountCount: number;
-    totalTransactions: number;
-    totalFlow: number;
-    totalIncome: number;
-    totalExpense: number;
-  };
-  balanceSheet: BalanceSheetCurrencySummary[];
-  archivedAccounts: AccountBalanceItem[];
-  asOf: string;
-}
-
-export async function accountLoader({ request }: { request: Request }): Promise<AccountLoaderData> {
+export async function accountLoader({ request }: { request: Request }) {
   const { selectedYear } = await resolveSelectedYear(request);
   const asOf = getLocalDateString();
   const [accountSummary, balanceSheetResult, allBalancesResult] = await Promise.all([
@@ -169,7 +130,7 @@ export default function AccountPage() {
     balanceSheet,
     archivedAccounts,
     asOf,
-  } = useLoaderData<AccountLoaderData>();
+  } = useLoaderData<typeof accountLoader>();
   const [showArchived, setShowArchived] = useState(false);
 
   return (
@@ -324,18 +285,14 @@ export default function AccountPage() {
               <Tooltip
                 content={({ active, payload, label }) =>
                   active && payload?.length ? (
-                    <ChartTooltip className="text-basalt-sm" style={{ maxWidth: "none" }}>
+                    <ChartTip>
                       <p className="mb-1 font-medium">{label}</p>
                       {payload.map((entry) => (
-                        <p
-                          key={String(entry.dataKey)}
-                          className="tabular-nums"
-                          style={{ color: String(entry.color ?? "") }}
-                        >
+                        <p key={String(entry.dataKey)} style={{ color: String(entry.color ?? "") }}>
                           {entry.name}: {formatCurrencyFull(Number(entry.value ?? 0))}
                         </p>
                       ))}
-                    </ChartTooltip>
+                    </ChartTip>
                   ) : null
                 }
               />
@@ -400,12 +357,12 @@ export default function AccountPage() {
                           | undefined)
                       : undefined;
                     return d ? (
-                      <ChartTooltip className="text-basalt-sm" style={{ maxWidth: "none" }}>
+                      <ChartTip>
                         <p className="font-medium">{d.name}</p>
-                        <p className="text-basalt-muted-foreground tabular-nums">
+                        <p className="text-basalt-muted-foreground">
                           {formatCurrencyFull(d.value)} ({d.percentage.toFixed(1)}%)
                         </p>
-                      </ChartTooltip>
+                      </ChartTip>
                     ) : null;
                   }}
                 />
@@ -447,41 +404,39 @@ export default function AccountPage() {
       </div>
 
       <SectionCard title="账户明细表">
-        <div className="relative w-full overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>账户</TableHead>
-                <TableHead className="text-right">收入</TableHead>
-                <TableHead className="text-right">支出</TableHead>
-                <TableHead className="text-right">结余</TableHead>
-                <TableHead className="text-right">笔数</TableHead>
+        <TableScroll>
+          <TableHeader>
+            <TableRow>
+              <TableHead>账户</TableHead>
+              <TableHead className="text-right">收入</TableHead>
+              <TableHead className="text-right">支出</TableHead>
+              <TableHead className="text-right">结余</TableHead>
+              <TableHead className="text-right">笔数</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {accounts.map((acc) => (
+              <TableRow key={acc.name}>
+                <TableCell className="font-medium">{acc.name}</TableCell>
+                <TableCell className="text-right text-income tabular-nums">
+                  {formatCurrencyFull(acc.income)}
+                </TableCell>
+                <TableCell className="text-right text-expense tabular-nums">
+                  {formatCurrencyFull(acc.expense)}
+                </TableCell>
+                <TableCell
+                  className={cn(
+                    "text-right font-medium tabular-nums",
+                    acc.balance >= 0 ? "text-income" : "text-expense",
+                  )}
+                >
+                  {formatCurrencyFull(acc.balance)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{acc.transactionCount}</TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {accounts.map((acc) => (
-                <TableRow key={acc.name}>
-                  <TableCell className="font-medium">{acc.name}</TableCell>
-                  <TableCell className="text-right text-income tabular-nums">
-                    {formatCurrencyFull(acc.income)}
-                  </TableCell>
-                  <TableCell className="text-right text-expense tabular-nums">
-                    {formatCurrencyFull(acc.expense)}
-                  </TableCell>
-                  <TableCell
-                    className={cn(
-                      "text-right font-medium tabular-nums",
-                      acc.balance >= 0 ? "text-income" : "text-expense",
-                    )}
-                  >
-                    {formatCurrencyFull(acc.balance)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{acc.transactionCount}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+            ))}
+          </TableBody>
+        </TableScroll>
       </SectionCard>
     </div>
   );

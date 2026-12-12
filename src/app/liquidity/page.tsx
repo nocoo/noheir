@@ -1,5 +1,4 @@
 import { Button } from "@nocoo/basalt";
-import { ChartTooltip } from "@nocoo/basalt/components/chart";
 import {
   Collapsible,
   CollapsibleContent,
@@ -9,7 +8,6 @@ import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import {
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -44,7 +42,7 @@ import {
   UnitCodeBadge,
 } from "@/components/shared/colored-badge";
 import { StatCard } from "@/components/shared/stat-card";
-import { PageTitle, SectionCard } from "@/components/shared/ui-primitives";
+import { ChartTip, PageTitle, SectionCard, TableScroll } from "@/components/shared/ui-primitives";
 import {
   buildMonthlyAvailability,
   buildSeries,
@@ -59,17 +57,7 @@ import { CAPITAL_TABLE_COLUMNS } from "@/lib/table-columns";
 import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";
 
-export interface LiquidityLoaderData {
-  chartData: Array<Record<string, string | number>>;
-  strategies: string[];
-  total12m: number;
-  avgMonth: number;
-  peakMonth: string;
-  peakAmount: number;
-  upcomingUnits: UpcomingUnit[];
-}
-
-export async function liquidityLoader(): Promise<LiquidityLoaderData> {
+export async function liquidityLoader() {
   const result = await workerDbClient.listUnits({ with_products: true });
   const units = result.units.map((r) => toUnitDisplayInfo(r as Record<string, unknown>));
   const monthlyData = buildMonthlyAvailability(units.filter((u) => u.currency === "CNY"));
@@ -97,7 +85,7 @@ export async function liquidityLoader(): Promise<LiquidityLoaderData> {
 
 export default function LiquidityPage() {
   const { chartData, strategies, total12m, avgMonth, peakMonth, peakAmount, upcomingUnits } =
-    useLoaderData<LiquidityLoaderData>();
+    useLoaderData<typeof liquidityLoader>();
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const toggleMonth = (key: string) =>
     setCollapsed((prev) => {
@@ -155,12 +143,12 @@ export default function LiquidityPage() {
                 <Tooltip
                   content={({ active, payload, label }) =>
                     active && payload?.length ? (
-                      <ChartTooltip className="text-basalt-sm" style={{ maxWidth: "none" }}>
+                      <ChartTip>
                         <p className="mb-1 font-medium">{String(label ?? "")}</p>
                         {payload.map((entry) => (
                           <p
                             key={String(entry.name ?? "")}
-                            className="text-basalt-muted-foreground tabular-nums"
+                            className="text-basalt-muted-foreground"
                           >
                             <span
                               className="mr-1.5 inline-block size-2 rounded-full"
@@ -170,7 +158,7 @@ export default function LiquidityPage() {
                             {formatCurrencyFull(Number(entry.value ?? 0))}
                           </p>
                         ))}
-                      </ChartTooltip>
+                      </ChartTip>
                     ) : null
                   }
                 />
@@ -236,81 +224,79 @@ export default function LiquidityPage() {
                       </span>
                     </Button>
                   </CollapsibleTrigger>
-                  <CollapsibleContent unstyled>
-                    <div className="relative mt-2 w-full overflow-x-auto">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            {(
-                              [
-                                [CAPITAL_TABLE_COLUMNS.unitCode, "编号"],
-                                [CAPITAL_TABLE_COLUMNS.strategy, "策略"],
-                                [CAPITAL_TABLE_COLUMNS.tactics, "战术"],
-                                [CAPITAL_TABLE_COLUMNS.product, "产品"],
-                                [CAPITAL_TABLE_COLUMNS.amount, "金额"],
-                                [CAPITAL_TABLE_COLUMNS.date, "解禁日"],
-                                [CAPITAL_TABLE_COLUMNS.countdown, "倒计时"],
-                              ] as const
-                            ).map(([cls, label]) => (
-                              <TableHead key={label} className={cls}>
-                                {label}
-                              </TableHead>
-                            ))}
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {monthData.units.map((unit) => (
-                            <TableRow key={unit.id}>
-                              <TableCell>
-                                <Link to={`/warehouse?q=${unit.unitCode}`}>
-                                  <UnitCodeBadge unitCode={unit.unitCode} />
-                                </Link>
-                              </TableCell>
-                              <TableCell>
-                                <StrategyBadge strategy={unit.strategy} />
-                              </TableCell>
-                              <TableCell>
-                                <TacticsBadge tactics={unit.tactics} />
-                              </TableCell>
-                              <TableCell>
-                                {unit.productName ? (
-                                  <Link to={`/products?q=${encodeURIComponent(unit.productName)}`}>
-                                    <ProductBadge
-                                      productName={unit.productName}
-                                      category={unit.productCategory}
-                                    />
-                                  </Link>
-                                ) : (
-                                  <span className="text-basalt-muted-foreground">—</span>
-                                )}
-                              </TableCell>
-                              <TableCell className="text-right font-medium tabular-nums">
-                                {formatCurrencyFull(unit.amount)}
-                              </TableCell>
-                              <TableCell className="text-right text-basalt-sm text-basalt-muted-foreground tabular-nums">
-                                {unit.availableDate}
-                              </TableCell>
-                              <TableCell className="text-right tabular-nums">
-                                <span
-                                  className={cn(
-                                    "text-basalt-sm font-medium",
-                                    unit.daysUntilAvailable <= 0
-                                      ? "text-basalt-success"
-                                      : unit.daysUntilAvailable <= 30
-                                        ? "text-basalt-warning"
-                                        : "text-basalt-muted-foreground",
-                                  )}
-                                >
-                                  {unit.daysUntilAvailable <= 0
-                                    ? "已可用"
-                                    : `${unit.daysUntilAvailable}天`}
-                                </span>
-                              </TableCell>
-                            </TableRow>
+                  <CollapsibleContent unstyled className="mt-2">
+                    <TableScroll>
+                      <TableHeader>
+                        <TableRow>
+                          {(
+                            [
+                              [CAPITAL_TABLE_COLUMNS.unitCode, "编号"],
+                              [CAPITAL_TABLE_COLUMNS.strategy, "策略"],
+                              [CAPITAL_TABLE_COLUMNS.tactics, "战术"],
+                              [CAPITAL_TABLE_COLUMNS.product, "产品"],
+                              [CAPITAL_TABLE_COLUMNS.amount, "金额"],
+                              [CAPITAL_TABLE_COLUMNS.date, "解禁日"],
+                              [CAPITAL_TABLE_COLUMNS.countdown, "倒计时"],
+                            ] as const
+                          ).map(([cls, label]) => (
+                            <TableHead key={label} className={cls}>
+                              {label}
+                            </TableHead>
                           ))}
-                        </TableBody>
-                      </Table>
-                    </div>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {monthData.units.map((unit) => (
+                          <TableRow key={unit.id}>
+                            <TableCell>
+                              <Link to={`/warehouse?q=${unit.unitCode}`}>
+                                <UnitCodeBadge unitCode={unit.unitCode} />
+                              </Link>
+                            </TableCell>
+                            <TableCell>
+                              <StrategyBadge strategy={unit.strategy} />
+                            </TableCell>
+                            <TableCell>
+                              <TacticsBadge tactics={unit.tactics} />
+                            </TableCell>
+                            <TableCell>
+                              {unit.productName ? (
+                                <Link to={`/products?q=${encodeURIComponent(unit.productName)}`}>
+                                  <ProductBadge
+                                    productName={unit.productName}
+                                    category={unit.productCategory}
+                                  />
+                                </Link>
+                              ) : (
+                                <span className="text-basalt-muted-foreground">—</span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-right font-medium tabular-nums">
+                              {formatCurrencyFull(unit.amount)}
+                            </TableCell>
+                            <TableCell className="text-right text-basalt-sm text-basalt-muted-foreground tabular-nums">
+                              {unit.availableDate}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              <span
+                                className={cn(
+                                  "text-basalt-sm font-medium",
+                                  unit.daysUntilAvailable <= 0
+                                    ? "text-basalt-success"
+                                    : unit.daysUntilAvailable <= 30
+                                      ? "text-basalt-warning"
+                                      : "text-basalt-muted-foreground",
+                                )}
+                              >
+                                {unit.daysUntilAvailable <= 0
+                                  ? "已可用"
+                                  : `${unit.daysUntilAvailable}天`}
+                              </span>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </TableScroll>
                   </CollapsibleContent>
                 </Collapsible>
               );

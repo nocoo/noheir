@@ -28,12 +28,8 @@ export interface CategoryRow {
   colorToken: string;
   sortOrder: number;
 }
-export interface PlanCategoriesLoaderData {
-  categories: CategoryRow[];
-  usage: Record<string, number>;
-}
 
-export async function planCategoriesLoader(): Promise<PlanCategoriesLoaderData> {
+export async function planCategoriesLoader() {
   if (!FEATURE_PLAN_CALENDAR)
     throw data({ message: "Page not found" }, { status: 404, statusText: "Not Found" });
   const [catRes, ruleRes] = await Promise.all([
@@ -215,7 +211,7 @@ function CategoryForm({
 }
 
 export default function PlanCategoriesPage() {
-  const { categories, usage } = useLoaderData<PlanCategoriesLoaderData>();
+  const { categories, usage } = useLoaderData<typeof planCategoriesLoader>();
   const revalidator = useRevalidator();
   const [formModal, setFormModal] = React.useState<
     { mode: "create" } | { mode: "edit"; row: CategoryRow } | null

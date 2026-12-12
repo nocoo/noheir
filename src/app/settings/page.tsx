@@ -1,14 +1,12 @@
 import { Button, Field, Input, Label, LayerCard } from "@nocoo/basalt";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { Slider } from "@nocoo/basalt/components/slider";
-import { toast } from "@nocoo/basalt/components/toast";
 import { Save, Settings, Target, TrendingUp } from "@nocoo/basalt/icons";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Link, useLoaderData, useRevalidator } from "react-router";
 import { saveFinancialPreferences } from "@/app/actions";
 import { FinancialSnapshotNotice } from "@/components/shared/financial-snapshot-notice";
-import { PageTitle, SectionCard } from "@/components/shared/ui-primitives";
-import type { FinancialPreferences } from "@/domain/api-contract";
+import { PageTitle, SectionCard, useRunAction } from "@/components/shared/ui-primitives";
 import {
   clampMaxReturnRate,
   clampMinReturnRate,
@@ -18,18 +16,14 @@ import {
 import { financeApi } from "@/lib/finance-api";
 import { cn } from "@/lib/utils";
 
-export interface SettingsLoaderData {
-  preferences: FinancialPreferences;
-}
-
-export async function settingsLoader(): Promise<SettingsLoaderData> {
+export async function settingsLoader() {
   return { preferences: (await financeApi.getFinancialPreferences()).data };
 }
 
 export default function SettingsPage() {
-  const { preferences } = useLoaderData<SettingsLoaderData>();
+  const { preferences } = useLoaderData<typeof settingsLoader>();
   const revalidator = useRevalidator();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useRunAction(() => revalidator.revalidate());
   const [baseVersion, setBaseVersion] = useState(preferences.version);
   const [form, setForm] = useState({
     savingsRateTarget: preferences.savingsRateTarget,
@@ -42,14 +36,7 @@ export default function SettingsPage() {
   const lowPct = Math.min(Math.max((form.minReturnRate / 15) * 100, 0), 100);
   const highPct = Math.min(Math.max((form.maxReturnRate / 15) * 100, lowPct), 100);
 
-  const handleSave = () =>
-    startTransition(async () => {
-      const res = await saveFinancialPreferences(form, baseVersion);
-      if (res.success) {
-        toast.success("设置已保存");
-        revalidator.revalidate();
-      } else toast.danger(res.error);
-    });
+  const handleSave = () => run(() => saveFinancialPreferences(form, baseVersion), "设置已保存");
 
   return (
     <div className="space-y-basalt-layout">

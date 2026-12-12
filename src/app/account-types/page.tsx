@@ -3,13 +3,17 @@ import { Badge, type BadgeTone } from "@nocoo/basalt/components/badge";
 import { Checkbox } from "@nocoo/basalt/components/checkbox";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { toast } from "@nocoo/basalt/components/toast";
 import { Archive, CreditCard, Save } from "@nocoo/basalt/icons";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useLoaderData, useRevalidator } from "react-router";
 import { saveAccountTypes } from "@/app/actions";
 import { FinancialSnapshotNotice } from "@/components/shared/financial-snapshot-notice";
-import { PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
+import {
+  PageTitle,
+  SectionCard,
+  SelectField,
+  useRunAction,
+} from "@/components/shared/ui-primitives";
 import {
   buildAccountTypesUpdate,
   groupAccountsByType,
@@ -20,14 +24,7 @@ import type { AccountStatus, AccountType, AccountTypeConfig } from "@/domain/typ
 import { financeApi } from "@/lib/finance-api";
 import { workerDbClient } from "@/lib/worker-db-client";
 
-export interface AccountTypesLoaderData {
-  accounts: string[];
-  revision: number;
-  accountTypes: AccountTypeConfig[];
-  grouped: ReturnType<typeof groupAccountsByType>;
-}
-
-export async function accountTypesLoader(): Promise<AccountTypesLoaderData> {
+export async function accountTypesLoader() {
   const [metadata, settingsResult, anchorsResult] = await Promise.all([
     workerDbClient.getMetadata(),
     financeApi.listAccountClassifications(),
@@ -63,9 +60,9 @@ const TYPE_ENTRIES = Object.entries(TYPE_META) as [
 const TYPE_OPTIONS = TYPE_ENTRIES.map(([value, { label }]) => ({ value, label }));
 
 export default function AccountTypesPage() {
-  const { accounts, accountTypes, revision } = useLoaderData<AccountTypesLoaderData>();
+  const { accounts, accountTypes, revision } = useLoaderData<typeof accountTypesLoader>();
   const revalidator = useRevalidator();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useRunAction(() => revalidator.revalidate());
   const [types, setTypes] = useState(accountTypes);
   const [baseRevision, setBaseRevision] = useState(revision);
   const [statusFilter, setStatusFilter] = useState<"active" | "archived" | "all">("active");
@@ -84,15 +81,7 @@ export default function AccountTypesPage() {
 
   const patch = (accountName: string, p: Partial<Omit<AccountTypeConfig, "accountName">>) =>
     setTypes((prev) => updateAccountConfig(prev, accountName, p));
-
-  const handleSave = () =>
-    startTransition(async () => {
-      const res = await saveAccountTypes(types, baseRevision);
-      if (res.success) {
-        toast.success("账户配置已保存");
-        revalidator.revalidate();
-      } else toast.danger(res.error);
-    });
+  const handleSave = () => run(() => saveAccountTypes(types, baseRevision), "账户配置已保存");
 
   const liveGrouped = groupAccountsByType(accounts, types);
   const activeCount = accounts.filter((a) => getConfig(a).status === "active").length;

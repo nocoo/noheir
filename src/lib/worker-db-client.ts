@@ -1,5 +1,6 @@
 import { environmentFetch } from "@/components/environment-runtime";
 import type { ExpectedUnitSnapshot } from "@/domain/types";
+import type { CategoryRow, RecurringExpenseRow } from "./recurring-expense";
 
 export class WorkerDbError extends Error {
   constructor(
@@ -12,51 +13,15 @@ export class WorkerDbError extends Error {
   }
 }
 
-function qs(params: Record<string, string | number | boolean | undefined>): string {
+const qs = (params: Record<string, string | number | boolean | undefined>) => {
   const sp = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined) sp.set(k, String(v));
   const s = sp.toString();
   return s ? `?${s}` : "";
-}
+};
 
 type Dict = Record<string, unknown>;
 type Ver = number | undefined;
-
-export interface RawExpenseCategory {
-  version: number;
-  id: string;
-  userId: string;
-  name: string;
-  colorToken: string;
-  sortOrder: number;
-  createdAt?: string | number | Date;
-  updatedAt?: string | number | Date;
-}
-
-export interface RawRecurringExpense {
-  version: number;
-  id: string;
-  userId: string;
-  name: string;
-  categoryId: string | null;
-  categoryName?: string | null;
-  colorToken?: string | null;
-  amountCents: number;
-  currency: string;
-  account: string | null;
-  frequency: string;
-  interval: number;
-  dayOfMonth: number | null;
-  monthOfYear: number | null;
-  weekday: number | null;
-  startDate: string;
-  endDate: string | null;
-  status: string;
-  endedAt: string | null;
-  note: string | null;
-  createdAt?: string | number | Date;
-  updatedAt?: string | number | Date;
-}
 
 export interface RecurringExpenseCreatePayload {
   name: string;
@@ -146,7 +111,7 @@ export class WorkerDbClient {
     includeArchived?: boolean;
   }) =>
     this.get<{ products: unknown[]; total_returned: number }>(
-      `/api/products${qs({ channel: f?.channel, category: f?.category, currency: f?.currency, includeArchived: f?.includeArchived ? "true" : undefined })}`,
+      `/api/products${qs({ ...f, includeArchived: f?.includeArchived ? "true" : undefined })}`,
     );
   createProduct = (data: Dict) => this.post<{ product: unknown }>("/api/products", data);
   updateProduct = (id: string, data: Dict, v: Ver) =>
@@ -161,7 +126,7 @@ export class WorkerDbClient {
     with_products?: boolean;
   }) =>
     this.get<{ units: unknown[]; total_returned: number }>(
-      `/api/units${qs({ status: f?.status, strategy: f?.strategy, tactics: f?.tactics, currency: f?.currency, with_products: f?.with_products ? "true" : undefined })}`,
+      `/api/units${qs({ ...f, with_products: f?.with_products ? "true" : undefined })}`,
     );
   createUnit = (data: Dict) => this.post<{ unit: unknown }>("/api/units", data);
   deleteUnit = (id: string, v: Ver) => this.del<{ success: boolean }>(`/api/units/${id}`, v);
@@ -250,13 +215,12 @@ export class WorkerDbClient {
       data,
     );
 
-  listExpenseCategories = () =>
-    this.get<{ categories: RawExpenseCategory[] }>("/api/expense-categories");
+  listExpenseCategories = () => this.get<{ categories: CategoryRow[] }>("/api/expense-categories");
   createExpenseCategory = (payload: {
     name: string;
     colorToken: string;
     sortOrder?: number | undefined;
-  }) => this.post<{ category: RawExpenseCategory }>("/api/expense-categories", payload);
+  }) => this.post<{ category: CategoryRow }>("/api/expense-categories", payload);
   updateExpenseCategory = (
     id: string,
     payload: {
@@ -265,17 +229,17 @@ export class WorkerDbClient {
       sortOrder?: number | undefined;
     },
     v: Ver,
-  ) => this.putV<{ category: RawExpenseCategory }>(`/api/expense-categories/${id}`, payload, v);
+  ) => this.putV<{ category: CategoryRow }>(`/api/expense-categories/${id}`, payload, v);
   deleteExpenseCategory = async (id: string, v: Ver): Promise<void> => {
     await this.del<unknown>(`/api/expense-categories/${id}`, v);
   };
 
   listRecurringExpenses = () =>
-    this.get<{ rules: RawRecurringExpense[] }>("/api/recurring-expenses");
+    this.get<{ rules: RecurringExpenseRow[] }>("/api/recurring-expenses");
   createRecurringExpense = (payload: RecurringExpenseCreatePayload) =>
-    this.post<{ rule: RawRecurringExpense }>("/api/recurring-expenses", payload);
+    this.post<{ rule: RecurringExpenseRow }>("/api/recurring-expenses", payload);
   updateRecurringExpense = (id: string, payload: RecurringExpenseUpdatePayload, v: Ver) =>
-    this.putV<{ rule: RawRecurringExpense }>(`/api/recurring-expenses/${id}`, payload, v);
+    this.putV<{ rule: RecurringExpenseRow }>(`/api/recurring-expenses/${id}`, payload, v);
   transitionRecurringExpense = (id: string, transition: "pause" | "resume" | "end", v: Ver) =>
     this.postV<{ success: boolean }>(`/api/recurring-expenses/${id}/state`, { transition }, v);
   deleteRecurringExpense = async (id: string, v: Ver): Promise<void> => {

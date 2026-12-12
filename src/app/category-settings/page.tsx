@@ -2,13 +2,12 @@ import { Button, Checkbox, Label, LayerCard } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { ScrollArea } from "@nocoo/basalt/components/scroll-area";
-import { toast } from "@nocoo/basalt/components/toast";
 import { type LucideIcon, Save, Shield, Tags, TrendingUp } from "@nocoo/basalt/icons";
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { useLoaderData, useRevalidator } from "react-router";
 import { saveFinancialPreferences } from "@/app/actions";
 import { FinancialSnapshotNotice } from "@/components/shared/financial-snapshot-notice";
-import { PageTitle, SectionCard } from "@/components/shared/ui-primitives";
+import { PageTitle, SectionCard, useRunAction } from "@/components/shared/ui-primitives";
 import {
   getExpenseTypeDescription,
   getIncomeTypeDescription,
@@ -18,18 +17,10 @@ import {
 import { financeApi } from "@/lib/finance-api";
 import { workerDbClient } from "@/lib/worker-db-client";
 
-export interface CategorySettingsLoaderData {
-  incomeCategories: string[];
-  version: number;
-  expenseCategories: string[];
-  activeIncomeCategories: string[];
-  fixedExpenseCategories: string[];
-}
-
 const leafNames = (cats: Array<{ tertiary_category: string }>) =>
   [...new Set(cats.map((c) => c.tertiary_category).filter(Boolean))].sort();
 
-export async function categorySettingsLoader(): Promise<CategorySettingsLoaderData> {
+export async function categorySettingsLoader() {
   const metadata = await workerDbClient.getMetadata();
   const year = [...metadata.years].sort((a, b) => b - a)[0] ?? new Date().getFullYear();
   const [inc, exp, pref] = await Promise.all([
@@ -53,25 +44,23 @@ export default function CategorySettingsPage() {
     expenseCategories,
     activeIncomeCategories: initialActive,
     fixedExpenseCategories: initialFixed,
-  } = useLoaderData<CategorySettingsLoaderData>();
+  } = useLoaderData<typeof categorySettingsLoader>();
   const revalidator = useRevalidator();
   const selectionId = useId();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, run } = useRunAction(() => revalidator.revalidate());
   const [baseVersion, setBaseVersion] = useState(version);
   const [activeIncome, setActiveIncome] = useState(initialActive);
   const [fixedExpense, setFixedExpense] = useState(initialFixed);
 
   const handleSave = () =>
-    startTransition(async () => {
-      const res = await saveFinancialPreferences(
-        { activeIncomeCategories: activeIncome, fixedExpenseCategories: fixedExpense },
-        baseVersion,
-      );
-      if (res.success) {
-        toast.success("分类设置已保存");
-        revalidator.revalidate();
-      } else toast.danger(res.error);
-    });
+    run(
+      () =>
+        saveFinancialPreferences(
+          { activeIncomeCategories: activeIncome, fixedExpenseCategories: fixedExpense },
+          baseVersion,
+        ),
+      "分类设置已保存",
+    );
 
   return (
     <div className="space-y-basalt-layout">

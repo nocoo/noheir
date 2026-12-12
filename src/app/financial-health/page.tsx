@@ -1,6 +1,5 @@
 import { LayerCard, Meter } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
-import { ChartTooltip } from "@nocoo/basalt/components/chart";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import {
   AlertCircle,
@@ -24,7 +23,7 @@ import {
   ResponsiveContainer,
   Tooltip,
 } from "recharts";
-import { SectionCard } from "@/components/shared/ui-primitives";
+import { ChartTip, SectionCard } from "@/components/shared/ui-primitives";
 import {
   buildFinancialHealthResult,
   buildSafeMonthlyData,
@@ -35,16 +34,7 @@ import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";
 import { loadCnyTransactions, resolveSelectedYear, summaryToMonthlyData } from "../loader-helpers";
 
-export interface FinancialHealthLoaderData {
-  healthResult: ReturnType<typeof buildFinancialHealthResult>;
-  monthlyData: ReturnType<typeof buildSafeMonthlyData>;
-}
-
-export async function financialHealthLoader({
-  request,
-}: {
-  request: Request;
-}): Promise<FinancialHealthLoaderData> {
+export async function financialHealthLoader({ request }: { request: Request }) {
   const { selectedYear } = await resolveSelectedYear(request);
   const [summary, transactions, preferences] = await Promise.all([
     workerDbClient.getYearlySummary(selectedYear, "CNY"),
@@ -132,7 +122,7 @@ const DIMENSIONS = [
 ] as const;
 
 export default function FinancialHealthPage() {
-  const { healthResult, monthlyData } = useLoaderData<FinancialHealthLoaderData>();
+  const { healthResult, monthlyData } = useLoaderData<typeof financialHealthLoader>();
   const { totalScore, maxScore, grade, dimensions } = healthResult;
   const style = GRADE_STYLE[grade] ?? { text: "text-basalt-destructive", tone: "danger" as const };
   const pctTotal = (totalScore / maxScore) * 100;
@@ -186,15 +176,12 @@ export default function FinancialHealthPage() {
                         | undefined)
                     : undefined;
                   return data ? (
-                    <ChartTooltip
-                      className="text-basalt-sm tabular-nums"
-                      style={{ maxWidth: "none" }}
-                    >
+                    <ChartTip>
                       <p className="font-medium">{data.dimension}</p>
                       <p className="text-basalt-muted-foreground">
                         {data.score} / {data.fullMark} 分
                       </p>
-                    </ChartTooltip>
+                    </ChartTip>
                   ) : null;
                 }}
               />

@@ -1,4 +1,3 @@
-import { ChartTooltip } from "@nocoo/basalt/components/chart";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import { PiggyBank, Target, TrendingDown, TrendingUp, Wallet } from "@nocoo/basalt/icons";
@@ -16,20 +15,14 @@ import {
   YAxis,
 } from "recharts";
 import { StatCard } from "@/components/shared/stat-card";
-import { PageTitle, SectionCard } from "@/components/shared/ui-primitives";
+import { ChartTip, PageTitle, SectionCard } from "@/components/shared/ui-primitives";
 import { buildSavingsRateChartData, buildSavingsRateSummary } from "@/domain/dashboard/metrics";
-import type { MonthlyData } from "@/domain/types";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";
 import { workerDbClient } from "@/lib/worker-db-client";
 import { resolveSelectedYear, summaryToMonthlyData } from "../loader-helpers";
 
-export interface SavingsLoaderData {
-  monthlyData: MonthlyData[];
-  targetSavingsRate: number;
-}
-
-export async function savingsLoader({ request }: { request: Request }): Promise<SavingsLoaderData> {
+export async function savingsLoader({ request }: { request: Request }) {
   const [{ selectedYear }, settingsResult] = await Promise.all([
     resolveSelectedYear(request),
     financeApi.getFinancialPreferences(),
@@ -42,7 +35,7 @@ export async function savingsLoader({ request }: { request: Request }): Promise<
 }
 
 export default function SavingsPage() {
-  const { monthlyData, targetSavingsRate } = useLoaderData<SavingsLoaderData>();
+  const { monthlyData, targetSavingsRate } = useLoaderData<typeof savingsLoader>();
   const { chartData, totals } = buildSavingsRateChartData(monthlyData);
   const summary = buildSavingsRateSummary(totals, targetSavingsRate);
   const rateVariant =
@@ -117,10 +110,7 @@ export default function SavingsPage() {
               <Tooltip
                 content={({ active, payload, label }) =>
                   active && payload?.length ? (
-                    <ChartTooltip
-                      className="text-basalt-sm tabular-nums"
-                      style={{ maxWidth: "none" }}
-                    >
+                    <ChartTip>
                       <p className="mb-1 font-medium">{label}</p>
                       {payload.map((entry) => {
                         const key = String(entry.dataKey ?? "");
@@ -144,7 +134,7 @@ export default function SavingsPage() {
                           );
                         return null;
                       })}
-                    </ChartTooltip>
+                    </ChartTip>
                   ) : null
                 }
               />

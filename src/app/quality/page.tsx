@@ -6,19 +6,7 @@ import { useLoaderData } from "react-router";
 import { PageTitle, SectionCard } from "@/components/shared/ui-primitives";
 import { workerDbClient } from "@/lib/worker-db-client";
 
-export interface QualityLoaderData {
-  metadata: {
-    transactionCount: number;
-    transferCount: number;
-    years: number[];
-    accounts: number;
-    categories: number;
-    currencies: string[];
-    tags: string[];
-  };
-}
-
-export async function qualityLoader(): Promise<QualityLoaderData> {
+export async function qualityLoader() {
   const r = await workerDbClient.getMetadata();
   return {
     metadata: {
@@ -44,7 +32,7 @@ const STATUS_META: Record<
 };
 
 export default function QualityPage() {
-  const { metadata: m } = useLoaderData<QualityLoaderData>();
+  const { metadata: m } = useLoaderData<typeof qualityLoader>();
   const checks: { label: string; status: Status; detail: string }[] = [
     {
       label: "交易记录",

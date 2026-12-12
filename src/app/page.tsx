@@ -1,10 +1,8 @@
 import { LayerCard } from "@nocoo/basalt";
-import { ChartTooltip } from "@nocoo/basalt/components/chart";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import {
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -27,9 +25,8 @@ import {
 } from "recharts";
 import { LabelBadge } from "@/components/shared/colored-badge";
 import { StatCard } from "@/components/shared/stat-card";
-import { SectionCard } from "@/components/shared/ui-primitives";
+import { ChartTip, SectionCard, TableScroll } from "@/components/shared/ui-primitives";
 import { buildSavingsRate } from "@/domain/dashboard/metrics";
-import type { DomainTransaction, MonthlyData } from "@/domain/types";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";
 import { chart } from "@/lib/palette";
@@ -38,22 +35,7 @@ import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";
 import { resolveSelectedYear, summaryToMonthlyData } from "./loader-helpers";
 
-export interface OverviewLoaderData {
-  transactions: DomainTransaction[];
-  monthlyData: MonthlyData[];
-  totalIncome: number;
-  totalExpense: number;
-  balance: number;
-  savingsRate: number;
-  targetSavingsRate: number;
-  selectedYear: number;
-}
-
-export async function overviewLoader({
-  request,
-}: {
-  request: Request;
-}): Promise<OverviewLoaderData> {
+export async function overviewLoader({ request }: { request: Request }) {
   const { selectedYear } = await resolveSelectedYear(request);
   const [summary, recentResult, settingsResult] = await Promise.all([
     workerDbClient.getYearlySummary(selectedYear, "CNY"),
@@ -85,7 +67,7 @@ export default function OverviewPage() {
     balance,
     savingsRate,
     targetSavingsRate,
-  } = useLoaderData<OverviewLoaderData>();
+  } = useLoaderData<typeof overviewLoader>();
   const recent = [...transactions].sort((a, b) => b.date.localeCompare(a.date));
   const avgIncome = monthlyData.reduce((s, d) => s + d.income, 0) / (monthlyData.length || 1);
   const avgExpense = monthlyData.reduce((s, d) => s + d.expense, 0) / (monthlyData.length || 1);
@@ -161,10 +143,7 @@ export default function OverviewPage() {
               <Tooltip
                 content={({ active, payload, label }) =>
                   active && payload?.length ? (
-                    <ChartTooltip
-                      className="text-basalt-sm tabular-nums"
-                      style={{ maxWidth: "none" }}
-                    >
+                    <ChartTip>
                       <p className="mb-1 font-medium">{label}</p>
                       {payload.map((entry) => {
                         const key = String(entry.dataKey ?? "");
@@ -185,7 +164,7 @@ export default function OverviewPage() {
                       >
                         目标储蓄率: {targetSavingsRate}%
                       </p>
-                    </ChartTooltip>
+                    </ChartTip>
                   ) : null
                 }
               />
@@ -280,55 +259,53 @@ export default function OverviewPage() {
             </>
           }
         >
-          <div className="relative w-full overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>日期</TableHead>
-                  <TableHead>一级分类</TableHead>
-                  <TableHead>二级分类</TableHead>
-                  <TableHead>三级分类</TableHead>
-                  <TableHead className="hidden xl:table-cell">账户</TableHead>
-                  <TableHead>备注</TableHead>
-                  <TableHead className="text-right">金额</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {recent.map((t) => {
-                  const isIncome = t.type === "income";
-                  return (
-                    <TableRow key={t.id}>
-                      <TableCell className="text-basalt-sm tabular-nums">{t.date}</TableCell>
-                      <TableCell>
-                        <LabelBadge label={t.primaryCategory} />
-                      </TableCell>
-                      <TableCell>
-                        {t.secondaryCategory && <LabelBadge label={t.secondaryCategory} />}
-                      </TableCell>
-                      <TableCell>
-                        <LabelBadge label={t.tertiaryCategory} />
-                      </TableCell>
-                      <TableCell className="hidden text-basalt-muted-foreground xl:table-cell">
-                        {t.account}
-                      </TableCell>
-                      <TableCell className="max-w-[200px] truncate text-basalt-sm text-basalt-muted-foreground">
-                        {t.note ?? "-"}
-                      </TableCell>
-                      <TableCell
-                        className={cn(
-                          "text-right font-semibold tabular-nums",
-                          isIncome ? "text-income" : "text-expense",
-                        )}
-                      >
-                        {isIncome ? "+" : "-"}
-                        {formatCurrencyFull(t.amount)}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+          <TableScroll>
+            <TableHeader>
+              <TableRow>
+                <TableHead>日期</TableHead>
+                <TableHead>一级分类</TableHead>
+                <TableHead>二级分类</TableHead>
+                <TableHead>三级分类</TableHead>
+                <TableHead className="hidden xl:table-cell">账户</TableHead>
+                <TableHead>备注</TableHead>
+                <TableHead className="text-right">金额</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {recent.map((t) => {
+                const isIncome = t.type === "income";
+                return (
+                  <TableRow key={t.id}>
+                    <TableCell className="text-basalt-sm tabular-nums">{t.date}</TableCell>
+                    <TableCell>
+                      <LabelBadge label={t.primaryCategory} />
+                    </TableCell>
+                    <TableCell>
+                      {t.secondaryCategory && <LabelBadge label={t.secondaryCategory} />}
+                    </TableCell>
+                    <TableCell>
+                      <LabelBadge label={t.tertiaryCategory} />
+                    </TableCell>
+                    <TableCell className="hidden text-basalt-muted-foreground xl:table-cell">
+                      {t.account}
+                    </TableCell>
+                    <TableCell className="max-w-[200px] truncate text-basalt-sm text-basalt-muted-foreground">
+                      {t.note ?? "-"}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        "text-right font-semibold tabular-nums",
+                        isIncome ? "text-income" : "text-expense",
+                      )}
+                    >
+                      {isIncome ? "+" : "-"}
+                      {formatCurrencyFull(t.amount)}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </TableScroll>
         </SectionCard>
       )}
     </div>

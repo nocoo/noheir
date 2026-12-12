@@ -1,10 +1,8 @@
 import { Badge } from "@nocoo/basalt/components/badge";
-import { ChartTooltip } from "@nocoo/basalt/components/chart";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import {
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -23,13 +21,17 @@ import {
   YAxis,
 } from "recharts";
 import { StatCard } from "@/components/shared/stat-card";
-import { PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
+import {
+  ChartTip,
+  PageTitle,
+  SectionCard,
+  SelectField,
+  TableScroll,
+} from "@/components/shared/ui-primitives";
 import {
   buildAccountDetailData,
   buildBalanceEntries,
   buildUniqueAccounts,
-  type DailyBalance,
-  type DisplayEntry,
 } from "@/domain/dashboard/account-detail";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";
@@ -41,28 +43,7 @@ import { resolveSelectedYear } from "../loader-helpers";
 type SupportedCurrency = "CNY" | "USD" | "HKD";
 const isCurrency = (v: string): v is SupportedCurrency => v === "CNY" || v === "USD" || v === "HKD";
 
-export interface AccountDetailLoaderData {
-  uniqueAccounts: string[];
-  selectedAccount: string;
-  selectedCurrency: SupportedCurrency;
-  availableCurrencies: SupportedCurrency[];
-  dailyBalances: DailyBalance[];
-  displayEntries: DisplayEntry[];
-  summary: {
-    totalIncome: number;
-    totalExpense: number;
-    initialBalance: number;
-    finalBalance: number;
-    hasAnchor: boolean;
-    transactionCount: number;
-  };
-}
-
-export async function accountDetailLoader({
-  request,
-}: {
-  request: Request;
-}): Promise<AccountDetailLoaderData> {
+export async function accountDetailLoader({ request }: { request: Request }) {
   const url = new URL(request.url);
   const accountParam = url.searchParams.get("account");
   const curParam = url.searchParams.get("currency") ?? "";
@@ -140,7 +121,7 @@ export default function AccountDetailPage() {
     dailyBalances,
     displayEntries,
     summary,
-  } = useLoaderData<AccountDetailLoaderData>();
+  } = useLoaderData<typeof accountDetailLoader>();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -228,17 +209,14 @@ export default function AccountDetailPage() {
                 <Tooltip
                   content={({ active, payload, label }) =>
                     active && payload?.length ? (
-                      <ChartTooltip
-                        className="text-basalt-sm tabular-nums"
-                        style={{ maxWidth: "none" }}
-                      >
+                      <ChartTip>
                         <p className="mb-1 font-medium">{label}</p>
                         {payload.map((entry) => (
                           <p key={String(entry.dataKey)} className="text-basalt-muted-foreground">
                             {entry.name}: {formatCurrencyFull(Number(entry.value ?? 0))}
                           </p>
                         ))}
-                      </ChartTooltip>
+                      </ChartTip>
                     ) : null
                   }
                 />
@@ -264,53 +242,51 @@ export default function AccountDetailPage() {
         title="交易明细"
         description={<span className="tabular-nums">{displayEntries.length} 条记录</span>}
       >
-        <div className="relative w-full overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>日期</TableHead>
-                <TableHead>类别</TableHead>
-                <TableHead>类型</TableHead>
-                <TableHead className="text-right">金额</TableHead>
-                <TableHead className="text-right">余额</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {displayEntries.map((entry) => {
-                const info = TYPE_META[entry.type] ?? {
-                  label: "支出",
-                  color: "text-expense",
-                  tone: "danger" as const,
-                };
-                const isAnchor = entry.isAnchor === true;
-                return (
-                  <TableRow key={entry.id} className={isAnchor ? "bg-basalt-muted/50" : ""}>
-                    <TableCell className="tabular-nums">{entry.date}</TableCell>
-                    <TableCell>
-                      {isAnchor ? (
-                        <Badge variant="outline">锚点</Badge>
-                      ) : (
-                        <span className="text-basalt-sm">
-                          {entry.primaryCategory ?? "—"}
-                          {entry.tertiaryCategory ? ` / ${entry.tertiaryCategory}` : ""}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Badge tone={info.tone}>{info.label}</Badge>
-                    </TableCell>
-                    <TableCell className={cn("text-right font-medium tabular-nums", info.color)}>
-                      {isAnchor ? "—" : formatCurrencyFull(entry.amount)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCurrencyFull(entry.balanceAfter)}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
+        <TableScroll>
+          <TableHeader>
+            <TableRow>
+              <TableHead>日期</TableHead>
+              <TableHead>类别</TableHead>
+              <TableHead>类型</TableHead>
+              <TableHead className="text-right">金额</TableHead>
+              <TableHead className="text-right">余额</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {displayEntries.map((entry) => {
+              const info = TYPE_META[entry.type] ?? {
+                label: "支出",
+                color: "text-expense",
+                tone: "danger" as const,
+              };
+              const isAnchor = entry.isAnchor === true;
+              return (
+                <TableRow key={entry.id} className={isAnchor ? "bg-basalt-muted/50" : ""}>
+                  <TableCell className="tabular-nums">{entry.date}</TableCell>
+                  <TableCell>
+                    {isAnchor ? (
+                      <Badge variant="outline">锚点</Badge>
+                    ) : (
+                      <span className="text-basalt-sm">
+                        {entry.primaryCategory ?? "—"}
+                        {entry.tertiaryCategory ? ` / ${entry.tertiaryCategory}` : ""}
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <Badge tone={info.tone}>{info.label}</Badge>
+                  </TableCell>
+                  <TableCell className={cn("text-right font-medium tabular-nums", info.color)}>
+                    {isAnchor ? "—" : formatCurrencyFull(entry.amount)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCurrencyFull(entry.balanceAfter)}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </TableScroll>
       </SectionCard>
     </div>
   );

@@ -1,11 +1,10 @@
 import { ResponsiveSunburst } from "@nivo/sunburst";
 import { LayerCard } from "@nocoo/basalt";
-import { ChartTooltip } from "@nocoo/basalt/components/chart";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { Compass, Layers, Lightbulb } from "@nocoo/basalt/icons";
 import { useLoaderData } from "react-router";
-import { PageTitle, SectionCard } from "@/components/shared/ui-primitives";
+import { ChartTip, PageTitle, SectionCard } from "@/components/shared/ui-primitives";
 import {
   buildStrategyHierarchy,
   buildTotalAmount,
@@ -22,12 +21,7 @@ import {
 } from "@/lib/palette";
 import { workerDbClient } from "@/lib/worker-db-client";
 
-export interface StrategyLoaderData {
-  hierarchy: SunburstData;
-  totalAmount: number;
-}
-
-export async function strategyLoader(): Promise<StrategyLoaderData> {
+export async function strategyLoader() {
   const result = await workerDbClient.listUnits({ with_products: true });
   const units = result.units
     .map((raw) => toUnitDisplayInfo(raw as Record<string, unknown>))
@@ -77,7 +71,7 @@ const GUIDE_CARDS = [
 ];
 
 export default function StrategyPage() {
-  const { hierarchy, totalAmount } = useLoaderData<StrategyLoaderData>();
+  const { hierarchy, totalAmount } = useLoaderData<typeof strategyLoader>();
 
   return (
     <div className="space-y-basalt-layout">
@@ -109,13 +103,13 @@ export default function StrategyPage() {
               arcLabelsTextColor="hsl(var(--basalt-foreground))"
               animate={false}
               tooltip={({ data, value }) => (
-                <ChartTooltip className="text-basalt-sm tabular-nums" style={{ maxWidth: "none" }}>
+                <ChartTip>
                   <p className="mb-1 font-medium">{data.name}</p>
                   <p className="text-basalt-muted-foreground">金额: {formatCurrencyFull(value)}</p>
                   <p className="text-basalt-muted-foreground">
                     占比: {totalAmount > 0 ? ((value / totalAmount) * 100).toFixed(2) : "0.00"}%
                   </p>
-                </ChartTooltip>
+                </ChartTip>
               )}
             />
           ) : (
