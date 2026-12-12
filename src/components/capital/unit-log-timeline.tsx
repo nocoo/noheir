@@ -15,7 +15,7 @@ import {
 import { useState, useTransition } from "react";
 import { updateContributionLog } from "@/app/actions";
 import { ProductBadge } from "@/components/shared/colored-badge";
-import { SectionTitle } from "@/components/shared/ui-primitives";
+import { IconBtn, SectionTitle } from "@/components/shared/ui-primitives";
 import type { ContributionOperationType, DomainContributionLog } from "@/domain/types";
 import { formatCurrencyFull } from "@/lib/chart-config";
 import { formatOperationDate } from "@/lib/local-date";
@@ -183,26 +183,18 @@ export function UnitLogTimeline({ logs, loading, onRefresh, limit = 500 }: UnitL
                         className="w-24"
                         aria-label="损益"
                       />
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
+                      <IconBtn
+                        icon={Check}
+                        label="保存损益"
                         onClick={() => savePnl(log)}
                         disabled={isPending}
-                        aria-label="保存损益"
-                      >
-                        <Check className="size-3.5" />
-                      </Button>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
+                      />
+                      <IconBtn
+                        icon={X}
+                        label="取消"
                         onClick={() => setEditing(null)}
                         disabled={isPending}
-                        aria-label="取消"
-                      >
-                        <X className="size-3.5" />
-                      </Button>
+                      />
                     </span>
                   ) : (
                     <Button

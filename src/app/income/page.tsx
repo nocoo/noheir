@@ -107,7 +107,6 @@ export function TransactionAnalysisView({
           description={labels.accountDesc}
           accountData={buildAccountData(filtered, totalAmount, 10)}
           colorHex={colorHex}
-          layout="vertical"
         />
       </div>
 
@@ -117,7 +116,6 @@ export function TransactionAnalysisView({
         detailList={detailList}
         colorHex={colorHex}
         colorClass={colorClass}
-        totalAmount={totalAmount}
         colors={CHART_COLORS}
       />
       <TopTransactionsTable
@@ -132,7 +130,6 @@ export function TransactionAnalysisView({
           description: t.note,
           amount: t.amount,
         }))}
-        variant={variant}
         colorClass={colorClass}
       />
     </div>

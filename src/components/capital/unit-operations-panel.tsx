@@ -3,7 +3,7 @@ import { Input } from "@nocoo/basalt/components/input";
 import { Label } from "@nocoo/basalt/components/label";
 import { ArrowLeftRight, Calendar, Package, Repeat, X } from "@nocoo/basalt/icons";
 import { useState } from "react";
-import { SearchPicker, SectionTitle } from "@/components/shared/ui-primitives";
+import { IconBtn, SearchPicker, SectionTitle } from "@/components/shared/ui-primitives";
 import type { DomainProduct, SerializedUnit } from "@/domain/types";
 import { formatCurrencyFull } from "@/lib/chart-config";
 import {
@@ -244,16 +244,12 @@ export function UnitOperationsPanel({
                     </p>
                   )}
                 </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="shrink-0"
-                  aria-label={`撤销${describeStagedOperation(op)}`}
+                <IconBtn
+                  icon={X}
+                  iconClassName="size-3"
+                  label={`撤销${describeStagedOperation(op)}`}
                   onClick={() => onUnstage(op.kind)}
-                >
-                  <X className="size-3" />
-                </Button>
+                />
               </li>
             ))}
           </ul>

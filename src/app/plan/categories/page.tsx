@@ -15,7 +15,7 @@ import { Check, Pencil, Plus, Trash2 } from "@nocoo/basalt/icons";
 import * as React from "react";
 import { data, useLoaderData, useRevalidator } from "react-router";
 import { createExpenseCategory, deleteExpenseCategory, updateExpenseCategory } from "@/app/actions";
-import { chartTokenColor, Field, ModalClose } from "@/components/shared/ui-primitives";
+import { chartTokenColor, Field, IconBtn, ModalClose } from "@/components/shared/ui-primitives";
 import { FEATURE_PLAN_CALENDAR } from "@/lib/navigation";
 import { CHART_TOKENS } from "@/lib/palette";
 import { cn } from "@/lib/utils";
@@ -284,25 +284,19 @@ export default function PlanCategoriesPage() {
                       {count > 0 ? `${count} 条规则使用` : "未被规则使用"}
                     </p>
                   </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`编辑 ${cat.name}`}
+                  <IconBtn
+                    icon={Pencil}
+                    iconClassName="size-4"
+                    label={`编辑 ${cat.name}`}
                     onClick={() => setFormModal({ mode: "edit", row: cat })}
-                  >
-                    <Pencil className="size-4" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`删除 ${cat.name}`}
+                  />
+                  <IconBtn
+                    icon={Trash2}
+                    iconClassName="size-4"
+                    destructive
+                    label={`删除 ${cat.name}`}
                     onClick={() => setDeleting(cat)}
-                    className="text-basalt-destructive hover:text-basalt-destructive"
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
+                  />
                 </li>
               );
             })}

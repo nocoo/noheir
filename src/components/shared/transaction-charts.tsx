@@ -36,38 +36,28 @@ import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { chart } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 
-export interface AccountChartData {
-  name: string;
-  value: number;
-  percentage?: number | undefined;
-}
-export interface CategoryGroup {
+type RankedItem = { name: string; value: number; percentage?: number };
+type CategoryGroup = {
   primary: string;
   total: number;
   percentage: number;
   secondaryCategories: Array<{ name: string; total: number }>;
-}
-export interface CategoryTransaction {
-  date: string;
-  amount: number;
-}
-export interface TertiaryCategory {
-  name: string;
-  total: number;
-  transactions?: CategoryTransaction[] | undefined;
-}
-export interface SecondaryCategory {
-  name: string;
-  total: number;
-  tertiaryList: TertiaryCategory[];
-}
-export interface PrimaryCategoryGroup {
+};
+type PrimaryGroup = {
   primary: string;
   total: number;
   percentage: number;
-  secondaryCategories: SecondaryCategory[];
-}
-export interface TopTransaction {
+  secondaryCategories: Array<{
+    name: string;
+    total: number;
+    tertiaryList: Array<{
+      name: string;
+      total: number;
+      transactions?: Array<{ date: string; amount: number }>;
+    }>;
+  }>;
+};
+type TopTx = {
   id: string;
   date: string;
   primaryCategory: string;
@@ -76,11 +66,12 @@ export interface TopTransaction {
   account: string;
   description: string | null;
   amount: number;
-}
+};
+
+const AXIS = { tick: { fontSize: 12 }, className: "text-basalt-muted-foreground" };
 
 export function MonthlyTrendChart({
   title,
-  description,
   monthlyData,
   averageValue,
   colorHex,
@@ -88,14 +79,13 @@ export function MonthlyTrendChart({
   icon: Icon,
 }: {
   title: string;
-  description?: string;
   monthlyData: MonthlyData[];
   averageValue: number;
   colorHex: string;
   dataKey: "income" | "expense";
   icon: ElementType;
 }) {
-  const gradientId = `${dataKey}Gradient`;
+  const grad = `${dataKey}Gradient`;
   const labelText = dataKey === "income" ? "收入" : "支出";
   return (
     <SectionCard
@@ -105,28 +95,19 @@ export function MonthlyTrendChart({
           {title}
         </>
       }
-      {...(description ? { description } : {})}
     >
       <div className="h-[300px]">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={monthlyData}>
             <defs>
-              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id={grad} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor={colorHex} stopOpacity={0.3} />
                 <stop offset="95%" stopColor={colorHex} stopOpacity={0} />
               </linearGradient>
             </defs>
             <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
-            <XAxis
-              dataKey="month"
-              tick={{ fontSize: 12 }}
-              className="text-basalt-muted-foreground"
-            />
-            <YAxis
-              tick={{ fontSize: 12 }}
-              className="text-basalt-muted-foreground"
-              tickFormatter={formatCurrencyK}
-            />
+            <XAxis dataKey="month" {...AXIS} />
+            <YAxis {...AXIS} tickFormatter={formatCurrencyK} />
             <Tooltip
               content={({ active, payload, label }) =>
                 active && payload?.length ? (
@@ -156,10 +137,79 @@ export function MonthlyTrendChart({
               dataKey={dataKey}
               stroke={colorHex}
               strokeWidth={2}
-              fill={`url(#${gradientId})`}
+              fill={`url(#${grad})`}
               isAnimationActive={false}
             />
           </AreaChart>
+        </ResponsiveContainer>
+      </div>
+    </SectionCard>
+  );
+}
+
+function RankedBarChart({
+  title,
+  description,
+  icon: Icon,
+  data,
+  colors,
+  tooltipColor,
+  actions,
+}: {
+  title: string;
+  description: string;
+  icon: ElementType;
+  data: RankedItem[];
+  colors: string[];
+  tooltipColor?: string;
+  actions?: ReactNode;
+}) {
+  const palette = colors.length ? colors : [chart.steel];
+  return (
+    <SectionCard
+      title={
+        <>
+          <Icon className="size-4 text-basalt-primary" />
+          {title}
+        </>
+      }
+      description={description}
+      {...(actions ? { actions } : {})}
+    >
+      <div className="h-[350px]">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart
+            data={data}
+            layout="vertical"
+            margin={{ top: 10, right: 20, bottom: 10, left: 10 }}
+          >
+            <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
+            <XAxis type="number" {...AXIS} tickFormatter={formatCurrencyK} />
+            <YAxis type="category" dataKey="name" width={100} {...AXIS} />
+            <Tooltip
+              content={({ active, payload }) => {
+                const d = active ? (payload?.[0]?.payload as RankedItem | undefined) : undefined;
+                if (!d) return null;
+                return (
+                  <ChartTip>
+                    <p className="font-medium">{d.name}</p>
+                    <p
+                      className={tooltipColor ? undefined : "text-basalt-muted-foreground"}
+                      style={tooltipColor ? { color: tooltipColor } : undefined}
+                    >
+                      金额: {formatCurrencyFull(d.value)}
+                      {d.percentage ? ` (${d.percentage.toFixed(1)}%)` : ""}
+                    </p>
+                  </ChartTip>
+                );
+              }}
+            />
+            <Bar dataKey="value" radius={[0, 4, 4, 0]} isAnimationActive={false}>
+              {data.map((entry, i) => (
+                <Cell key={entry.name} fill={palette[i % palette.length] ?? chart.steel} />
+              ))}
+            </Bar>
+          </BarChart>
         </ResponsiveContainer>
       </div>
     </SectionCard>
@@ -179,79 +229,32 @@ export function CategoryDistributionChart({
   colors: string[];
   tooltipColor: string;
 }) {
-  const [selectedPrimary, setSelectedPrimary] = useState("all");
+  const [selected, setSelected] = useState("all");
   const data =
-    selectedPrimary === "all"
+    selected === "all"
       ? detailList.map((c) => ({ name: c.primary, value: c.total }))
       : (detailList
-          .find((p) => p.primary === selectedPrimary)
+          .find((p) => p.primary === selected)
           ?.secondaryCategories.map((s) => ({ name: s.name, value: s.total })) ?? []);
-  const palette = colors.length ? colors : [chart.steel];
-
   return (
-    <SectionCard
-      title={
-        <>
-          <Layers className="size-4 text-basalt-primary" />
-          {title}
-        </>
-      }
+    <RankedBarChart
+      title={title}
       description={description}
+      icon={Layers}
+      data={data}
+      colors={colors}
+      tooltipColor={tooltipColor}
       actions={
         <SelectField
-          value={selectedPrimary}
+          value={selected}
           placeholder="选择层级"
           allOption={{ label: "按一级分类" }}
           options={detailList.map((c) => c.primary)}
           triggerClassName="w-[180px]"
-          onChange={setSelectedPrimary}
+          onChange={setSelected}
         />
       }
-    >
-      <div className="h-[350px]">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={data}
-            layout="vertical"
-            margin={{ top: 10, right: 20, bottom: 10, left: 10 }}
-          >
-            <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
-            <XAxis
-              type="number"
-              tick={{ fontSize: 12 }}
-              className="text-basalt-muted-foreground"
-              tickFormatter={formatCurrencyK}
-            />
-            <YAxis
-              type="category"
-              dataKey="name"
-              width={100}
-              tick={{ fontSize: 12 }}
-              className="text-basalt-muted-foreground"
-            />
-            <Tooltip
-              content={({ active, payload }) =>
-                active && payload?.length ? (
-                  <ChartTip>
-                    <p className="font-medium">
-                      {String((payload[0]?.payload as { name?: string })?.name ?? "")}
-                    </p>
-                    <p style={{ color: tooltipColor }}>
-                      金额: {formatCurrencyFull(Number(payload[0]?.value ?? 0))}
-                    </p>
-                  </ChartTip>
-                ) : null
-              }
-            />
-            <Bar dataKey="value" radius={[0, 4, 4, 0]} isAnimationActive={false}>
-              {data.map((entry, i) => (
-                <Cell key={entry.name} fill={palette[i % palette.length] ?? chart.steel} />
-              ))}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-    </SectionCard>
+    />
   );
 }
 
@@ -260,102 +263,24 @@ export function AccountDistributionChart({
   description,
   accountData,
   colorHex,
-  layout,
 }: {
   title: string;
   description: string;
-  accountData: AccountChartData[];
+  accountData: RankedItem[];
   colorHex: string;
-  layout: "horizontal" | "vertical";
 }) {
-  const isV = layout === "vertical";
   return (
-    <SectionCard
-      title={
-        <>
-          <CreditCard className="size-4 text-basalt-primary" />
-          {title}
-        </>
-      }
+    <RankedBarChart
+      title={title}
       description={description}
-    >
-      <div className="h-[350px]">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={accountData}
-            layout={layout}
-            margin={{ top: 10, right: 20, bottom: 10, left: 10 }}
-          >
-            <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
-            {isV ? (
-              <>
-                <XAxis
-                  type="number"
-                  tick={{ fontSize: 12 }}
-                  className="text-basalt-muted-foreground"
-                  tickFormatter={formatCurrencyK}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="name"
-                  width={100}
-                  tick={{ fontSize: 12 }}
-                  className="text-basalt-muted-foreground"
-                />
-              </>
-            ) : (
-              <>
-                <XAxis
-                  type="category"
-                  dataKey="name"
-                  tick={{ fontSize: 12 }}
-                  className="text-basalt-muted-foreground"
-                />
-                <YAxis
-                  type="number"
-                  tick={{ fontSize: 12 }}
-                  className="text-basalt-muted-foreground"
-                  tickFormatter={formatCurrencyK}
-                />
-              </>
-            )}
-            <Tooltip
-              content={({ active, payload }) => {
-                if (!active || !payload?.length) return null;
-                const d = payload[0]?.payload as AccountChartData | undefined;
-                return (
-                  <ChartTip>
-                    <p className="font-medium">{d?.name}</p>
-                    <p className="text-basalt-muted-foreground">
-                      金额: {formatCurrencyFull(Number(payload[0]?.value ?? 0))}
-                      {d?.percentage ? ` (${d.percentage.toFixed(1)}%)` : ""}
-                    </p>
-                  </ChartTip>
-                );
-              }}
-            />
-            <Bar
-              dataKey="value"
-              fill={colorHex}
-              radius={isV ? [0, 4, 4, 0] : [4, 4, 0, 0]}
-              isAnimationActive={false}
-            />
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-    </SectionCard>
+      icon={CreditCard}
+      data={accountData}
+      colors={[colorHex]}
+    />
   );
 }
 
-function ProgressBar({
-  pct,
-  color,
-  opacity = 1,
-}: {
-  pct: number;
-  color: string;
-  opacity?: number;
-}) {
+function MeterBar({ pct, color, opacity = 1 }: { pct: number; color: string; opacity?: number }) {
   return (
     <div className="h-2 w-32 shrink-0 overflow-hidden rounded-full bg-basalt-muted">
       <div
@@ -366,7 +291,7 @@ function ProgressBar({
   );
 }
 
-function CollapsibleRow({
+function FoldRow({
   label,
   total,
   pct,
@@ -401,12 +326,15 @@ function CollapsibleRow({
       >
         <Chevron className="size-4 shrink-0 text-basalt-muted-foreground" />
         <span
-          className={`flex-1 text-basalt-sm text-basalt-muted-foreground ${bold ? "font-medium" : ""}`}
+          className={cn(
+            "flex-1 text-basalt-sm text-basalt-muted-foreground",
+            bold && "font-medium",
+          )}
         >
           {label}
         </span>
-        <ProgressBar pct={pct} color={color} opacity={opacity} />
-        <span className={`w-28 shrink-0 text-right text-basalt-sm tabular-nums ${colorClass}`}>
+        <MeterBar pct={pct} color={color} opacity={opacity} />
+        <span className={cn("w-28 shrink-0 text-right text-basalt-sm tabular-nums", colorClass)}>
           {formatCurrencyFull(total)}
         </span>
       </Button>
@@ -425,30 +353,29 @@ export function CategoryDetailList({
 }: {
   title: string;
   description: string;
-  detailList: PrimaryCategoryGroup[];
+  detailList: PrimaryGroup[];
   colorHex: string;
   colorClass: string;
-  totalAmount: number;
   colors: string[];
 }) {
-  const initialCollapsed = useMemo(() => {
+  const init = useMemo(() => {
     const keys = new Set<string>();
-    for (const cat of detailList)
-      for (const sub of cat.secondaryCategories) {
-        keys.add(`${cat.primary}-${sub.name}`);
-        for (const t of sub.tertiaryList) keys.add(`${cat.primary}-${sub.name}-${t.name}`);
+    for (const c of detailList)
+      for (const s of c.secondaryCategories) {
+        keys.add(`${c.primary}-${s.name}`);
+        for (const t of s.tertiaryList) keys.add(`${c.primary}-${s.name}-${t.name}`);
       }
     return keys;
   }, [detailList]);
-  const [collapsed, setCollapsed] = useState(initialCollapsed);
+  const [collapsed, setCollapsed] = useState(init);
   const toggle = (k: string) =>
     setCollapsed((p) => {
       const n = new Set(p);
-      if (n.has(k)) n.delete(k);
-      else n.add(k);
+      n.has(k) ? n.delete(k) : n.add(k);
       return n;
     });
   const palette = colors.length ? colors : [chart.steel];
+  const share = (a: number, b: number) => (b > 0 ? (a / b) * 100 : 0);
 
   return (
     <SectionCard
@@ -471,42 +398,44 @@ export function CategoryDetailList({
                 style={{ backgroundColor: primaryColor }}
               />
               <span className="flex-1 font-medium">{cat.primary}</span>
-              <ProgressBar pct={cat.percentage} color={primaryColor} />
-              <span className={`w-28 shrink-0 text-right font-semibold tabular-nums ${colorClass}`}>
+              <MeterBar pct={cat.percentage} color={primaryColor} />
+              <span
+                className={cn("w-28 shrink-0 text-right font-semibold tabular-nums", colorClass)}
+              >
                 {formatCurrencyFull(cat.total)}
               </span>
             </div>
             {cat.secondaryCategories.length > 0 && (
               <div className="ml-6 mt-2 space-y-1">
                 {cat.secondaryCategories.map((sub) => {
-                  const subKey = `${cat.primary}-${sub.name}`;
+                  const sk = `${cat.primary}-${sub.name}`;
                   return (
-                    <CollapsibleRow
+                    <FoldRow
                       key={sub.name}
                       label={sub.name}
                       total={sub.total}
-                      pct={cat.total > 0 ? (sub.total / cat.total) * 100 : 0}
+                      pct={share(sub.total, cat.total)}
                       color={colorHex}
                       colorClass={colorClass}
-                      collapsed={collapsed.has(subKey)}
-                      onToggle={() => toggle(subKey)}
+                      collapsed={collapsed.has(sk)}
+                      onToggle={() => toggle(sk)}
                       bold
                     >
                       {sub.tertiaryList.length > 0 && (
                         <div className="ml-8 space-y-1">
                           {sub.tertiaryList.map((t) => {
-                            const tKey = `${subKey}-${t.name}`;
+                            const tk = `${sk}-${t.name}`;
                             return (
-                              <CollapsibleRow
+                              <FoldRow
                                 key={t.name}
                                 label={t.name}
                                 total={t.total}
-                                pct={sub.total > 0 ? (t.total / sub.total) * 100 : 0}
+                                pct={share(t.total, sub.total)}
                                 color={colorHex}
                                 colorClass={colorClass}
                                 opacity={0.7}
-                                collapsed={collapsed.has(tKey)}
-                                onToggle={() => toggle(tKey)}
+                                collapsed={collapsed.has(tk)}
+                                onToggle={() => toggle(tk)}
                               >
                                 {t.transactions?.map((tx, idx) => (
                                   <div
@@ -518,24 +447,27 @@ export function CategoryDetailList({
                                       {tx.date}
                                     </span>
                                     <div className="flex-1" />
-                                    <ProgressBar
-                                      pct={t.total > 0 ? (tx.amount / t.total) * 100 : 0}
+                                    <MeterBar
+                                      pct={share(tx.amount, t.total)}
                                       color={colorHex}
                                       opacity={0.4}
                                     />
                                     <span
-                                      className={`w-28 shrink-0 text-right text-basalt-sm tabular-nums ${colorClass}`}
+                                      className={cn(
+                                        "w-28 shrink-0 text-right text-basalt-sm tabular-nums",
+                                        colorClass,
+                                      )}
                                     >
                                       {formatCurrencyFull(tx.amount)}
                                     </span>
                                   </div>
                                 ))}
-                              </CollapsibleRow>
+                              </FoldRow>
                             );
                           })}
                         </div>
                       )}
-                    </CollapsibleRow>
+                    </FoldRow>
                   );
                 })}
               </div>
@@ -551,14 +483,11 @@ const RANK_TONES = ["warning", "info", "neutral"] as const;
 
 export function TopTransactionsTable({
   title,
-  description,
   transactions,
   colorClass,
 }: {
   title: string;
-  description?: string;
-  transactions: TopTransaction[];
-  variant: "income" | "expense";
+  transactions: TopTx[];
   colorClass: string;
 }) {
   return (
@@ -569,7 +498,6 @@ export function TopTransactionsTable({
           {title}
         </>
       }
-      {...(description ? { description } : {})}
     >
       <TableScroll>
         <TableHeader>
@@ -585,13 +513,13 @@ export function TopTransactionsTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {transactions.map((t, index) => (
+          {transactions.map((t, i) => (
             <TableRow key={t.id}>
               <TableCell className="font-medium tabular-nums">
-                {index < 3 ? (
-                  <Badge tone={RANK_TONES[index] ?? "neutral"}>#{index + 1}</Badge>
+                {i < 3 ? (
+                  <Badge tone={RANK_TONES[i] ?? "neutral"}>#{i + 1}</Badge>
                 ) : (
-                  <span className="text-basalt-muted-foreground">#{index + 1}</span>
+                  <span className="text-basalt-muted-foreground">#{i + 1}</span>
                 )}
               </TableCell>
               <TableCell className="text-basalt-sm tabular-nums">{t.date}</TableCell>

@@ -23,11 +23,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@nocoo/basalt/component
 import {
   Archive,
   ArchiveRestore,
-  Filter,
   Package,
   Pencil,
   Plus,
-  Search,
   Trash2,
   Warehouse,
   X,
@@ -38,8 +36,10 @@ import { createProduct, deleteProduct, updateProduct } from "@/app/actions";
 import { CategoryBadge, ChannelBadge, CurrencyBadge } from "@/components/shared/colored-badge";
 import {
   Field,
+  IconBtn,
   ModalClose,
   PageTitle,
+  SearchFilterActions,
   SectionCard,
   SelectField,
   SortHead,
@@ -151,67 +151,55 @@ export default function ProductsPage() {
           </>
         }
         actions={
-          <>
-            <div className="relative min-w-0 flex-1 sm:flex-none">
-              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-basalt-muted-foreground" />
-              <Input
-                placeholder="搜索产品..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-9 sm:w-[200px]"
-              />
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              aria-expanded={showFilters}
-              className="shrink-0"
-              onClick={() => setShowFilters((v) => !v)}
-            >
-              <Filter className="mr-1 size-4" />
-              筛选
-              {activeFilterCount > 0 && <Badge className="ml-1">{activeFilterCount}</Badge>}
-            </Button>
-            <Dialog
-              open={dialogOpen}
-              onOpenChange={(open) => {
-                setDialogOpen(open);
-                if (searchParams.has("edit")) navigate("/products", { replace: true });
-              }}
-            >
-              <DialogTrigger asChild>
-                <Button
-                  size="sm"
-                  className="shrink-0"
-                  onClick={() => {
-                    setEditing(null);
-                    setDialogOpen(true);
-                  }}
-                >
-                  <Plus className="mr-1 size-4" />
-                  新增
-                </Button>
-              </DialogTrigger>
-              <DialogContent size="lg" className="grid gap-4">
-                <DialogHeader>
-                  <DialogTitle className="pr-8">{editing ? "编辑产品" : "新增产品"}</DialogTitle>
-                  <DialogDescription>
-                    {editing ? "修改理财产品信息" : "添加新的理财产品到产品库"}
-                  </DialogDescription>
-                </DialogHeader>
-                <ProductForm
-                  key={editing?.id ?? "new"}
-                  product={editing}
-                  onClose={() => setDialogOpen(false)}
-                  onSuccess={() => {
-                    setDialogOpen(false);
-                    revalidator.revalidate();
-                  }}
-                />
-                <ModalClose />
-              </DialogContent>
-            </Dialog>
-          </>
+          <SearchFilterActions
+            search={search}
+            onSearch={setSearch}
+            placeholder="搜索产品..."
+            showFilters={showFilters}
+            onToggleFilters={() => setShowFilters((v) => !v)}
+            filterCount={activeFilterCount}
+            addSlot={
+              <Dialog
+                open={dialogOpen}
+                onOpenChange={(open) => {
+                  setDialogOpen(open);
+                  if (searchParams.has("edit")) navigate("/products", { replace: true });
+                }}
+              >
+                <DialogTrigger asChild>
+                  <Button
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => {
+                      setEditing(null);
+                      setDialogOpen(true);
+                    }}
+                  >
+                    <Plus className="mr-1 size-4" />
+                    新增
+                  </Button>
+                </DialogTrigger>
+                <DialogContent size="lg" className="grid gap-4">
+                  <DialogHeader>
+                    <DialogTitle className="pr-8">{editing ? "编辑产品" : "新增产品"}</DialogTitle>
+                    <DialogDescription>
+                      {editing ? "修改理财产品信息" : "添加新的理财产品到产品库"}
+                    </DialogDescription>
+                  </DialogHeader>
+                  <ProductForm
+                    key={editing?.id ?? "new"}
+                    product={editing}
+                    onClose={() => setDialogOpen(false)}
+                    onSuccess={() => {
+                      setDialogOpen(false);
+                      revalidator.revalidate();
+                    }}
+                  />
+                  <ModalClose />
+                </DialogContent>
+              </Dialog>
+            }
+          />
         }
       />
 
@@ -369,27 +357,21 @@ export default function ProductsPage() {
                           </TooltipTrigger>
                           <TooltipContent>{p.isArchived ? "取消存档" : "存档"}</TooltipContent>
                         </Tooltip>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`编辑 ${p.name}`}
+                        <IconBtn
+                          icon={Pencil}
+                          label={`编辑 ${p.name}`}
                           onClick={() => {
                             setEditing(p);
                             setDialogOpen(true);
                           }}
-                        >
-                          <Pencil className="size-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="text-basalt-destructive"
-                          aria-label={`删除 ${p.name}`}
+                        />
+                        <IconBtn
+                          icon={Trash2}
+                          label={`删除 ${p.name}`}
+                          destructive
                           onClick={() => setDeleteTarget(p)}
                           disabled={isPending}
-                        >
-                          <Trash2 className="size-3.5" />
-                        </Button>
+                        />
                       </div>
                     </TableCell>
                   </TableRow>

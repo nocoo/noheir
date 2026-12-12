@@ -1,7 +1,5 @@
 import { Button, ConfirmDialog, LayerCard } from "@nocoo/basalt";
-import { Badge } from "@nocoo/basalt/components/badge";
 import { Empty } from "@nocoo/basalt/components/empty";
-import { Input } from "@nocoo/basalt/components/input";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import {
   TableBody,
@@ -10,7 +8,7 @@ import {
   TableHeader,
   TableRow,
 } from "@nocoo/basalt/components/table";
-import { Filter, Landmark, Pencil, Plus, Search, Trash2, X } from "@nocoo/basalt/icons";
+import { Landmark, Pencil, Trash2, X } from "@nocoo/basalt/icons";
 import { useMemo, useState } from "react";
 import { useLoaderData, useRevalidator } from "react-router";
 import { deleteUnit } from "@/app/actions";
@@ -23,7 +21,9 @@ import {
   UnitCodeBadge,
 } from "@/components/shared/colored-badge";
 import {
+  IconBtn,
   PageTitle,
+  SearchFilterActions,
   SectionCard,
   SelectField,
   SortHead,
@@ -92,39 +92,18 @@ export default function FundsPage() {
           </span>
         }
         actions={
-          <>
-            <div className="relative min-w-0 flex-1 sm:flex-none">
-              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-basalt-muted-foreground" />
-              <Input
-                placeholder="搜索单位..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-9 sm:w-[200px]"
-              />
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              aria-expanded={showFilters}
-              className="shrink-0"
-              onClick={() => setShowFilters((v) => !v)}
-            >
-              <Filter className="mr-1 size-4" />
-              筛选
-              {activeFilterCount > 0 && <Badge className="ml-1">{activeFilterCount}</Badge>}
-            </Button>
-            <Button
-              size="sm"
-              className="shrink-0"
-              onClick={() => {
-                setEditingUnit(null);
-                setDialogOpen(true);
-              }}
-            >
-              <Plus className="mr-1 size-4" />
-              新增
-            </Button>
-          </>
+          <SearchFilterActions
+            search={search}
+            onSearch={setSearch}
+            placeholder="搜索单位..."
+            showFilters={showFilters}
+            onToggleFilters={() => setShowFilters((v) => !v)}
+            filterCount={activeFilterCount}
+            onAdd={() => {
+              setEditingUnit(null);
+              setDialogOpen(true);
+            }}
+          />
         }
       />
 
@@ -274,27 +253,21 @@ export default function FundsPage() {
                   </TableCell>
                   <TableCell>
                     <div className="flex gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`编辑 ${unit.unitCode}`}
+                      <IconBtn
+                        icon={Pencil}
+                        label={`编辑 ${unit.unitCode}`}
                         onClick={() => {
                           setEditingUnit(unit);
                           setDialogOpen(true);
                         }}
-                      >
-                        <Pencil className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="text-basalt-destructive"
-                        aria-label={`删除 ${unit.unitCode}`}
+                      />
+                      <IconBtn
+                        icon={Trash2}
+                        label={`删除 ${unit.unitCode}`}
+                        destructive
                         onClick={() => setDeleteTarget(unit)}
                         disabled={isPending}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
+                      />
                     </div>
                   </TableCell>
                 </TableRow>

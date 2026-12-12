@@ -12,7 +12,9 @@ import {
   Label,
   LayerCard,
 } from "@nocoo/basalt";
+import { Badge } from "@nocoo/basalt/components/badge";
 import { ChartTooltip } from "@nocoo/basalt/components/chart";
+import { Input } from "@nocoo/basalt/components/input";
 import {
   Select,
   SelectContent,
@@ -22,7 +24,7 @@ import {
 } from "@nocoo/basalt/components/select";
 import { Table, TableHead, TableSortableHeader } from "@nocoo/basalt/components/table";
 import { toast } from "@nocoo/basalt/components/toast";
-import { Check, ChevronsUpDown, XIcon } from "@nocoo/basalt/icons";
+import { Check, ChevronsUpDown, Filter, Plus, Search, XIcon } from "@nocoo/basalt/icons";
 import { type ComponentType, type ReactNode, useState, useTransition } from "react";
 import { CHART_TOKENS } from "@/lib/palette";
 import { cn } from "@/lib/utils";
@@ -104,6 +106,58 @@ export function IconBtn({
     >
       <Icon className={iconClassName} />
     </Button>
+  );
+}
+
+export function SearchFilterActions({
+  search,
+  onSearch,
+  placeholder,
+  showFilters,
+  onToggleFilters,
+  filterCount,
+  onAdd,
+  addSlot,
+}: {
+  search: string;
+  onSearch: (v: string) => void;
+  placeholder: string;
+  showFilters: boolean;
+  onToggleFilters: () => void;
+  filterCount: number;
+  onAdd?: () => void;
+  addSlot?: ReactNode;
+}) {
+  return (
+    <>
+      <div className="relative min-w-0 flex-1 sm:flex-none">
+        <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-basalt-muted-foreground" />
+        <Input
+          placeholder={placeholder}
+          value={search}
+          onChange={(e) => onSearch(e.target.value)}
+          className="w-full pl-9 sm:w-[200px]"
+        />
+      </div>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-expanded={showFilters}
+        className="shrink-0"
+        onClick={onToggleFilters}
+      >
+        <Filter className="mr-1 size-4" />
+        筛选
+        {filterCount > 0 && <Badge className="ml-1">{filterCount}</Badge>}
+      </Button>
+      {addSlot ??
+        (onAdd && (
+          <Button size="sm" className="shrink-0" onClick={onAdd}>
+            <Plus className="mr-1 size-4" />
+            新增
+          </Button>
+        ))}
+    </>
   );
 }
 
