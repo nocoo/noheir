@@ -65,8 +65,10 @@ import {
 } from "./scoped-api";
 
 const VALID_CURRENCIES = new Set(["CNY", "USD", "HKD"]);
-type Variables = { userId: string; user: ExistingUser; d1: D1Database };
-export type AppEnv = { Bindings: Env; Variables: Variables };
+export type AppEnv = {
+  Bindings: Env;
+  Variables: { userId: string; user: ExistingUser; d1: D1Database };
+};
 type C = Context<AppEnv>;
 
 const stripUndefined = <T extends Record<string, unknown>>(obj: T) =>
@@ -74,9 +76,9 @@ const stripUndefined = <T extends Record<string, unknown>>(obj: T) =>
     [K in keyof T]: Exclude<T[K], undefined>;
   };
 
-async function execBatch(d1: D1Database, statements: SqlStatement[]) {
-  if (statements.length) await d1.batch(statements.map((s) => d1.prepare(s.sql).bind(...s.params)));
-}
+const execBatch = async (d1: D1Database, stmts: SqlStatement[]) => {
+  if (stmts.length) await d1.batch(stmts.map((s) => d1.prepare(s.sql).bind(...s.params)));
+};
 
 function parseReportParams(c: C) {
   const { year, month, type, currency = "CNY" } = c.req.query();
@@ -96,7 +98,6 @@ app.use("*", async (c, next) => {
   beginApiRequest(c);
   await next();
 });
-
 app.use(
   "*",
   bodyLimit({
@@ -110,20 +111,14 @@ app.use(
     },
   }),
 );
-
 app.use(
   "*",
   cors({
-    origin: (origin, c) => {
-      if (!origin) return origin;
-      const site = originOf(c.env.SITE_URL);
-      return site && origin === site ? origin : "";
-    },
+    origin: (origin, c) => (!origin ? origin : originOf(c.env.SITE_URL) === origin ? origin : ""),
     allowHeaders: ["Content-Type", "Authorization"],
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
   }),
 );
-
 app.use("*", async (c, next) => {
   c.set("d1", c.env.DB);
   return next();
@@ -141,13 +136,8 @@ app.get("/api/live", async (c) => {
 });
 
 app.get("/.well-known/api-catalog", (c) =>
-  c.json({
-    api: "/api/v1",
-    openapi: "/api/v1/openapi.json",
-    instructions: "/api/v1/instructions",
-  }),
+  c.json({ api: "/api/v1", openapi: "/api/v1/openapi.json", instructions: "/api/v1/instructions" }),
 );
-
 app.route("/api/v1", createMachineApi());
 
 app.use("*", async (c, next) => {
@@ -171,7 +161,6 @@ app.get("/api/auth/me", (c) => {
   const { id, email, name, image } = c.get("user");
   return c.json({ user: { id, email, name, image } });
 });
-
 app.route("/api", createHumanApi());
 
 // ── Transactions & Transfers ──
@@ -214,7 +203,6 @@ for (const table of ["transactions", "transfers"] as const) {
     );
     return c.json({ imported: parsed.rows.length });
   });
-
   app.get(`/api/${table}/years/:year/count`, async (c) =>
     c.json({
       count: await countByYear(
@@ -240,7 +228,19 @@ app.post("/api/transactions/search", async (c) =>
   c.json(await searchTransactions(c.get("d1"), c.get("userId"), await c.req.json())),
 );
 
-// ── Products & Units ──
+// ── Browser CRUD & Capital ──
+
+for (const res of [
+  "products",
+  "units",
+  "contribution-logs",
+  "expense-categories",
+  "recurring-expenses",
+] as const) {
+  app.post(`/api/${res}`, (c) => browserSave(c, res));
+  app.put(`/api/${res}/:id`, (c) => browserSave(c, res, true));
+  app.delete(`/api/${res}/:id`, (c) => browserRemove(c, res));
+}
 
 app.get("/api/products", async (c) => {
   const { channel, category, currency, includeArchived } = c.req.query();
@@ -250,17 +250,18 @@ app.get("/api/products", async (c) => {
   });
   return c.json({ products, total_returned: products.length, total_count: products.length });
 });
-app.post("/api/products", (c) => browserSave(c, "products"));
-app.put("/api/products/:id", (c) => browserSave(c, "products", true));
-app.delete("/api/products/:id", (c) => browserRemove(c, "products"));
 
 app.get("/api/units", async (c) => {
   const d1 = c.get("d1");
   const userId = c.get("userId");
   const { status, strategy, tactics, currency, with_products } = c.req.query();
-  const filters = stripUndefined({ status, strategy, tactics, currency });
   const withProducts = with_products === "true";
-  const all = await listUnits(d1, userId, filters, withProducts);
+  const all = await listUnits(
+    d1,
+    userId,
+    stripUndefined({ status, strategy, tactics, currency }),
+    withProducts,
+  );
   const units = withProducts
     ? enrichUnitsWithAvailability(
         all,
@@ -273,9 +274,6 @@ app.get("/api/units", async (c) => {
     : all;
   return c.json({ units, total_returned: units.length, total_count: units.length });
 });
-app.post("/api/units", (c) => browserSave(c, "units"));
-app.put("/api/units/:id", (c) => browserSave(c, "units", true));
-app.delete("/api/units/:id", (c) => browserRemove(c, "units"));
 
 app.get("/api/units/:id/logs", async (c) => {
   const d1 = c.get("d1");
@@ -312,8 +310,6 @@ app.get("/api/units/:id/logs", async (c) => {
 });
 app.post("/api/units/:id/commit", browserCommit);
 
-// ── Contribution Logs & Settings ──
-
 app.post("/api/contribution-logs/search", async (c) => {
   const parsed = searchContributionLogsSchema.safeParse(await c.req.json());
   if (!parsed.success)
@@ -322,9 +318,6 @@ app.post("/api/contribution-logs/search", async (c) => {
     await searchContributionLogs(c.get("d1"), c.get("userId"), stripUndefined(parsed.data)),
   );
 });
-app.post("/api/contribution-logs", (c) => browserSave(c, "contribution-logs"));
-app.put("/api/contribution-logs/:id", (c) => browserSave(c, "contribution-logs", true));
-app.delete("/api/contribution-logs/:id", (c) => browserRemove(c, "contribution-logs"));
 app.post("/api/contribution-logs/:id/restore", browserRestore);
 
 app.get("/api/settings", async (c) =>
@@ -344,13 +337,10 @@ app.delete("/api/settings", async (c) =>
     : c.json({ error: "Not found" }, 404),
 );
 
-// ── Metadata, Reports, Recurring & Data Export/Import ──
-
 app.get("/api/reports/metadata", async (c) =>
   c.json(await getMetadata(c.get("d1"), c.get("userId"))),
 );
-
-const reportRoutes = [
+for (const [path, query] of [
   [
     "/api/reports/yearly-summary",
     (d1: D1Database, u: string, p: { year: number; currency: string }) =>
@@ -374,9 +364,7 @@ const reportRoutes = [
     (d1: D1Database, u: string, p: { year: number; currency: string }) =>
       getFlowSummary(d1, u, p.year, p.currency),
   ],
-] as const;
-
-for (const [path, query] of reportRoutes) {
+] as const) {
   app.get(path, async (c) => {
     const p = parseReportParams(c);
     if ("err" in p) return p.err;
@@ -387,22 +375,14 @@ for (const [path, query] of reportRoutes) {
 app.get("/api/expense-categories", async (c) =>
   c.json({ categories: await listExpenseCategories(c.get("d1"), c.get("userId")) }),
 );
-app.post("/api/expense-categories", (c) => browserSave(c, "expense-categories"));
-app.put("/api/expense-categories/:id", (c) => browserSave(c, "expense-categories", true));
-app.delete("/api/expense-categories/:id", (c) => browserRemove(c, "expense-categories"));
-
 app.get("/api/recurring-expenses", async (c) =>
   c.json({ rules: await listRecurringExpenses(c.get("d1"), c.get("userId")) }),
 );
-app.post("/api/recurring-expenses", (c) => browserSave(c, "recurring-expenses"));
-app.put("/api/recurring-expenses/:id", (c) => browserSave(c, "recurring-expenses", true));
 app.post("/api/recurring-expenses/:id/state", browserState);
-app.delete("/api/recurring-expenses/:id", (c) => browserRemove(c, "recurring-expenses"));
 
 app.get("/api/data/export", async (c) =>
   c.json(await exportUserData(c.get("d1"), c.get("userId"))),
 );
-
 app.post("/api/data/import", async (c) => {
   const body = await c.req.json<{ transactions?: unknown; transfers?: unknown }>();
   const transactions = validateRowList(body?.transactions, parseTransactionImportRow);
@@ -440,10 +420,10 @@ app.post("/api/data/import", async (c) => {
 
 app.get("*", async (c) => {
   if (isApiPath(c.req.path)) return c.json({ error: "Not found" }, 404);
-  if (!c.env.ASSETS) return c.json({ error: "Assets unavailable" }, 503);
-  return c.env.ASSETS.fetch(c.req.raw);
+  return c.env.ASSETS
+    ? c.env.ASSETS.fetch(c.req.raw)
+    : c.json({ error: "Assets unavailable" }, 503);
 });
-
 app.notFound((c) => c.json({ error: "Not found" }, 404));
 app.onError((err, c) => {
   if (err instanceof ApiError) return problem(c, err);

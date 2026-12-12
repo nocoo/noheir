@@ -29,9 +29,8 @@ export function validateRowList<T>(
 ): ImportValidation<T> {
   if (!Array.isArray(rows))
     return { ok: false, reason: "invalid_rows", message: "rows must be an array" };
-  if (rows.length > MAX_IMPORT_ROWS) {
+  if (rows.length > MAX_IMPORT_ROWS)
     return { ok: false, reason: "excessive", message: `rows exceed maximum of ${MAX_IMPORT_ROWS}` };
-  }
   const parsed: T[] = [];
   for (let i = 0; i < rows.length; i++) {
     const result = parseRow(rows[i], i);
@@ -54,13 +53,12 @@ export function validateImportEnvelope<T>(
   if (list.rows.length === 0)
     return { ok: false, reason: "invalid_rows", message: "rows must not be empty" };
   for (let i = 0; i < list.rows.length; i++) {
-    if (rowYear(list.rows[i] as T) !== year) {
+    if (rowYear(list.rows[i] as T) !== year)
       return {
         ok: false,
         reason: "year_mismatch",
         message: `row ${i} year does not match import year`,
       };
-    }
   }
   return list;
 }
@@ -138,96 +136,40 @@ export interface NormalizedTransferRow {
   rawIndex: number | null;
 }
 
-export const transactionJsonRow = (r: NormalizedTransactionRow): Record<string, unknown> => ({
-  id: r.id,
-  date: r.date,
-  year: r.year,
-  month: r.month,
-  day: r.day,
-  primary_category: r.primaryCategory,
-  secondary_category: r.secondaryCategory,
-  tertiary_category: r.tertiaryCategory,
-  amount_cents: r.amountCents,
-  type: r.type,
-  account: r.account,
-  currency: r.currency,
-  tags: r.tags,
-  note: r.note,
-  raw_index: r.rawIndex,
-  has_secondary_mapping: r.hasSecondaryMapping,
-});
+const toSnake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+const toJsonRow = (r: object) =>
+  Object.fromEntries(Object.entries(r).map(([k, v]) => [toSnake(k), v]));
 
-export const transferJsonRow = (r: NormalizedTransferRow): Record<string, unknown> => ({
-  id: r.id,
-  date: r.date,
-  year: r.year,
-  month: r.month,
-  day: r.day,
-  primary_category: r.primaryCategory,
-  secondary_category: r.secondaryCategory,
-  transaction_type: r.transactionType,
-  inflow_amount_cents: r.inflowAmountCents,
-  outflow_amount_cents: r.outflowAmountCents,
-  currency: r.currency,
-  account: r.account,
-  tags: r.tags,
-  note: r.note,
-  raw_index: r.rawIndex,
-});
+export const transactionJsonRow = (r: NormalizedTransactionRow): Record<string, unknown> =>
+  toJsonRow(r);
+export const transferJsonRow = (r: NormalizedTransferRow): Record<string, unknown> => toJsonRow(r);
 
-const insertFromJsonSql = (table: string, cols: readonly string[]) =>
-  `INSERT INTO ${table} (id, user_id, ${cols.join(", ")}, created_at) SELECT json_extract(value, '$.id'), ?, ${cols.map((c) => `json_extract(value, '$.${c}')`).join(", ")}, ? FROM json_each(?)`;
+const TX_COLS =
+  "date,year,month,day,primary_category,secondary_category,tertiary_category,amount_cents,type,account,currency,tags,note,raw_index,has_secondary_mapping";
+const TR_COLS =
+  "date,year,month,day,primary_category,secondary_category,transaction_type,inflow_amount_cents,outflow_amount_cents,currency,account,tags,note,raw_index";
+const insertFromJsonSql = (table: string, cols: string) =>
+  `INSERT INTO ${table} (id, user_id, ${cols.split(",").join(", ")}, created_at) SELECT json_extract(value, '$.id'), ?, ${cols
+    .split(",")
+    .map((c) => `json_extract(value, '$.${c}')`)
+    .join(", ")}, ? FROM json_each(?)`;
 
-export const transactionInsertFromJsonSql = () =>
-  insertFromJsonSql("transactions", [
-    "date",
-    "year",
-    "month",
-    "day",
-    "primary_category",
-    "secondary_category",
-    "tertiary_category",
-    "amount_cents",
-    "type",
-    "account",
-    "currency",
-    "tags",
-    "note",
-    "raw_index",
-    "has_secondary_mapping",
-  ]);
+export const transactionInsertFromJsonSql = () => insertFromJsonSql("transactions", TX_COLS);
+export const transferInsertFromJsonSql = () => insertFromJsonSql("transfers", TR_COLS);
 
-export const transferInsertFromJsonSql = () =>
-  insertFromJsonSql("transfers", [
-    "date",
-    "year",
-    "month",
-    "day",
-    "primary_category",
-    "secondary_category",
-    "transaction_type",
-    "inflow_amount_cents",
-    "outflow_amount_cents",
-    "currency",
-    "account",
-    "tags",
-    "note",
-    "raw_index",
-  ]);
-
-function buildReplace(
+const buildReplace = (
   table: "transactions" | "transfers",
   deleteStmt: SqlStatement,
   userId: string,
   chunks: string[],
   createdAt: number,
-): SqlStatement[] {
+): SqlStatement[] => {
   const sql =
     table === "transactions" ? transactionInsertFromJsonSql() : transferInsertFromJsonSql();
   return [deleteStmt, ...chunks.map((chunk) => ({ sql, params: [userId, createdAt, chunk] }))];
-}
+};
 
-export const buildYearReplaceStatements = (input: {
+export const buildYearReplaceStatements = (i: {
   table: "transactions" | "transfers";
   userId: string;
   year: number;
@@ -235,26 +177,23 @@ export const buildYearReplaceStatements = (input: {
   createdAt: number;
 }): SqlStatement[] =>
   buildReplace(
-    input.table,
-    {
-      sql: `DELETE FROM ${input.table} WHERE user_id = ? AND year = ?`,
-      params: [input.userId, input.year],
-    },
-    input.userId,
-    input.chunks,
-    input.createdAt,
+    i.table,
+    { sql: `DELETE FROM ${i.table} WHERE user_id = ? AND year = ?`, params: [i.userId, i.year] },
+    i.userId,
+    i.chunks,
+    i.createdAt,
   );
 
-export const buildUserReplaceStatements = (input: {
+export const buildUserReplaceStatements = (i: {
   table: "transactions" | "transfers";
   userId: string;
   chunks: string[];
   createdAt: number;
 }): SqlStatement[] =>
   buildReplace(
-    input.table,
-    { sql: `DELETE FROM ${input.table} WHERE user_id = ?`, params: [input.userId] },
-    input.userId,
-    input.chunks,
-    input.createdAt,
+    i.table,
+    { sql: `DELETE FROM ${i.table} WHERE user_id = ?`, params: [i.userId] },
+    i.userId,
+    i.chunks,
+    i.createdAt,
   );

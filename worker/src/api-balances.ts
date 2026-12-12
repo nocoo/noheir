@@ -55,22 +55,19 @@ export function assertSafe(rows: Row[]) {
 
 export function buildAccountBalancesQuery(
   owner: string,
-  options: {
-    asOf: string;
-    currency?: "CNY" | "USD" | "HKD";
-    account?: string;
-    includeArchived: boolean;
-  },
+  {
+    asOf,
+    currency,
+    account,
+    includeArchived,
+  }: { asOf: string; currency?: "CNY" | "USD" | "HKD"; account?: string; includeArchived: boolean },
 ): Sql {
-  const { asOf, currency, account, includeArchived } = options;
   const sql = `WITH accounts AS (
       SELECT account,currency FROM transactions WHERE user_id=? UNION SELECT account,currency FROM transfers WHERE user_id=? UNION SELECT account_name,currency FROM balance_anchors WHERE user_id=?
     ), anchored AS (
       SELECT a.account,a.currency,c.type,
-        coalesce(c.status,'active') account_status,
-        coalesce(c.include_in_net_worth,1) include_in_net_worth,
-        coalesce(c.is_unit_mirrored,0) is_unit_mirrored,
-        c.note,
+        coalesce(c.status,'active') account_status,coalesce(c.include_in_net_worth,1) include_in_net_worth,
+        coalesce(c.is_unit_mirrored,0) is_unit_mirrored,c.note,
         (SELECT id FROM balance_anchors b WHERE b.user_id=? AND b.account_name=a.account AND b.currency=a.currency AND b.date<=? ORDER BY b.date DESC,b.id DESC LIMIT 1) fwd_anchor_id,
         (SELECT id FROM balance_anchors b WHERE b.user_id=? AND b.account_name=a.account AND b.currency=a.currency AND b.date>? ORDER BY b.date ASC,b.id ASC LIMIT 1) bwd_anchor_id
       FROM accounts a LEFT JOIN account_classifications c ON c.user_id=? AND c.account_name=a.account
@@ -86,14 +83,8 @@ export function buildAccountBalancesQuery(
           - coalesce((SELECT sum(t.inflow_amount_cents-t.outflow_amount_cents) FROM transfers t WHERE t.user_id=? AND t.account=a.account AND t.currency=a.currency AND t.date>? AND t.date<=b.date),0)
         ELSE NULL
       END reconstructed_balance_cents,
-      CASE
-        WHEN a.fwd_anchor_id IS NOT NULL AND b.date=? THEN 'exact'
-        WHEN a.fwd_anchor_id IS NOT NULL THEN 'forward'
-        WHEN a.bwd_anchor_id IS NOT NULL THEN 'backward'
-        ELSE NULL
-      END direction
-    FROM anchored a
-    LEFT JOIN balance_anchors b ON b.id=coalesce(a.fwd_anchor_id,a.bwd_anchor_id) AND b.user_id=?
+      CASE WHEN a.fwd_anchor_id IS NOT NULL AND b.date=? THEN 'exact' WHEN a.fwd_anchor_id IS NOT NULL THEN 'forward' WHEN a.bwd_anchor_id IS NOT NULL THEN 'backward' ELSE NULL END direction
+    FROM anchored a LEFT JOIN balance_anchors b ON b.id=coalesce(a.fwd_anchor_id,a.bwd_anchor_id) AND b.user_id=?
     WHERE 1=1 ${includeArchived ? "" : "AND a.account_status!='archived'"} ${currency ? "AND a.currency=?" : ""} ${account ? "AND a.account=?" : ""}
     ORDER BY a.account,a.currency LIMIT 501`;
   return {
@@ -144,6 +135,23 @@ export function mapAccountBalanceRow(row: Row, asOf: string): AccountBalanceItem
   };
 }
 
+async function readBalanceRows(
+  d1: D1Database,
+  owner: string,
+  options: {
+    asOf: string;
+    currency?: "CNY" | "USD" | "HKD";
+    account?: string;
+    includeArchived: boolean;
+  },
+) {
+  const read = await checkedRead(d1, owner, [buildAccountBalancesQuery(owner, options)]);
+  const rows = read.results[0] ?? [];
+  if (rows.length > 500) throw new ApiError(400, "balances_too_many_accounts");
+  assertSafe(rows);
+  return { rows, revision: read.revision };
+}
+
 export async function queryAccountBalances(
   d1: D1Database,
   owner: string,
@@ -152,18 +160,13 @@ export async function queryAccountBalances(
   const parsed = balancesQuerySchema.safeParse(rawQuery);
   if (!parsed.success) throw new ApiError(400, "invalid_query");
   const q = parsed.data;
-  const read = await checkedRead(d1, owner, [
-    buildAccountBalancesQuery(owner, {
-      asOf: q.asOf,
-      ...(q.currency ? { currency: q.currency } : {}),
-      ...(q.account ? { account: q.account } : {}),
-      includeArchived: q.includeArchived === "true",
-    }),
-  ]);
-  const rows = read.results[0] ?? [];
-  if (rows.length > 500) throw new ApiError(400, "balances_too_many_accounts");
-  assertSafe(rows);
-  return { items: rows.map((row) => mapAccountBalanceRow(row, q.asOf)), revision: read.revision };
+  const { rows, revision } = await readBalanceRows(d1, owner, {
+    asOf: q.asOf,
+    ...(q.currency ? { currency: q.currency } : {}),
+    ...(q.account ? { account: q.account } : {}),
+    includeArchived: q.includeArchived === "true",
+  });
+  return { items: rows.map((row) => mapAccountBalanceRow(row, q.asOf)), revision };
 }
 
 const emptyBucket = (): BalanceSheetTypeBucket => ({
@@ -182,16 +185,11 @@ export async function queryBalanceSheet(
   const parsed = balanceSheetQuerySchema.safeParse(rawQuery);
   if (!parsed.success) throw new ApiError(400, "invalid_query");
   const q = parsed.data;
-  const read = await checkedRead(d1, owner, [
-    buildAccountBalancesQuery(owner, {
-      asOf: q.asOf,
-      ...(q.currency ? { currency: q.currency } : {}),
-      includeArchived: true,
-    }),
-  ]);
-  const rows = read.results[0] ?? [];
-  if (rows.length > 500) throw new ApiError(400, "balances_too_many_accounts");
-  assertSafe(rows);
+  const { rows, revision } = await readBalanceRows(d1, owner, {
+    asOf: q.asOf,
+    ...(q.currency ? { currency: q.currency } : {}),
+    includeArchived: true,
+  });
 
   const byCurrency = new Map<"CNY" | "USD" | "HKD", BalanceSheetCurrencySummary>();
   for (const row of rows) {
@@ -236,9 +234,7 @@ export async function queryBalanceSheet(
       if (item.status === "known" && item.reconstructedBalanceCents !== null) {
         summary.excludedTrackedAssets.totalCents += item.reconstructedBalanceCents;
         summary.excludedTrackedAssets.knownCount += 1;
-      } else {
-        summary.excludedTrackedAssets.unknownCount += 1;
-      }
+      } else summary.excludedTrackedAssets.unknownCount += 1;
       continue;
     }
     const bucket = summary.byType[item.type ?? "unclassified"];
@@ -262,7 +258,7 @@ export async function queryBalanceSheet(
     }
   }
   const summaries = [...byCurrency.values()].sort((a, b) => a.currency.localeCompare(b.currency));
-  for (const s of summaries) {
+  for (const s of summaries)
     assertSafe([
       {
         a: s.totalAssetsCents,
@@ -272,8 +268,7 @@ export async function queryBalanceSheet(
         e: s.excludedTrackedAssets.totalCents,
       },
     ]);
-  }
-  return { summaries, revision: read.revision, queryAsOf: q.asOf };
+  return { summaries, revision, queryAsOf: q.asOf };
 }
 
 export async function planReconcileAccount(

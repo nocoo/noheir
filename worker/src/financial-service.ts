@@ -28,13 +28,13 @@ export class ApiError extends Error {
     super(code);
   }
 }
+
 const text = z.string().min(1).max(200);
-const tags = z.array(text).max(100).default([]);
 const ledgerShape = {
   date: apiDateSchema,
   account: text,
   currency: apiCurrencySchema,
-  tags,
+  tags: z.array(text).max(100).default([]),
   primaryCategory: text.nullable().optional(),
   secondaryCategory: text.nullable().optional(),
   note: z.string().max(4000).nullable().optional(),
@@ -77,6 +77,7 @@ export const resources = {
   "financial-preferences": { table: "financial_preferences", schema: financialPreferencesSchema },
   analyses: { table: "analyses", schema: analysisSchema },
 } satisfies Record<ApiResource, { table: string; schema: z.ZodType }>;
+
 export type Row = Record<string, unknown>;
 export type Sql = { sql: string; params: unknown[] };
 export const snake = (key: string) => key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
@@ -90,29 +91,13 @@ const jsonFields = new Set([
   "fixedExpenseCategories",
   "createdBy",
 ]);
-
-/** Zoneless SQLite `YYYY-MM-DD HH:MM:SS[.fff]` stored as UTC. */
 const SQLITE_DATETIME = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}(?:\.\d+)?)$/;
 
 export function toIso(value: unknown): string | null {
   if (value == null) return null;
-
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    const sqlite = SQLITE_DATETIME.exec(trimmed);
-    if (sqlite) {
-      const ms = Date.parse(`${sqlite[1]}T${sqlite[2]}Z`);
-      if (Number.isNaN(ms)) return null;
-      try {
-        return new Date(ms).toISOString();
-      } catch {
-        return null;
-      }
-    }
-  }
-
-  const ms = normalizeLogTimestamp(value);
-  if (ms == null) return null;
+  const sqlite = typeof value === "string" ? SQLITE_DATETIME.exec(value.trim()) : null;
+  const ms = sqlite ? Date.parse(`${sqlite[1]}T${sqlite[2]}Z`) : normalizeLogTimestamp(value);
+  if (ms == null || Number.isNaN(ms)) return null;
   try {
     return new Date(ms).toISOString();
   } catch {
@@ -143,8 +128,9 @@ export function wire(row: Row): Row {
   }
   return result;
 }
-export function dbFields(data: Row): Row {
-  return Object.fromEntries(
+
+export const dbFields = (data: Row): Row =>
+  Object.fromEntries(
     Object.entries(data).map(([key, value]) => [
       snake(key),
       jsonFields.has(key)
@@ -154,9 +140,9 @@ export function dbFields(data: Row): Row {
           : value,
     ]),
   );
-}
-export function patchSchema(schema: z.ZodObject) {
-  return z.strictObject(
+
+export const patchSchema = (schema: z.ZodObject) =>
+  z.strictObject(
     Object.fromEntries(
       Object.entries(schema.shape).map(([key, field]) => [
         key,
@@ -164,7 +150,7 @@ export function patchSchema(schema: z.ZodObject) {
       ]),
     ),
   );
-}
+
 export function validated(resource: ApiResource, value: unknown, partial = false): Row {
   const schema = resources[resource].schema;
   const parsed = partial ? patchSchema(schema).safeParse(value) : schema.safeParse(value);
@@ -176,20 +162,17 @@ export function validated(resource: ApiResource, value: unknown, partial = false
     );
   const data = parsed.data as Row;
   if (partial && !Object.keys(data).length) throw new ApiError(400, "empty_update");
-  for (const [key, value] of Object.entries(data)) {
-    if (
-      key.endsWith("Date") &&
-      typeof value === "string" &&
-      !apiDateSchema.safeParse(value).success
-    )
+  for (const [key, val] of Object.entries(data)) {
+    if (key.endsWith("Date") && typeof val === "string" && !apiDateSchema.safeParse(val).success)
       throw new ApiError(400, "invalid_date");
-    if (typeof value === "number" && Number.isInteger(value) && !Number.isSafeInteger(value))
+    if (typeof val === "number" && Number.isInteger(val) && !Number.isSafeInteger(val))
       throw new ApiError(400, "unsafe_integer");
   }
   if (data.currency !== undefined && !apiCurrencySchema.safeParse(data.currency).success)
     throw new ApiError(400, "invalid_currency");
   return data;
 }
+
 export function rowStatement(
   table: string,
   id: string,
@@ -203,7 +186,7 @@ export function rowStatement(
   if (update)
     return {
       sql: `UPDATE ${table} SET ${Object.keys(fields)
-        .map((key) => `${key}=?`)
+        .map((k) => `${k}=?`)
         .join(",")} WHERE id=? AND user_id=? AND ${guard}`,
       params: [...Object.values(fields), id, owner, ...guardParams],
     };
@@ -215,6 +198,7 @@ export function rowStatement(
     params: [...Object.values(all), ...guardParams],
   };
 }
+
 export async function owned(
   db: D1Database,
   resource: ApiResource,
@@ -228,6 +212,7 @@ export async function owned(
   if (!row) throw new ApiError(404, "not_found");
   return row;
 }
+
 export async function references(
   db: D1Database,
   resource: ApiResource,
@@ -244,10 +229,10 @@ export async function references(
       throw new ApiError(400, "immutable_external_id");
     const fields = resources[resource].schema.shape;
     const merged = Object.fromEntries(
-      Object.entries({ ...wire(existing), ...data }).filter(([key]) => key in fields),
+      Object.entries({ ...wire(existing), ...data }).filter(([k]) => k in fields),
     );
-    const checked = resources[resource].schema.safeParse(merged);
-    if (!checked.success) throw new ApiError(400, "invalid_input");
+    if (!resources[resource].schema.safeParse(merged).success)
+      throw new ApiError(400, "invalid_input");
   }
   if (resource === "analyses")
     for (const evidence of (data.evidence ?? []) as { resource: ApiResource; ids: string[] }[])
@@ -272,11 +257,22 @@ export async function references(
     resource === "units" &&
     existing &&
     ["amountCents", "productId", "status", "currency"].some(
-      (field) => data[field] !== undefined && data[field] !== wire(existing)[field],
+      (f) => data[f] !== undefined && data[f] !== wire(existing)[f],
     )
   )
     throw new ApiError(409, "unit_commit_required");
 }
+
+const SEC_RESOURCES = new Set([
+  "transactions",
+  "transfers",
+  "products",
+  "units",
+  "contribution-logs",
+  "expense-categories",
+  "recurring-expenses",
+]);
+
 export function prepareFinancialData(
   resource: ApiResource,
   data: Row,
@@ -284,17 +280,7 @@ export function prepareFinancialData(
   create: boolean,
   principal: { kind: string; keyId: string | null },
 ): Row {
-  const timestamp = [
-    "transactions",
-    "transfers",
-    "products",
-    "units",
-    "contribution-logs",
-    "expense-categories",
-    "recurring-expenses",
-  ].includes(resource)
-    ? Math.floor(now / 1000)
-    : now;
+  const timestamp = SEC_RESOURCES.has(resource) ? Math.floor(now / 1000) : now;
   const result: Row = {
     ...data,
     updatedAt: timestamp,
@@ -313,21 +299,24 @@ export function prepareFinancialData(
     result.createdBy = { kind: principal.kind, keyId: principal.keyId };
   return result;
 }
+
 export async function sha256(value: string): Promise<string> {
   return Array.from(
     new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))),
-    (byte) => byte.toString(16).padStart(2, "0"),
+    (b) => b.toString(16).padStart(2, "0"),
   ).join("");
 }
+
 export function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
   if (value && typeof value === "object")
     return `{${Object.entries(value)
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, v]) => `${JSON.stringify(key)}:${canonical(v)}`)
+      .map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`)
       .join(",")}}`;
   return JSON.stringify(value);
 }
+
 export async function checkedRead(
   db: D1Database,
   owner: string,
@@ -343,5 +332,5 @@ export async function checkedRead(
   const revision = Number(batch[0]?.results[0]?.revision);
   if (revision !== Number(batch.at(-1)?.results[0]?.revision))
     throw new ApiError(409, "dataset_changed");
-  return { revision, results: batch.slice(1, -1).map((result) => result.results) };
+  return { revision, results: batch.slice(1, -1).map((r) => r.results) };
 }

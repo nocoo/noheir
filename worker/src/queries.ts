@@ -5,27 +5,23 @@ import {
   sortLogsForTimeline,
 } from "../lib/contribution-log-time";
 import type { ExistingUser } from "../lib/identity";
-import type { Row } from "./financial-service";
-import { wire } from "./financial-service";
+import { type Row, wire } from "./financial-service";
 
-function mapRow(row: Row): Row {
-  return {
-    ...wire(row),
-    ...(row.user_id !== undefined ? { userId: row.user_id } : {}),
-    ...(row.owner_id !== undefined ? { ownerId: row.owner_id } : {}),
-    ...(row.raw_index !== undefined ? { rawIndex: row.raw_index } : {}),
-    ...(row.has_secondary_mapping !== undefined
-      ? { hasSecondaryMapping: Boolean(row.has_secondary_mapping) }
-      : {}),
-  };
-}
+const mapRow = (row: Row): Row => ({
+  ...wire(row),
+  ...(row.user_id !== undefined ? { userId: row.user_id } : {}),
+  ...(row.owner_id !== undefined ? { ownerId: row.owner_id } : {}),
+  ...(row.raw_index !== undefined ? { rawIndex: row.raw_index } : {}),
+  ...(row.has_secondary_mapping !== undefined
+    ? { hasSecondaryMapping: Boolean(row.has_secondary_mapping) }
+    : {}),
+});
 
 function mapPrefixed(row: Row, prefix: string): Row | null {
   if (row[`${prefix}id`] == null) return null;
   const sub: Row = {};
-  for (const [k, v] of Object.entries(row)) {
+  for (const [k, v] of Object.entries(row))
     if (k.startsWith(prefix)) sub[k.slice(prefix.length)] = v;
-  }
   return mapRow(sub);
 }
 
@@ -36,35 +32,20 @@ const clampLimit = (limit: number | undefined, fallback = 100, max = 5000) =>
 function whereBuilder(initSql: string, ...initParams: unknown[]) {
   const conds = [initSql];
   const binds: unknown[] = [...initParams];
+  const add = (sql: string, ...params: unknown[]) => {
+    conds.push(sql);
+    binds.push(...params);
+  };
   return {
-    raw(sql: string, ...params: unknown[]) {
-      conds.push(sql);
-      binds.push(...params);
-    },
-    eq(col: string, val: unknown) {
-      if (val !== undefined && val !== "") {
-        conds.push(`${col}=?`);
-        binds.push(val);
-      }
-    },
-    cmp(col: string, op: ">=" | "<=", val: unknown) {
-      if (val !== undefined && val !== "") {
-        conds.push(`${col}${op}?`);
-        binds.push(val);
-      }
-    },
-    inList(col: string, vals?: readonly string[]) {
-      if (vals?.length) {
-        conds.push(`${col} IN (${ph(vals)})`);
-        binds.push(...vals);
-      }
-    },
-    tags(vals?: readonly string[]) {
-      if (vals?.length) {
-        conds.push(`EXISTS(SELECT 1 FROM json_each(tags) WHERE value IN (${ph(vals)}))`);
-        binds.push(...vals);
-      }
-    },
+    raw: add,
+    eq: (col: string, val: unknown) => val !== undefined && val !== "" && add(`${col}=?`, val),
+    cmp: (col: string, op: ">=" | "<=", val: unknown) =>
+      val !== undefined && val !== "" && add(`${col}${op}?`, val),
+    inList: (col: string, vals?: readonly string[]) =>
+      vals?.length && add(`${col} IN (${ph(vals)})`, ...vals),
+    tags: (vals?: readonly string[]) =>
+      vals?.length &&
+      add(`EXISTS(SELECT 1 FROM json_each(tags) WHERE value IN (${ph(vals)}))`, ...vals),
     sql: () => conds.join(" AND "),
     binds: () => binds,
   };
@@ -110,14 +91,13 @@ export async function upsertSettings(
     const pairs: [string, string][] = [];
     if (data.siteName !== undefined) pairs.push(["site_name=?", data.siteName]);
     if (data.settings !== undefined) pairs.push(["settings=?", data.settings]);
-    if (pairs.length) {
+    if (pairs.length)
       await d1
         .prepare(
           `UPDATE settings SET ${pairs.map((p) => p[0]).join(",")} WHERE id=? AND owner_id=?`,
         )
         .bind(...pairs.map((p) => p[1]), existing.id, ownerId)
         .run();
-    }
   } else {
     await d1
       .prepare("INSERT INTO settings(owner_id,site_name,settings,created_at) VALUES(?,?,?,?)")
@@ -138,34 +118,36 @@ export async function deleteSettings(d1: D1Database, ownerId: string): Promise<b
 // ── Metadata & Reports ──
 
 export async function getMetadata(d1: D1Database, userId: string) {
+  const u2 = [userId, userId];
+  const u1 = [userId];
   const queries: readonly [string, unknown[]][] = [
     [
       "SELECT DISTINCT year v FROM transactions WHERE user_id=? UNION SELECT DISTINCT year v FROM transfers WHERE user_id=? ORDER BY v DESC",
-      [userId, userId],
+      u2,
     ],
     [
       "SELECT DISTINCT account v FROM transactions WHERE user_id=? UNION SELECT DISTINCT account v FROM transfers WHERE user_id=? ORDER BY v",
-      [userId, userId],
+      u2,
     ],
-    ["SELECT DISTINCT primary_category v FROM transactions WHERE user_id=? ORDER BY v", [userId]],
+    ["SELECT DISTINCT primary_category v FROM transactions WHERE user_id=? ORDER BY v", u1],
     [
       "SELECT DISTINCT secondary_category v FROM transactions WHERE user_id=? AND secondary_category IS NOT NULL AND secondary_category!='' ORDER BY v",
-      [userId],
+      u1,
     ],
     [
       "SELECT DISTINCT tertiary_category v FROM transactions WHERE user_id=? AND tertiary_category!='' ORDER BY v",
-      [userId],
+      u1,
     ],
     [
       "SELECT DISTINCT currency v FROM transactions WHERE user_id=? UNION SELECT DISTINCT currency v FROM transfers WHERE user_id=? ORDER BY v",
-      [userId, userId],
+      u2,
     ],
     [
       "SELECT DISTINCT j.value v FROM transactions JOIN json_each(tags) j WHERE user_id=? AND j.value!='' UNION SELECT DISTINCT j.value v FROM transfers JOIN json_each(tags) j WHERE user_id=? AND j.value!='' ORDER BY v",
-      [userId, userId],
+      u2,
     ],
-    ["SELECT count(*) c FROM transactions WHERE user_id=?", [userId]],
-    ["SELECT count(*) c FROM transfers WHERE user_id=?", [userId]],
+    ["SELECT count(*) c FROM transactions WHERE user_id=?", u1],
+    ["SELECT count(*) c FROM transfers WHERE user_id=?", u1],
   ];
   const res = await d1.batch<Row>(queries.map(([sql, p]) => d1.prepare(sql).bind(...p)));
   const strs = (i: number) => (res[i]?.results ?? []).map((r) => String(r.v));
@@ -190,12 +172,7 @@ export async function getYearlySummary(
 ) {
   const { results } = await d1
     .prepare(
-      `SELECT month,
-        coalesce(sum(CASE WHEN type='income' THEN amount_cents ELSE 0 END),0) income,
-        coalesce(sum(CASE WHEN type='expense' THEN amount_cents ELSE 0 END),0) expense,
-        count(*) count
-      FROM transactions WHERE user_id=? AND year=? AND currency=?
-      GROUP BY month ORDER BY month`,
+      "SELECT month,coalesce(sum(CASE WHEN type='income' THEN amount_cents ELSE 0 END),0) income,coalesce(sum(CASE WHEN type='expense' THEN amount_cents ELSE 0 END),0) expense,count(*) count FROM transactions WHERE user_id=? AND year=? AND currency=? GROUP BY month ORDER BY month",
     )
     .bind(userId, year, currency)
     .all<Row>();
@@ -215,10 +192,10 @@ export async function getYearlySummary(
     (_, i) => map.get(i + 1) ?? { month: i + 1, income: 0, expense: 0, count: 0 },
   );
   const totals = months.reduce(
-    (acc, m) => ({
-      income: acc.income + m.income,
-      expense: acc.expense + m.expense,
-      count: acc.count + m.count,
+    (a, m) => ({
+      income: a.income + m.income,
+      expense: a.expense + m.expense,
+      count: a.count + m.count,
     }),
     { income: 0, expense: 0, count: 0 },
   );
@@ -238,9 +215,7 @@ export async function getCategorySummary(
   w.eq("type", type);
   const { results } = await d1
     .prepare(
-      `SELECT primary_category,secondary_category,tertiary_category,sum(amount_cents) total,count(*) count
-      FROM transactions WHERE ${w.sql()}
-      GROUP BY primary_category,secondary_category,tertiary_category ORDER BY total DESC`,
+      `SELECT primary_category,secondary_category,tertiary_category,sum(amount_cents) total,count(*) count FROM transactions WHERE ${w.sql()} GROUP BY primary_category,secondary_category,tertiary_category ORDER BY total DESC`,
     )
     .bind(...w.binds())
     .all<Row>();
@@ -263,9 +238,7 @@ export async function getAccountSummary(
 ) {
   const { results } = await d1
     .prepare(
-      `SELECT account,type,sum(amount_cents) total,count(*) count
-      FROM transactions WHERE user_id=? AND year=? AND currency=?
-      GROUP BY account,type ORDER BY total DESC`,
+      "SELECT account,type,sum(amount_cents) total,count(*) count FROM transactions WHERE user_id=? AND year=? AND currency=? GROUP BY account,type ORDER BY total DESC",
     )
     .bind(userId, year, currency)
     .all<Row>();
@@ -412,7 +385,7 @@ export async function countByYear(
   table: "transactions" | "transfers",
   userId: string,
   year: number,
-): Promise<number> {
+) {
   const row = await d1
     .prepare(`SELECT count(*) c FROM ${table} WHERE user_id=? AND year=?`)
     .bind(userId, year)
@@ -445,15 +418,14 @@ export async function listProducts(
 }
 
 const PRODUCT_JOIN_COLS =
-  "p.id p__id, p.version p__version, p.user_id p__user_id, p.name p__name, p.code p__code, p.channel p__channel, p.category p__category, p.currency p__currency, p.lock_period_days p__lock_period_days, p.open_days p__open_days, p.cycle_days p__cycle_days, p.annual_return_rate p__annual_return_rate, p.is_archived p__is_archived, p.created_at p__created_at, p.updated_at p__updated_at";
-
+  "p.id p__id,p.version p__version,p.user_id p__user_id,p.name p__name,p.code p__code,p.channel p__channel,p.category p__category,p.currency p__currency,p.lock_period_days p__lock_period_days,p.open_days p__open_days,p.cycle_days p__cycle_days,p.annual_return_rate p__annual_return_rate,p.is_archived p__is_archived,p.created_at p__created_at,p.updated_at p__updated_at";
 const UNIT_JOIN_COLS =
-  "u.id u__id, u.version u__version, u.user_id u__user_id, u.unit_code u__unit_code, u.amount_cents u__amount_cents, u.currency u__currency, u.status u__status, u.strategy u__strategy, u.tactics u__tactics, u.product_id u__product_id, u.start_date u__start_date, u.end_date u__end_date, u.note u__note, u.available_date_override u__available_date_override, u.created_at u__created_at, u.updated_at u__updated_at";
+  "u.id u__id,u.version u__version,u.user_id u__user_id,u.unit_code u__unit_code,u.amount_cents u__amount_cents,u.currency u__currency,u.status u__status,u.strategy u__strategy,u.tactics u__tactics,u.product_id u__product_id,u.start_date u__start_date,u.end_date u__end_date,u.note u__note,u.available_date_override u__available_date_override,u.created_at u__created_at,u.updated_at u__updated_at";
 
-function splitJoinedUnit(row: Row): Row {
-  const unitRaw = Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith("p__")));
-  return { ...mapRow(unitRaw), product: mapPrefixed(row, "p__") };
-}
+const splitJoinedUnit = (row: Row): Row => ({
+  ...mapRow(Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith("p__")))),
+  product: mapPrefixed(row, "p__"),
+});
 
 export async function listUnits(
   d1: D1Database,
@@ -467,7 +439,7 @@ export async function listUnits(
   w.eq("u.tactics", filters.tactics);
   w.eq("u.currency", filters.currency);
   const sql = withProducts
-    ? `SELECT u.*, ${PRODUCT_JOIN_COLS} FROM capital_units u LEFT JOIN financial_products p ON p.id=u.product_id AND p.user_id=u.user_id WHERE ${w.sql()} ORDER BY u.created_at DESC`
+    ? `SELECT u.*,${PRODUCT_JOIN_COLS} FROM capital_units u LEFT JOIN financial_products p ON p.id=u.product_id AND p.user_id=u.user_id WHERE ${w.sql()} ORDER BY u.created_at DESC`
     : `SELECT u.* FROM capital_units u WHERE ${w.sql()} ORDER BY u.created_at DESC`;
   const { results } = await d1
     .prepare(sql)
@@ -479,18 +451,14 @@ export async function listUnits(
 export async function getUnitWithProduct(d1: D1Database, userId: string, id: string) {
   const row = await d1
     .prepare(
-      `SELECT u.*, ${PRODUCT_JOIN_COLS} FROM capital_units u LEFT JOIN financial_products p ON p.id=u.product_id AND p.user_id=u.user_id WHERE u.user_id=? AND u.id=?`,
+      `SELECT u.*,${PRODUCT_JOIN_COLS} FROM capital_units u LEFT JOIN financial_products p ON p.id=u.product_id AND p.user_id=u.user_id WHERE u.user_id=? AND u.id=?`,
     )
     .bind(userId, id)
     .first<Row>();
   return row ? splitJoinedUnit(row) : null;
 }
 
-export async function getLatestInvestLogs(
-  d1: D1Database,
-  userId: string,
-  unitIds: string[],
-): Promise<Map<string, { operationDate: string }>> {
+export async function getLatestInvestLogs(d1: D1Database, userId: string, unitIds: string[]) {
   const result = new Map<string, { operationDate: string }>();
   for (let i = 0; i < unitIds.length; i += 50) {
     const batch = unitIds.slice(i, i + 50);
@@ -542,7 +510,7 @@ export function enrichUnitsWithAvailability(
 export async function listLogsByUnit(d1: D1Database, userId: string, unitId: string, limit = 500) {
   const { results } = await d1
     .prepare(
-      "SELECT *, created_at raw_created_at FROM contribution_logs WHERE user_id=? AND unit_id=? AND deleted_at IS NULL ORDER BY substr(operation_date,1,10) DESC LIMIT ?",
+      "SELECT *,created_at raw_created_at FROM contribution_logs WHERE user_id=? AND unit_id=? AND deleted_at IS NULL ORDER BY substr(operation_date,1,10) DESC LIMIT ?",
     )
     .bind(userId, unitId, limit)
     .all<Row>();
@@ -585,23 +553,20 @@ export async function searchContributionLogs(
 
   const { results } = await d1
     .prepare(
-      `SELECT l.*, l.created_at raw_created_at, ${UNIT_JOIN_COLS}, ${PRODUCT_JOIN_COLS}
-      FROM contribution_logs l
-      LEFT JOIN capital_units u ON u.id=l.unit_id AND u.user_id=l.user_id
-      LEFT JOIN financial_products p ON p.id=l.product_id AND p.user_id=l.user_id
-      WHERE ${w.sql()} ORDER BY substr(l.operation_date,1,10) DESC LIMIT ? OFFSET ?`,
+      `SELECT l.*,l.created_at raw_created_at,${UNIT_JOIN_COLS},${PRODUCT_JOIN_COLS} FROM contribution_logs l LEFT JOIN capital_units u ON u.id=l.unit_id AND u.user_id=l.user_id LEFT JOIN financial_products p ON p.id=l.product_id AND p.user_id=l.user_id WHERE ${w.sql()} ORDER BY substr(l.operation_date,1,10) DESC LIMIT ? OFFSET ?`,
     )
     .bind(...w.binds(), clampLimit(params.limit, 100, 1000), Math.max(params.offset ?? 0, 0))
     .all<Row>();
 
   const logs = sortLogsForTimeline(
     results.map((r) => {
-      const logRaw = Object.fromEntries(
-        Object.entries(r).filter(
-          ([k]) => !k.startsWith("u__") && !k.startsWith("p__") && k !== "raw_created_at",
+      const wired = mapRow(
+        Object.fromEntries(
+          Object.entries(r).filter(
+            ([k]) => !k.startsWith("u__") && !k.startsWith("p__") && k !== "raw_created_at",
+          ),
         ),
       );
-      const wired = mapRow(logRaw);
       return {
         ...wired,
         id: String(wired.id),
@@ -652,7 +617,7 @@ export async function summarizeContributionLogs(
 
 export async function listExpenseCategories(d1: D1Database, userId: string) {
   const { results } = await d1
-    .prepare("SELECT * FROM expense_categories WHERE user_id=? ORDER BY sort_order ASC, name ASC")
+    .prepare("SELECT * FROM expense_categories WHERE user_id=? ORDER BY sort_order ASC,name ASC")
     .bind(userId)
     .all<Row>();
   return results.map(mapRow);
@@ -661,7 +626,7 @@ export async function listExpenseCategories(d1: D1Database, userId: string) {
 export async function listRecurringExpenses(d1: D1Database, userId: string) {
   const { results } = await d1
     .prepare(
-      "SELECT r.*, c.name category_name, c.color_token FROM recurring_expenses r LEFT JOIN expense_categories c ON c.id=r.category_id AND c.user_id=r.user_id WHERE r.user_id=? ORDER BY r.name ASC, r.created_at DESC",
+      "SELECT r.*,c.name category_name,c.color_token FROM recurring_expenses r LEFT JOIN expense_categories c ON c.id=r.category_id AND c.user_id=r.user_id WHERE r.user_id=? ORDER BY r.name ASC,r.created_at DESC",
     )
     .bind(userId)
     .all<Row>();

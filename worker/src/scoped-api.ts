@@ -31,6 +31,7 @@ import {
   ApiError,
   canonical,
   checkedRead,
+  dbFields,
   owned,
   patchSchema,
   prepareFinancialData,
@@ -246,13 +247,12 @@ function keyInfo(row: Row) {
   };
 }
 
-function auditKey(c: C, id: string, operation: string): D1PreparedStatement {
-  return db(c)
+const auditKey = (c: C, id: string, operation: string) =>
+  db(c)
     .prepare(
       "INSERT INTO api_audit(id,owner_id,actor_kind,key_id,request_id,operation,resource,resource_id,created_at) VALUES(?,?,'human',NULL,?,?,'api-keys',?,?)",
     )
     .bind(crypto.randomUUID(), principal(c).owner, requestId(c), operation, id, Date.now());
-}
 
 async function mutate(
   c: C,
@@ -392,40 +392,34 @@ const dateQ = z.iso.date().optional();
 const textQ = z.string().max(200).optional();
 const amountQ = z.coerce.number().int().optional();
 const groupByQ = z.enum(["currency", "month", "category", "account", "tag"]).optional();
-const ledgerFilterShape = {
+const dateRange = { startDate: dateQ, endDate: dateQ };
+const amountRange = { minAmountCents: amountQ, maxAmountCents: amountQ };
+const ledgerFilter = {
   currency: currencyQ,
-  startDate: dateQ,
-  endDate: dateQ,
+  ...dateRange,
   account: textQ,
   tag: textQ,
   category: textQ,
   q: textQ,
 };
-const txExtraFilterShape = {
-  type: z.enum(["income", "expense"]).optional(),
-  minAmountCents: amountQ,
-  maxAmountCents: amountQ,
-};
+const txExtraFilter = { type: z.enum(["income", "expense"]).optional(), ...amountRange };
 
 const listQuerySchemas = {
-  transactions: z.strictObject({ ...pageShape, ...ledgerFilterShape, ...txExtraFilterShape }),
-  transfers: z.strictObject({ ...pageShape, ...ledgerFilterShape }),
+  transactions: z.strictObject({ ...pageShape, ...ledgerFilter, ...txExtraFilter }),
+  transfers: z.strictObject({ ...pageShape, ...ledgerFilter }),
   products: z.strictObject({ ...pageShape, currency: currencyQ, q: textQ }),
   units: z.strictObject({
     ...pageShape,
     currency: currencyQ,
     status: z.string().max(100).optional(),
     q: textQ,
-    minAmountCents: amountQ,
-    maxAmountCents: amountQ,
+    ...amountRange,
   }),
   "contribution-logs": z.strictObject({
     ...pageShape,
-    startDate: dateQ,
-    endDate: dateQ,
+    ...dateRange,
     q: textQ,
-    minAmountCents: amountQ,
-    maxAmountCents: amountQ,
+    ...amountRange,
     includeDeleted: z.enum(["true", "false"]).default("false"),
   }),
   "expense-categories": z.strictObject({ ...pageShape, q: textQ }),
@@ -434,11 +428,9 @@ const listQuerySchemas = {
     currency: currencyQ,
     account: textQ,
     status: z.string().max(100).optional(),
-    startDate: dateQ,
-    endDate: dateQ,
+    ...dateRange,
     q: textQ,
-    minAmountCents: amountQ,
-    maxAmountCents: amountQ,
+    ...amountRange,
   }),
   "account-classifications": z.strictObject({
     ...pageShape,
@@ -451,23 +443,16 @@ const listQuerySchemas = {
     ...pageShape,
     account: textQ,
     currency: currencyQ,
-    startDate: dateQ,
-    endDate: dateQ,
+    ...dateRange,
   }),
-  analyses: z.strictObject({
-    ...pageShape,
-    currency: currencyQ,
-    startDate: dateQ,
-    endDate: dateQ,
-    q: textQ,
-  }),
+  analyses: z.strictObject({ ...pageShape, currency: currencyQ, ...dateRange, q: textQ }),
 } satisfies Record<Exclude<ApiResource, "financial-preferences">, z.ZodObject>;
 
 const aggregateQuerySchemas = {
-  transactions: z.strictObject({ ...ledgerFilterShape, ...txExtraFilterShape, groupBy: groupByQ }),
-  transfers: z.strictObject({ ...ledgerFilterShape, groupBy: groupByQ }),
+  transactions: z.strictObject({ ...ledgerFilter, ...txExtraFilter, groupBy: groupByQ }),
+  transfers: z.strictObject({ ...ledgerFilter, groupBy: groupByQ }),
 };
-const cashFlowQuerySchema = z.strictObject(ledgerFilterShape);
+const cashFlowQuerySchema = z.strictObject(ledgerFilter);
 const portfolioQuerySchema = z.strictObject({ currency: currencyQ, status: z.string().optional() });
 const occurrencesQuerySchema = z.strictObject({
   startDate: z.iso.date(),
@@ -500,7 +485,6 @@ const encodeCursor = (value: string) =>
     .replaceAll("+", "-")
     .replaceAll("/", "_")
     .replaceAll("=", "");
-
 const decodeCursor = (value: string) =>
   new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(
     Uint8Array.from(atob(value.replaceAll("-", "+").replaceAll("_", "/")), (ch) =>
@@ -525,26 +509,6 @@ function parseCursor(raw: string, binding: string, mismatchCode = "invalid_curso
   return data;
 }
 
-type ParsedFilterQuery = {
-  limit?: number;
-  cursor?: string;
-  total?: "true" | "false";
-  currency?: "CNY" | "USD" | "HKD";
-  startDate?: string;
-  endDate?: string;
-  account?: string;
-  tag?: string;
-  type?: string;
-  category?: string;
-  status?: string;
-  q?: string;
-  minAmountCents?: number;
-  maxAmountCents?: number;
-  includeDeleted?: "true" | "false";
-  includeInNetWorth?: "true" | "false";
-  groupBy?: "currency" | "month" | "category" | "account" | "tag";
-};
-
 function filters(
   c: C,
   resource: Exclude<ApiResource, "financial-preferences">,
@@ -552,13 +516,13 @@ function filters(
 ) {
   const parsed = schema.safeParse(c.req.query());
   if (!parsed.success) throw new ApiError(400, "invalid_query");
-  const q = parsed.data as ParsedFilterQuery;
-  if (q.startDate && q.endDate && q.startDate > q.endDate)
+  const q = parsed.data as Record<string, unknown>;
+  if (q.startDate && q.endDate && String(q.startDate) > String(q.endDate))
     throw new ApiError(400, "invalid_date_interval");
   if (
     q.minAmountCents !== undefined &&
     q.maxAmountCents !== undefined &&
-    q.minAmountCents > q.maxAmountCents
+    Number(q.minAmountCents) > Number(q.maxAmountCents)
   )
     throw new ApiError(400, "invalid_amount_interval");
   const conditions = ["r.user_id=?"];
@@ -592,16 +556,12 @@ function filters(
     ["maxAmountCents", "amount_cents", "<=", q.maxAmountCents],
   ] as const) {
     if (val === undefined) continue;
-    if (resource === "analyses" && key === "currency") {
+    if (resource === "analyses" && key === "currency")
       conditions.push("EXISTS(SELECT 1 FROM json_each(r.currencies) WHERE value=?)");
-      params.push(val);
-    } else if (resource === "analyses" && (key === "startDate" || key === "endDate")) {
+    else if (resource === "analyses" && (key === "startDate" || key === "endDate"))
       conditions.push(key === "startDate" ? "r.period_end>=?" : "r.period_start<=?");
-      params.push(val);
-    } else {
-      conditions.push(`r.${col} ${op} ?`);
-      params.push(val);
-    }
+    else conditions.push(`r.${col} ${op} ?`);
+    params.push(val);
   }
   if (q.includeInNetWorth !== undefined) {
     conditions.push("r.include_in_net_worth = ?");
@@ -625,7 +585,7 @@ async function list(
 ): Promise<Response> {
   requireScopes(c, [`${resource}:read`]);
   const { query, where, params } = filters(c, resource);
-  const limit = query.limit ?? 100;
+  const limit = Number(query.limit ?? 100);
   const p = principal(c);
   const { cursor: rawCursor, ...normalized } = query;
   const binding = canonical({
@@ -635,7 +595,7 @@ async function list(
     filters: normalized,
     order: "id:desc",
   });
-  const cursor = rawCursor ? parseCursor(rawCursor, binding) : undefined;
+  const cursor = typeof rawCursor === "string" ? parseCursor(rawCursor, binding) : undefined;
   const table = resources[resource].table;
   const statements: Sql[] = [
     {
@@ -812,32 +772,24 @@ async function remove(c: C, resource: ApiResource): Promise<Response> {
             ["contribution_logs", "product_id"],
           ] as const)
         : ([] as const);
+    const hasRef = (table: string, col: string) =>
+      db(c)
+        .prepare(`SELECT 1 FROM ${table} WHERE user_id=? AND ${col}=? LIMIT 1`)
+        .bind(p.owner, id)
+        .first();
     for (const [table, col] of refs)
-      if (
-        await db(c)
-          .prepare(`SELECT 1 FROM ${table} WHERE user_id=? AND ${col}=? LIMIT 1`)
-          .bind(p.owner, id)
-          .first()
-      )
-        throw new ApiError(409, "resource_referenced");
-    const extraChecks: readonly [ApiResource, string, string, ApiScope][] = [
-      ["units", "contribution_logs", "unit_id", "contribution-logs:delete"],
-      ["expense-categories", "recurring_expenses", "category_id", "recurring-expenses:write"],
-    ];
+      if (await hasRef(table, col)) throw new ApiError(409, "resource_referenced");
     const precondition = versionPrecondition(resource, p.owner, id, version);
     for (const [table, col] of refs) {
       precondition.sql += ` AND NOT EXISTS(SELECT 1 FROM ${table} WHERE user_id=? AND ${col}=?)`;
       precondition.params.push(p.owner, id);
     }
-    for (const [res, table, col, scope] of extraChecks) {
+    for (const [res, table, col, scope] of [
+      ["units", "contribution_logs", "unit_id", "contribution-logs:delete"],
+      ["expense-categories", "recurring_expenses", "category_id", "recurring-expenses:write"],
+    ] as const) {
       if (resource !== res) continue;
-      if (
-        await db(c)
-          .prepare(`SELECT 1 FROM ${table} WHERE user_id=? AND ${col}=? LIMIT 1`)
-          .bind(p.owner, id)
-          .first()
-      )
-        requireScopes(c, [scope]);
+      if (await hasRef(table, col)) requireScopes(c, [scope]);
       if (!p.scopes.includes(scope)) {
         precondition.sql += ` AND NOT EXISTS(SELECT 1 FROM ${table} WHERE user_id=? AND ${col}=?)`;
         precondition.params.push(p.owner, id);
@@ -870,7 +822,12 @@ async function remove(c: C, resource: ApiResource): Promise<Response> {
 async function aggregate(c: C, resource: "transactions" | "transfers"): Promise<Response> {
   requireScopes(c, [`${resource}:read`]);
   const f = filters(c, resource, aggregateQuerySchemas[resource]);
-  const grouping = f.query.groupBy ?? "currency";
+  const grouping = String(f.query.groupBy ?? "currency") as
+    | "currency"
+    | "month"
+    | "category"
+    | "account"
+    | "tag";
   const groupExpr = {
     currency: "r.currency",
     month: "substr(r.date,1,7)",
@@ -1327,16 +1284,17 @@ function operationFor(method: string, path: string): Operation {
   if (method === "PATCH" || method === "PUT" || method === "POST")
     op.body = method === "PATCH" ? patchSchema(schema) : schema;
   if (method === "PATCH" || method === "PUT" || method === "DELETE") op.precondition = true;
-  if (resource === "analyses" && action === "write")
-    op.conditional =
-      "Every evidence family requires its read scope, and all referenced IDs must belong to the same owner. externalId is immutable after creation, including null.";
-  if (resource === "units" && method === "PATCH")
-    op.conditional =
-      "amountCents, productId, status and currency are always rejected; use the versioned unit commit operation.";
-  if (resource === "units" && method === "DELETE")
-    op.conditional = "Deleting a unit with logs also requires contribution-logs:delete.";
-  if (resource === "expense-categories" && method === "DELETE")
-    op.conditional = "Detaching referenced rules also requires recurring-expenses:write.";
+  const notes: Record<string, string> = {
+    "analyses:write":
+      "Every evidence family requires its read scope, and all referenced IDs must belong to the same owner. externalId is immutable after creation, including null.",
+    "units:PATCH":
+      "amountCents, productId, status and currency are always rejected; use the versioned unit commit operation.",
+    "units:DELETE": "Deleting a unit with logs also requires contribution-logs:delete.",
+    "expense-categories:DELETE":
+      "Detaching referenced rules also requires recurring-expenses:write.",
+  };
+  const conditional = notes[`${resource}:${method}`] ?? notes[`${resource}:${action}`];
+  if (conditional) op.conditional = conditional;
   return op;
 }
 
@@ -1395,6 +1353,23 @@ function openapi(app: Hono<AppEnv>) {
       },
     },
   };
+  const errResponses = Object.fromEntries(
+    [400, 401, 403, 404, 409, 412, 413, 415, 428, 429, 500].map((code) => [
+      String(code),
+      {
+        description:
+          code === 429
+            ? "Durable per-key or owner fixed-window budget exceeded; retry after 60 seconds"
+            : "Request rejected; see stable problem code",
+        ...(code === 429
+          ? { headers: { "Retry-After": { schema: { type: "integer", const: 60 } } } }
+          : {}),
+        content: {
+          "application/problem+json": { schema: { $ref: "#/components/schemas/Problem" } },
+        },
+      },
+    ]),
+  );
   for (const { path, method, operation: op } of operationRegistry.get(app)?.values() ?? []) {
     const parameters: Row[] = path
       .split("/")
@@ -1437,27 +1412,6 @@ function openapi(app: Hono<AppEnv>) {
       !/(\/commit|\/state$|\/restore$|\/reconcile$|ledger-replacements)/.test(path)
         ? "201"
         : "200";
-    const responses: Row = {
-      [success]: {
-        description: write
-          ? "Minimal mutation receipt; no read grant implied"
-          : "Authorized revision-checked result",
-        content: { "application/json": { schema: envelopeSchema } },
-      },
-    };
-    for (const code of [400, 401, 403, 404, 409, 412, 413, 415, 428, 429, 500])
-      responses[String(code)] = {
-        description:
-          code === 429
-            ? "Durable per-key or owner fixed-window budget exceeded; retry after 60 seconds"
-            : "Request rejected; see stable problem code",
-        ...(code === 429
-          ? { headers: { "Retry-After": { schema: { type: "integer", const: 60 } } } }
-          : {}),
-        content: {
-          "application/problem+json": { schema: { $ref: "#/components/schemas/Problem" } },
-        },
-      };
     const key = `/api/v1${path.replace(/:([^/]+)/g, "{$1}")}`;
     paths[key] = {
       ...((paths[key] as Row) ?? {}),
@@ -1475,7 +1429,15 @@ function openapi(app: Hono<AppEnv>) {
               },
             }
           : {}),
-        responses,
+        responses: {
+          [success]: {
+            description: write
+              ? "Minimal mutation receipt; no read grant implied"
+              : "Authorized revision-checked result",
+            content: { "application/json": { schema: envelopeSchema } },
+          },
+          ...errResponses,
+        },
       },
     };
   }
@@ -1922,42 +1884,10 @@ function registerOperations(app: Hono<AppEnv>) {
         });
         const items = payload[resource] as Row[];
         if (!items.length) continue;
-        const jsonRows = items.map((item) => {
-          const d = prepareFinancialData(resource, item, now, true, p);
-          return resource === "transactions"
-            ? {
-                id: crypto.randomUUID(),
-                date: d.date,
-                year: d.year,
-                month: d.month,
-                day: d.day,
-                primary_category: d.primaryCategory,
-                secondary_category: d.secondaryCategory ?? null,
-                tertiary_category: d.tertiaryCategory,
-                amount_cents: d.amountCents,
-                type: d.type,
-                account: d.account,
-                currency: d.currency,
-                tags: JSON.stringify(d.tags ?? []),
-                note: d.note ?? null,
-              }
-            : {
-                id: crypto.randomUUID(),
-                date: d.date,
-                year: d.year,
-                month: d.month,
-                day: d.day,
-                primary_category: d.primaryCategory ?? null,
-                secondary_category: d.secondaryCategory ?? null,
-                transaction_type: d.transactionType ?? null,
-                inflow_amount_cents: d.inflowAmountCents ?? 0,
-                outflow_amount_cents: d.outflowAmountCents ?? 0,
-                currency: d.currency,
-                account: d.account,
-                tags: JSON.stringify(d.tags ?? []),
-                note: d.note ?? null,
-              };
-        });
+        const jsonRows = items.map((item) => ({
+          id: crypto.randomUUID(),
+          ...dbFields(prepareFinancialData(resource, item, now, true, p)),
+        }));
         const chunked = chunkJsonArrays(jsonRows);
         if (!chunked.ok) throw new ApiError(413, "request_body_too_large");
         allChunks.push(...chunked.chunks);
@@ -2202,6 +2132,21 @@ const browserNames: Partial<Record<ApiResource, string>> = {
   "recurring-expenses": "rule",
 };
 
+async function respondBrowserOwned(
+  c: C,
+  resource: ApiResource,
+  res: Response,
+  id: string,
+  status: 200 | 201 = 200,
+) {
+  if (!res.ok) return res;
+  const row = await owned(db(c), resource, principal(c).owner, id);
+  return c.json(
+    { [browserNames[resource] ?? resource]: { ...wire(row), userId: principal(c).owner } },
+    status,
+  );
+}
+
 export async function browserSave(c: C, resource: ApiResource, update = false): Promise<Response> {
   let input = (await json(c)) as Row;
   if (resource === "contribution-logs") {
@@ -2210,13 +2155,13 @@ export async function browserSave(c: C, resource: ApiResource, update = false): 
     void __;
     input = rest;
   }
-  let response: Response;
+  let res: Response;
   if (resource === "units" && update) {
     const parsed = updateUnitSchema.safeParse(input);
     if (!parsed.success) throw new ApiError(400, "invalid_input");
     const row = await owned(db(c), "units", principal(c).owner, c.req.param("id") as string);
     const { productId, note, ...metadata } = parsed.data;
-    response = await commit(c, {
+    res = await commit(c, {
       expected: expectedUnitSchema.parse(wire(row)),
       operations:
         productId !== undefined ? [{ kind: "switch_product", toProductId: productId }] : [],
@@ -2225,45 +2170,26 @@ export async function browserSave(c: C, resource: ApiResource, update = false): 
         : {}),
     });
   } else {
-    response = await save(c, resource, update, input);
+    res = await save(c, resource, update, input);
   }
-  if (!response.ok) return response;
-  const envelope = (await response.json()) as { data: { id: string } };
-  const row = await owned(db(c), resource, principal(c).owner, envelope.data.id);
-  return c.json(
-    { [browserNames[resource] ?? resource]: { ...wire(row), userId: principal(c).owner } },
-    update ? 200 : 201,
-  );
+  if (!res.ok) return res;
+  const { data } = (await res.json()) as { data: { id: string } };
+  return respondBrowserOwned(c, resource, res, data.id, update ? 200 : 201);
 }
 
 export async function browserRemove(c: C, resource: ApiResource): Promise<Response> {
-  const response = await remove(c, resource);
-  if (!response.ok) return response;
+  const res = await remove(c, resource);
+  if (!res.ok) return res;
   return resource === "expense-categories" || resource === "recurring-expenses"
     ? c.body(null, 204)
     : c.json({ success: true });
 }
 
-export async function browserCommit(c: C): Promise<Response> {
-  const response = await commit(c);
-  if (!response.ok) return response;
-  const row = await owned(db(c), "units", principal(c).owner, c.req.param("id") as string);
-  return c.json({ unit: { ...wire(row), userId: principal(c).owner } });
-}
-
-export async function browserState(c: C): Promise<Response> {
-  const response = await changeRecurringState(c);
-  return response.ok ? c.json({ success: true }) : response;
-}
-
-export async function browserRestore(c: C): Promise<Response> {
-  const response = await restoreLog(c);
-  if (!response.ok) return response;
-  const row = await owned(
-    db(c),
-    "contribution-logs",
-    principal(c).owner,
-    c.req.param("id") as string,
-  );
-  return c.json({ log: { ...wire(row), userId: principal(c).owner } });
-}
+export const browserCommit = async (c: C) =>
+  respondBrowserOwned(c, "units", await commit(c), c.req.param("id") as string);
+export const browserState = async (c: C) => {
+  const res = await changeRecurringState(c);
+  return res.ok ? c.json({ success: true }) : res;
+};
+export const browserRestore = async (c: C) =>
+  respondBrowserOwned(c, "contribution-logs", await restoreLog(c), c.req.param("id") as string);
