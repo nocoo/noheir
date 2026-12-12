@@ -285,28 +285,28 @@ export function UnitCommitDialog({
       <form onSubmit={handleSubmit} className="space-y-4">
         <fieldset disabled={loading} className="space-y-4 disabled:opacity-60">
           <div className="grid items-stretch gap-6 lg:grid-cols-3">
-            <div className="space-y-3.5">
+            <div className="space-y-3">
               <SectionTitle icon={<Info className="size-3" />} label="基础信息" />
-              <InputField
-                id="unitCode"
-                label="编号"
-                hint={codeLocked ? "已暂存番号对换，编号不可手改" : undefined}
-                value={form.unitCode}
-                onChange={(v) => set("unitCode", v)}
-                disabled={codeLocked}
-              />
-              <InputField
-                id="amount"
-                label="金额"
-                hint={amountLocked ? "已暂存产品切换，金额不可同时改" : undefined}
-                type="number"
-                step="0.01"
-                min="0"
-                value={form.amount}
-                onChange={(v) => set("amount", v)}
-                disabled={amountLocked}
-              />
               <div className="grid grid-cols-2 gap-3">
+                <InputField
+                  id="unitCode"
+                  label="编号"
+                  hint={codeLocked ? "番号对换中不可改" : undefined}
+                  value={form.unitCode}
+                  onChange={(v) => set("unitCode", v)}
+                  disabled={codeLocked}
+                />
+                <InputField
+                  id="amount"
+                  label="金额"
+                  hint={amountLocked ? "产品切换中不可改" : undefined}
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={form.amount}
+                  onChange={(v) => set("amount", v)}
+                  disabled={amountLocked}
+                />
                 <SelectField
                   label="币种"
                   ariaLabel="币种"
@@ -321,22 +321,22 @@ export function UnitCommitDialog({
                   options={UNIT_STATUSES}
                   onChange={(v) => set("status", v)}
                 />
+                {(
+                  [
+                    ["strategy", "策略", STRATEGIES],
+                    ["tactics", "战术", TACTICS],
+                  ] as const
+                ).map(([k, label, options]) => (
+                  <SelectField
+                    key={k}
+                    label={label}
+                    ariaLabel={label}
+                    value={form[k]}
+                    options={options}
+                    onChange={(v) => set(k, v)}
+                  />
+                ))}
               </div>
-              {(
-                [
-                  ["strategy", "策略", STRATEGIES],
-                  ["tactics", "战术", TACTICS],
-                ] as const
-              ).map(([k, label, options]) => (
-                <SelectField
-                  key={k}
-                  label={label}
-                  ariaLabel={label}
-                  value={form[k]}
-                  options={options}
-                  onChange={(v) => set(k, v)}
-                />
-              ))}
               <InputField
                 id="startDate"
                 label="开始日期"

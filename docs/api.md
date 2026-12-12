@@ -775,7 +775,7 @@ All row dates must match `year` when `year` is set.
 
 | Scopes | `audit:read` |
 | Query | `limit` (1–500, default 100), `cursor?`, `keyId?`, `resource?`, `actorKind?` (`human` \| `apiKey`) |
-| Pagination | Binds `auditRevision` (append count on `api_audit`); `409 dataset_changed` on drift |
+| Pagination | Ordered by `createdAt desc, id desc`; binds `auditRevision` (append count on `api_audit`); `409 dataset_changed` on drift |
 | Response | Events: `actorKind`, `keyId`, `requestId`, `operation`, `resource`, `resourceId`, versions, `createdAt` |
 
 ---

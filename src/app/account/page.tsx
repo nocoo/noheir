@@ -297,8 +297,8 @@ export default function AccountPage() {
           <DonutChart
             data={pieData}
             height="h-[300px]"
-            outerRadius={100}
-            innerRadius={52}
+            outerRadius={76}
+            innerRadius={42}
             showLabels
           />
         </SectionCard>

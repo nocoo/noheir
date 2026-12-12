@@ -97,17 +97,12 @@ export default function OverviewPage() {
         >
           {(
             [
-              [
-                avgIncome,
-                "var(--color-income)",
-                `平均收入 ${formatCurrencyK(avgIncome)}`,
-                "insideTopLeft",
-              ],
+              [avgIncome, "var(--color-income)", `平均收入 ${formatCurrencyK(avgIncome)}`, "top"],
               [
                 avgExpense,
                 "var(--color-expense)",
                 `平均支出 ${formatCurrencyK(avgExpense)}`,
-                "insideBottomLeft",
+                "insideBottomRight",
               ],
             ] as const
           ).map(([y, stroke, value, position]) => (

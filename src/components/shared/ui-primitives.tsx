@@ -321,7 +321,6 @@ export function FormDialog({
           </DialogHeader>
         )}
         {children}
-        <ModalClose />
       </DialogContent>
     </Dialog>
   );

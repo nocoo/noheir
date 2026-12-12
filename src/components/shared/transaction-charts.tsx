@@ -469,7 +469,7 @@ export function DonutChart({
 }) {
   return data.length > 0 ? (
     <ChartBox height={height}>
-      <PieChart>
+      <PieChart {...(showLabels ? { margin: { top: 8, right: 32, bottom: 8, left: 32 } } : {})}>
         <Pie
           data={data}
           dataKey="value"

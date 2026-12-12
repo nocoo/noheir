@@ -104,8 +104,9 @@ export default function AnalysisPage() {
               {report.createdBy.kind === "human" ? "用户" : `API 密钥 ${report.createdBy.keyId}`}
             </dd>
             <dt className="text-basalt-muted-foreground">创建 / 更新</dt>
-            <dd>
-              {report.createdAt} / {report.updatedAt}
+            <dd className="tabular-nums">
+              {report.createdAt.slice(0, 16).replace("T", " ")} /{" "}
+              {report.updatedAt.slice(0, 16).replace("T", " ")}
             </dd>
             <dt className="text-basalt-muted-foreground">外部标识</dt>
             <dd>{report.externalId ?? "未提供"}</dd>

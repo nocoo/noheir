@@ -413,9 +413,9 @@ export function RuleList({
         const meta = STATUS_META[status];
         const suffix =
           status === "ended" && rule.endedAt
-            ? ` · ${rule.endedAt}`
+            ? ` · ${rule.endedAt.slice(0, 10)}`
             : status === "expired" && rule.endDate
-              ? ` · ${rule.endDate}`
+              ? ` · ${rule.endDate.slice(0, 10)}`
               : "";
         const cat = rule.categoryId ? categoryMap.get(rule.categoryId) : undefined;
         const isPending = pendingId === rule.id;

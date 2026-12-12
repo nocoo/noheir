@@ -149,7 +149,7 @@ export default function AnalysesPage() {
                     {report.createdBy.kind === "human"
                       ? "用户提交"
                       : `API 密钥 ${report.createdBy.keyId}`}{" "}
-                    · 更新 {report.updatedAt}
+                    · 更新 {report.updatedAt.slice(0, 16).replace("T", " ")}
                   </p>
                 </li>
               ))}

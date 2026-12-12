@@ -978,5 +978,7 @@ describe("account management, bidirectional balances, reconcile & balance sheet"
     await eq(h("/audit-events", "GET", undefined, k.token), 401);
     await h(`/api-keys/${k.id}`, "DELETE");
     await eq(h(`/api-keys/${k.id}/pause`, "POST"), 409);
+    const latestAudit = await jd(h("/audit-events?limit=1"));
+    expect(latestAudit[0]).toMatchObject({ operation: "api-keys.revoke", resourceId: k.id });
   });
 });
