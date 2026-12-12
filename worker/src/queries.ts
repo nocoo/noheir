@@ -29,16 +29,67 @@ function mapPrefixed(row: Row, prefix: string): Row | null {
   return mapRow(sub);
 }
 
-function inPlaceholders(values: readonly unknown[]): string {
-  return values.map(() => "?").join(",");
+const ph = (values: readonly unknown[]) => values.map(() => "?").join(",");
+const clampLimit = (limit: number | undefined, fallback = 100, max = 5000) =>
+  limit === undefined ? fallback : Math.min(Math.max(limit, 1), max);
+
+function whereBuilder(initSql: string, ...initParams: unknown[]) {
+  const conds = [initSql];
+  const binds: unknown[] = [...initParams];
+  return {
+    raw(sql: string, ...params: unknown[]) {
+      conds.push(sql);
+      binds.push(...params);
+    },
+    eq(col: string, val: unknown) {
+      if (val !== undefined && val !== "") {
+        conds.push(`${col}=?`);
+        binds.push(val);
+      }
+    },
+    cmp(col: string, op: ">=" | "<=", val: unknown) {
+      if (val !== undefined && val !== "") {
+        conds.push(`${col}${op}?`);
+        binds.push(val);
+      }
+    },
+    inList(col: string, vals?: readonly string[]) {
+      if (vals?.length) {
+        conds.push(`${col} IN (${ph(vals)})`);
+        binds.push(...vals);
+      }
+    },
+    tags(vals?: readonly string[]) {
+      if (vals?.length) {
+        conds.push(`EXISTS(SELECT 1 FROM json_each(tags) WHERE value IN (${ph(vals)}))`);
+        binds.push(...vals);
+      }
+    },
+    sql: () => conds.join(" AND "),
+    binds: () => binds,
+  };
 }
 
-function clampLimit(limit: number | undefined, fallback = 100, max = 5000): number {
-  if (limit === undefined) return fallback;
-  return Math.min(Math.max(limit, 1), max);
+function matchKeyword(
+  mapped: Row,
+  kw: string | undefined,
+  fields: readonly (readonly [string, readonly string[]])[],
+): string | null {
+  if (!kw) return null;
+  for (const [label, keys] of fields) {
+    if (
+      keys.some((k) =>
+        String(mapped[k] ?? "")
+          .toLowerCase()
+          .includes(kw),
+      )
+    )
+      return label;
+  }
+  return null;
 }
 
-// ── Users ──
+// ── Users & Settings ──
 
 export async function findUsersByNormalizedEmail(
   d1: D1Database,
@@ -56,8 +107,6 @@ export async function findUsersByNormalizedEmail(
     providerAccountId: String(r.provider_account_id),
   }));
 }
-
-// ── Settings ──
 
 export async function getSettings(d1: D1Database, ownerId: string) {
   const row = await d1
@@ -77,20 +126,15 @@ export async function upsertSettings(
     .bind(ownerId)
     .first<Row>();
   if (existing) {
-    const sets: string[] = [];
-    const params: unknown[] = [];
-    if (data.siteName !== undefined) {
-      sets.push("site_name=?");
-      params.push(data.siteName);
-    }
-    if (data.settings !== undefined) {
-      sets.push("settings=?");
-      params.push(data.settings);
-    }
-    if (sets.length) {
+    const pairs: [string, string][] = [];
+    if (data.siteName !== undefined) pairs.push(["site_name=?", data.siteName]);
+    if (data.settings !== undefined) pairs.push(["settings=?", data.settings]);
+    if (pairs.length) {
       await d1
-        .prepare(`UPDATE settings SET ${sets.join(",")} WHERE id=? AND owner_id=?`)
-        .bind(...params, existing.id, ownerId)
+        .prepare(
+          `UPDATE settings SET ${pairs.map((p) => p[0]).join(",")} WHERE id=? AND owner_id=?`,
+        )
+        .bind(...pairs.map((p) => p[1]), existing.id, ownerId)
         .run();
     }
   } else {
@@ -113,64 +157,47 @@ export async function deleteSettings(d1: D1Database, ownerId: string): Promise<b
 // ── Metadata & Reports ──
 
 export async function getMetadata(d1: D1Database, userId: string) {
-  const [
-    yearsRes,
-    accountsRes,
-    catsRes,
-    secCatsRes,
-    tertCatsRes,
-    curRes,
-    tagsRes,
-    txCount,
-    trCount,
-  ] = await d1.batch<Row>([
-    d1
-      .prepare(
-        "SELECT DISTINCT year v FROM transactions WHERE user_id=? UNION SELECT DISTINCT year v FROM transfers WHERE user_id=? ORDER BY v DESC",
-      )
-      .bind(userId, userId),
-    d1
-      .prepare(
-        "SELECT DISTINCT account v FROM transactions WHERE user_id=? UNION SELECT DISTINCT account v FROM transfers WHERE user_id=? ORDER BY v",
-      )
-      .bind(userId, userId),
-    d1
-      .prepare("SELECT DISTINCT primary_category v FROM transactions WHERE user_id=? ORDER BY v")
-      .bind(userId),
-    d1
-      .prepare(
-        "SELECT DISTINCT secondary_category v FROM transactions WHERE user_id=? AND secondary_category IS NOT NULL AND secondary_category!='' ORDER BY v",
-      )
-      .bind(userId),
-    d1
-      .prepare(
-        "SELECT DISTINCT tertiary_category v FROM transactions WHERE user_id=? AND tertiary_category!='' ORDER BY v",
-      )
-      .bind(userId),
-    d1
-      .prepare(
-        "SELECT DISTINCT currency v FROM transactions WHERE user_id=? UNION SELECT DISTINCT currency v FROM transfers WHERE user_id=? ORDER BY v",
-      )
-      .bind(userId, userId),
-    d1
-      .prepare(
-        "SELECT DISTINCT j.value v FROM transactions JOIN json_each(tags) j WHERE user_id=? AND j.value!='' UNION SELECT DISTINCT j.value v FROM transfers JOIN json_each(tags) j WHERE user_id=? AND j.value!='' ORDER BY v",
-      )
-      .bind(userId, userId),
-    d1.prepare("SELECT count(*) c FROM transactions WHERE user_id=?").bind(userId),
-    d1.prepare("SELECT count(*) c FROM transfers WHERE user_id=?").bind(userId),
-  ]);
-
+  const queries: readonly [string, unknown[]][] = [
+    [
+      "SELECT DISTINCT year v FROM transactions WHERE user_id=? UNION SELECT DISTINCT year v FROM transfers WHERE user_id=? ORDER BY v DESC",
+      [userId, userId],
+    ],
+    [
+      "SELECT DISTINCT account v FROM transactions WHERE user_id=? UNION SELECT DISTINCT account v FROM transfers WHERE user_id=? ORDER BY v",
+      [userId, userId],
+    ],
+    ["SELECT DISTINCT primary_category v FROM transactions WHERE user_id=? ORDER BY v", [userId]],
+    [
+      "SELECT DISTINCT secondary_category v FROM transactions WHERE user_id=? AND secondary_category IS NOT NULL AND secondary_category!='' ORDER BY v",
+      [userId],
+    ],
+    [
+      "SELECT DISTINCT tertiary_category v FROM transactions WHERE user_id=? AND tertiary_category!='' ORDER BY v",
+      [userId],
+    ],
+    [
+      "SELECT DISTINCT currency v FROM transactions WHERE user_id=? UNION SELECT DISTINCT currency v FROM transfers WHERE user_id=? ORDER BY v",
+      [userId, userId],
+    ],
+    [
+      "SELECT DISTINCT j.value v FROM transactions JOIN json_each(tags) j WHERE user_id=? AND j.value!='' UNION SELECT DISTINCT j.value v FROM transfers JOIN json_each(tags) j WHERE user_id=? AND j.value!='' ORDER BY v",
+      [userId, userId],
+    ],
+    ["SELECT count(*) c FROM transactions WHERE user_id=?", [userId]],
+    ["SELECT count(*) c FROM transfers WHERE user_id=?", [userId]],
+  ];
+  const res = await d1.batch<Row>(queries.map(([sql, p]) => d1.prepare(sql).bind(...p)));
+  const strs = (i: number) => (res[i]?.results ?? []).map((r) => String(r.v));
   return {
-    years: (yearsRes?.results ?? []).map((r) => Number(r.v)),
-    accounts: (accountsRes?.results ?? []).map((r) => String(r.v)),
-    categories: (catsRes?.results ?? []).map((r) => String(r.v)),
-    secondary_categories: (secCatsRes?.results ?? []).map((r) => String(r.v)),
-    tertiary_categories: (tertCatsRes?.results ?? []).map((r) => String(r.v)),
-    currencies: (curRes?.results ?? []).map((r) => String(r.v)),
-    tags: (tagsRes?.results ?? []).map((r) => String(r.v)),
-    transaction_count: Number(txCount?.results[0]?.c ?? 0),
-    transfer_count: Number(trCount?.results[0]?.c ?? 0),
+    years: (res[0]?.results ?? []).map((r) => Number(r.v)),
+    accounts: strs(1),
+    categories: strs(2),
+    secondary_categories: strs(3),
+    tertiary_categories: strs(4),
+    currencies: strs(5),
+    tags: strs(6),
+    transaction_count: Number(res[7]?.results[0]?.c ?? 0),
+    transfer_count: Number(res[8]?.results[0]?.c ?? 0),
   };
 }
 
@@ -191,27 +218,30 @@ export async function getYearlySummary(
     )
     .bind(userId, year, currency)
     .all<Row>();
-  const map = new Map<number, { month: number; income: number; expense: number; count: number }>();
-  for (const r of results) {
-    map.set(Number(r.month), {
-      month: Number(r.month),
-      income: Number(r.income),
-      expense: Number(r.expense),
-      count: Number(r.count),
-    });
-  }
-  const months = [];
-  let income = 0;
-  let expense = 0;
-  let count = 0;
-  for (let m = 1; m <= 12; m++) {
-    const entry = map.get(m) ?? { month: m, income: 0, expense: 0, count: 0 };
-    months.push(entry);
-    income += entry.income;
-    expense += entry.expense;
-    count += entry.count;
-  }
-  return { months, totals: { income, expense, count } };
+  const map = new Map(
+    results.map((r) => [
+      Number(r.month),
+      {
+        month: Number(r.month),
+        income: Number(r.income),
+        expense: Number(r.expense),
+        count: Number(r.count),
+      },
+    ]),
+  );
+  const months = Array.from(
+    { length: 12 },
+    (_, i) => map.get(i + 1) ?? { month: i + 1, income: 0, expense: 0, count: 0 },
+  );
+  const totals = months.reduce(
+    (acc, m) => ({
+      income: acc.income + m.income,
+      expense: acc.expense + m.expense,
+      count: acc.count + m.count,
+    }),
+    { income: 0, expense: 0, count: 0 },
+  );
+  return { months, totals };
 }
 
 export async function getCategorySummary(
@@ -222,24 +252,16 @@ export async function getCategorySummary(
   type?: string,
   currency = "CNY",
 ) {
-  const conds = ["user_id=?", "year=?", "currency=?"];
-  const params: unknown[] = [userId, year, currency];
-  if (month !== undefined) {
-    conds.push("month=?");
-    params.push(month);
-  }
-  if (type) {
-    conds.push("type=?");
-    params.push(type);
-  }
+  const w = whereBuilder("user_id=? AND year=? AND currency=?", userId, year, currency);
+  w.eq("month", month);
+  w.eq("type", type);
   const { results } = await d1
     .prepare(
       `SELECT primary_category,secondary_category,tertiary_category,sum(amount_cents) total,count(*) count
-      FROM transactions WHERE ${conds.join(" AND ")}
-      GROUP BY primary_category,secondary_category,tertiary_category
-      ORDER BY total DESC`,
+      FROM transactions WHERE ${w.sql()}
+      GROUP BY primary_category,secondary_category,tertiary_category ORDER BY total DESC`,
     )
-    .bind(...params)
+    .bind(...w.binds())
     .all<Row>();
   return {
     categories: results.map((r) => ({
@@ -285,16 +307,12 @@ export async function getFlowSummary(
   const [a2c, c2s] = await d1.batch<Row>([
     d1
       .prepare(
-        `SELECT type,account,primary_category,sum(amount_cents) total
-        FROM transactions WHERE user_id=? AND year=? AND currency=?
-        GROUP BY type,account,primary_category ORDER BY total DESC`,
+        "SELECT type,account,primary_category,sum(amount_cents) total FROM transactions WHERE user_id=? AND year=? AND currency=? GROUP BY type,account,primary_category ORDER BY total DESC",
       )
       .bind(userId, year, currency),
     d1
       .prepare(
-        `SELECT type,primary_category,secondary_category,sum(amount_cents) total
-        FROM transactions WHERE user_id=? AND year=? AND currency=?
-        GROUP BY type,primary_category,secondary_category ORDER BY total DESC`,
+        "SELECT type,primary_category,secondary_category,sum(amount_cents) total FROM transactions WHERE user_id=? AND year=? AND currency=? GROUP BY type,primary_category,secondary_category ORDER BY total DESC",
       )
       .bind(userId, year, currency),
   ]);
@@ -328,33 +346,25 @@ export async function getMonthlyReport(
   const [totalsRes, trRes, expCats, incCats, curRes] = await d1.batch<Row>([
     d1
       .prepare(
-        `SELECT
-          coalesce(sum(CASE WHEN type='income' THEN amount_cents ELSE 0 END),0) total_income,
+        `SELECT coalesce(sum(CASE WHEN type='income' THEN amount_cents ELSE 0 END),0) total_income,
           coalesce(sum(CASE WHEN type='expense' THEN amount_cents ELSE 0 END),0) total_expense,
-          count(*) transaction_count
-        FROM transactions WHERE ${txCond}`,
+          count(*) transaction_count FROM transactions WHERE ${txCond}`,
       )
       .bind(...txParams),
     d1
       .prepare(
-        `SELECT count(*) transfer_count,
-          coalesce(sum(inflow_amount_cents),0) total_in,
-          coalesce(sum(outflow_amount_cents),0) total_out
-        FROM transfers WHERE ${txCond}`,
+        `SELECT count(*) transfer_count, coalesce(sum(inflow_amount_cents),0) total_in,
+          coalesce(sum(outflow_amount_cents),0) total_out FROM transfers WHERE ${txCond}`,
       )
       .bind(...txParams),
     d1
       .prepare(
-        `SELECT primary_category category,sum(amount_cents) total,count(*) count
-        FROM transactions WHERE ${txCond} AND type='expense'
-        GROUP BY primary_category ORDER BY total DESC`,
+        `SELECT primary_category category,sum(amount_cents) total,count(*) count FROM transactions WHERE ${txCond} AND type='expense' GROUP BY primary_category ORDER BY total DESC`,
       )
       .bind(...txParams),
     d1
       .prepare(
-        `SELECT primary_category category,sum(amount_cents) total,count(*) count
-        FROM transactions WHERE ${txCond} AND type='income'
-        GROUP BY primary_category ORDER BY total DESC`,
+        `SELECT primary_category category,sum(amount_cents) total,count(*) count FROM transactions WHERE ${txCond} AND type='income' GROUP BY primary_category ORDER BY total DESC`,
       )
       .bind(...txParams),
     d1
@@ -413,116 +423,51 @@ export async function searchTransactions(
   userId: string,
   params: TransactionSearchParams = {},
 ) {
-  const conds = ["user_id=?"];
-  const binds: unknown[] = [userId];
+  const w = whereBuilder("user_id=?", userId);
   if (params.keyword) {
     const p = `%${params.keyword}%`;
-    conds.push(
+    w.raw(
       "(note LIKE ? OR primary_category LIKE ? OR secondary_category LIKE ? OR tertiary_category LIKE ? OR account LIKE ?)",
+      p,
+      p,
+      p,
+      p,
+      p,
     );
-    binds.push(p, p, p, p, p);
   }
-  if (params.categories?.length) {
-    conds.push(`primary_category IN (${inPlaceholders(params.categories)})`);
-    binds.push(...params.categories);
-  }
-  if (params.secondary_categories?.length) {
-    conds.push(`secondary_category IN (${inPlaceholders(params.secondary_categories)})`);
-    binds.push(...params.secondary_categories);
-  }
-  if (params.tertiary_categories?.length) {
-    conds.push(`tertiary_category IN (${inPlaceholders(params.tertiary_categories)})`);
-    binds.push(...params.tertiary_categories);
-  }
-  if (params.type) {
-    conds.push("type=?");
-    binds.push(params.type);
-  }
-  if (params.accounts?.length) {
-    conds.push(`account IN (${inPlaceholders(params.accounts)})`);
-    binds.push(...params.accounts);
-  }
-  if (params.tags?.length) {
-    conds.push(
-      `EXISTS(SELECT 1 FROM json_each(tags) WHERE value IN (${inPlaceholders(params.tags)}))`,
-    );
-    binds.push(...params.tags);
-  }
-  if (params.start_date) {
-    conds.push("date>=?");
-    binds.push(params.start_date);
-  }
-  if (params.end_date) {
-    conds.push("date<=?");
-    binds.push(params.end_date);
-  }
-  if (params.min_amount_cents !== undefined) {
-    conds.push("amount_cents>=?");
-    binds.push(params.min_amount_cents);
-  }
-  if (params.max_amount_cents !== undefined) {
-    conds.push("amount_cents<=?");
-    binds.push(params.max_amount_cents);
-  }
-  if (params.year !== undefined) {
-    conds.push("year=?");
-    binds.push(params.year);
-  }
-  if (params.month !== undefined) {
-    conds.push("month=?");
-    binds.push(params.month);
-  }
-  if (params.currency) {
-    conds.push("currency=?");
-    binds.push(params.currency);
-  }
+  w.inList("primary_category", params.categories);
+  w.inList("secondary_category", params.secondary_categories);
+  w.inList("tertiary_category", params.tertiary_categories);
+  w.eq("type", params.type);
+  w.inList("account", params.accounts);
+  w.tags(params.tags);
+  w.cmp("date", ">=", params.start_date);
+  w.cmp("date", "<=", params.end_date);
+  w.cmp("amount_cents", ">=", params.min_amount_cents);
+  w.cmp("amount_cents", "<=", params.max_amount_cents);
+  w.eq("year", params.year);
+  w.eq("month", params.month);
+  w.eq("currency", params.currency);
 
-  const limit = clampLimit(params.limit);
-  const offset = Math.max(params.offset ?? 0, 0);
   const { results } = await d1
     .prepare(
-      `SELECT * FROM transactions WHERE ${conds.join(" AND ")} ORDER BY date DESC,id DESC LIMIT ? OFFSET ?`,
+      `SELECT * FROM transactions WHERE ${w.sql()} ORDER BY date DESC,id DESC LIMIT ? OFFSET ?`,
     )
-    .bind(...binds, limit, offset)
+    .bind(...w.binds(), clampLimit(params.limit), Math.max(params.offset ?? 0, 0))
     .all<Row>();
-
   const kw = params.keyword?.toLowerCase();
   const rows = results.map((r) => {
     const mapped = mapRow(r);
-    let matched: string | null = null;
-    if (kw) {
-      if (
-        String(mapped.note ?? "")
-          .toLowerCase()
-          .includes(kw)
-      )
-        matched = "note";
-      else if (
-        String(mapped.primaryCategory ?? "")
-          .toLowerCase()
-          .includes(kw)
-      )
-        matched = "category";
-      else if (
-        String(mapped.secondaryCategory ?? "")
-          .toLowerCase()
-          .includes(kw)
-      )
-        matched = "secondary_category";
-      else if (
-        String(mapped.tertiaryCategory ?? "")
-          .toLowerCase()
-          .includes(kw)
-      )
-        matched = "tertiary_category";
-      else if (
-        String(mapped.account ?? "")
-          .toLowerCase()
-          .includes(kw)
-      )
-        matched = "account";
-    }
-    return { ...mapped, matched_field: matched };
+    return {
+      ...mapped,
+      matched_field: matchKeyword(mapped, kw, [
+        ["note", ["note"]],
+        ["category", ["primaryCategory"]],
+        ["secondary_category", ["secondaryCategory"]],
+        ["tertiary_category", ["tertiaryCategory"]],
+        ["account", ["account"]],
+      ]),
+    };
   });
   return { transactions: rows, total_returned: rows.length };
 }
@@ -548,95 +493,43 @@ export async function searchTransfers(
   userId: string,
   params: TransferSearchParams = {},
 ) {
-  const conds = ["user_id=?"];
-  const binds: unknown[] = [userId];
+  const w = whereBuilder("user_id=?", userId);
   if (params.keyword) {
     const p = `%${params.keyword}%`;
-    conds.push(
+    w.raw(
       "(note LIKE ? OR primary_category LIKE ? OR secondary_category LIKE ? OR account LIKE ?)",
+      p,
+      p,
+      p,
+      p,
     );
-    binds.push(p, p, p, p);
   }
-  if (params.accounts?.length) {
-    conds.push(`account IN (${inPlaceholders(params.accounts)})`);
-    binds.push(...params.accounts);
-  }
-  if (params.transaction_type) {
-    conds.push("transaction_type=?");
-    binds.push(params.transaction_type);
-  }
-  if (params.tags?.length) {
-    conds.push(
-      `EXISTS(SELECT 1 FROM json_each(tags) WHERE value IN (${inPlaceholders(params.tags)}))`,
-    );
-    binds.push(...params.tags);
-  }
-  if (params.start_date) {
-    conds.push("date>=?");
-    binds.push(params.start_date);
-  }
-  if (params.end_date) {
-    conds.push("date<=?");
-    binds.push(params.end_date);
-  }
-  if (params.min_amount_cents !== undefined) {
-    conds.push("MAX(inflow_amount_cents,outflow_amount_cents)>=?");
-    binds.push(params.min_amount_cents);
-  }
-  if (params.max_amount_cents !== undefined) {
-    conds.push("MAX(inflow_amount_cents,outflow_amount_cents)<=?");
-    binds.push(params.max_amount_cents);
-  }
-  if (params.year !== undefined) {
-    conds.push("year=?");
-    binds.push(params.year);
-  }
-  if (params.month !== undefined) {
-    conds.push("month=?");
-    binds.push(params.month);
-  }
-  if (params.currency) {
-    conds.push("currency=?");
-    binds.push(params.currency);
-  }
+  w.inList("account", params.accounts);
+  w.eq("transaction_type", params.transaction_type);
+  w.tags(params.tags);
+  w.cmp("date", ">=", params.start_date);
+  w.cmp("date", "<=", params.end_date);
+  w.cmp("MAX(inflow_amount_cents,outflow_amount_cents)", ">=", params.min_amount_cents);
+  w.cmp("MAX(inflow_amount_cents,outflow_amount_cents)", "<=", params.max_amount_cents);
+  w.eq("year", params.year);
+  w.eq("month", params.month);
+  w.eq("currency", params.currency);
 
-  const limit = clampLimit(params.limit);
-  const offset = Math.max(params.offset ?? 0, 0);
   const { results } = await d1
-    .prepare(
-      `SELECT * FROM transfers WHERE ${conds.join(" AND ")} ORDER BY date DESC,id DESC LIMIT ? OFFSET ?`,
-    )
-    .bind(...binds, limit, offset)
+    .prepare(`SELECT * FROM transfers WHERE ${w.sql()} ORDER BY date DESC,id DESC LIMIT ? OFFSET ?`)
+    .bind(...w.binds(), clampLimit(params.limit), Math.max(params.offset ?? 0, 0))
     .all<Row>();
-
   const kw = params.keyword?.toLowerCase();
   const rows = results.map((r) => {
     const mapped = mapRow(r);
-    let matched: string | null = null;
-    if (kw) {
-      if (
-        String(mapped.note ?? "")
-          .toLowerCase()
-          .includes(kw)
-      )
-        matched = "note";
-      else if (
-        String(mapped.primaryCategory ?? "")
-          .toLowerCase()
-          .includes(kw) ||
-        String(mapped.secondaryCategory ?? "")
-          .toLowerCase()
-          .includes(kw)
-      )
-        matched = "category";
-      else if (
-        String(mapped.account ?? "")
-          .toLowerCase()
-          .includes(kw)
-      )
-        matched = "account";
-    }
-    return { ...mapped, matched_field: matched };
+    return {
+      ...mapped,
+      matched_field: matchKeyword(mapped, kw, [
+        ["note", ["note"]],
+        ["category", ["primaryCategory", "secondaryCategory"]],
+        ["account", ["account"]],
+      ]),
+    };
   });
   return { transfers: rows, total_returned: rows.length };
 }
@@ -710,26 +603,14 @@ export async function listProducts(
     includeArchived?: boolean;
   } = {},
 ) {
-  const conds = ["user_id=?"];
-  const binds: unknown[] = [userId];
-  if (!filters.includeArchived) conds.push("coalesce(is_archived,0)=0");
-  if (filters.channel) {
-    conds.push("channel=?");
-    binds.push(filters.channel);
-  }
-  if (filters.category) {
-    conds.push("category=?");
-    binds.push(filters.category);
-  }
-  if (filters.currency) {
-    conds.push("currency=?");
-    binds.push(filters.currency);
-  }
+  const w = whereBuilder("user_id=?", userId);
+  if (!filters.includeArchived) w.raw("coalesce(is_archived,0)=0");
+  w.eq("channel", filters.channel);
+  w.eq("category", filters.category);
+  w.eq("currency", filters.currency);
   const { results } = await d1
-    .prepare(
-      `SELECT * FROM financial_products WHERE ${conds.join(" AND ")} ORDER BY created_at DESC`,
-    )
-    .bind(...binds)
+    .prepare(`SELECT * FROM financial_products WHERE ${w.sql()} ORDER BY created_at DESC`)
+    .bind(...w.binds())
     .all<Row>();
   return results.map(mapRow);
 }
@@ -744,18 +625,14 @@ export async function countArchivedProducts(d1: D1Database, userId: string): Pro
 
 // ── Units & Availability ──
 
-const PRODUCT_JOIN_COLS = `
-  p.id p__id, p.version p__version, p.user_id p__user_id, p.name p__name, p.code p__code,
-  p.channel p__channel, p.category p__category, p.currency p__currency,
-  p.lock_period_days p__lock_period_days, p.open_days p__open_days, p.cycle_days p__cycle_days,
-  p.annual_return_rate p__annual_return_rate, p.is_archived p__is_archived,
-  p.created_at p__created_at, p.updated_at p__updated_at`;
+const PRODUCT_JOIN_COLS =
+  "p.id p__id, p.version p__version, p.user_id p__user_id, p.name p__name, p.code p__code, p.channel p__channel, p.category p__category, p.currency p__currency, p.lock_period_days p__lock_period_days, p.open_days p__open_days, p.cycle_days p__cycle_days, p.annual_return_rate p__annual_return_rate, p.is_archived p__is_archived, p.created_at p__created_at, p.updated_at p__updated_at";
+
+const UNIT_JOIN_COLS =
+  "u.id u__id, u.version u__version, u.user_id u__user_id, u.unit_code u__unit_code, u.amount_cents u__amount_cents, u.currency u__currency, u.status u__status, u.strategy u__strategy, u.tactics u__tactics, u.product_id u__product_id, u.start_date u__start_date, u.end_date u__end_date, u.note u__note, u.available_date_override u__available_date_override, u.created_at u__created_at, u.updated_at u__updated_at";
 
 function splitJoinedUnit(row: Row): Row {
-  const unitRaw: Row = {};
-  for (const [k, v] of Object.entries(row)) {
-    if (!k.startsWith("p__")) unitRaw[k] = v;
-  }
+  const unitRaw = Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith("p__")));
   return { ...mapRow(unitRaw), product: mapPrefixed(row, "p__") };
 }
 
@@ -765,47 +642,25 @@ export async function listUnits(
   filters: { status?: string; strategy?: string; tactics?: string; currency?: string } = {},
   withProducts = false,
 ) {
-  const conds = ["u.user_id=?"];
-  const binds: unknown[] = [userId];
-  for (const [col, val] of [
-    ["u.status", filters.status],
-    ["u.strategy", filters.strategy],
-    ["u.tactics", filters.tactics],
-    ["u.currency", filters.currency],
-  ] as const) {
-    if (val) {
-      conds.push(`${col}=?`);
-      binds.push(val);
-    }
-  }
-  if (!withProducts) {
-    const { results } = await d1
-      .prepare(
-        `SELECT u.* FROM capital_units u WHERE ${conds.join(" AND ")} ORDER BY u.created_at DESC`,
-      )
-      .bind(...binds)
-      .all<Row>();
-    return results.map(mapRow);
-  }
+  const w = whereBuilder("u.user_id=?", userId);
+  w.eq("u.status", filters.status);
+  w.eq("u.strategy", filters.strategy);
+  w.eq("u.tactics", filters.tactics);
+  w.eq("u.currency", filters.currency);
+  const sql = withProducts
+    ? `SELECT u.*, ${PRODUCT_JOIN_COLS} FROM capital_units u LEFT JOIN financial_products p ON p.id=u.product_id AND p.user_id=u.user_id WHERE ${w.sql()} ORDER BY u.created_at DESC`
+    : `SELECT u.* FROM capital_units u WHERE ${w.sql()} ORDER BY u.created_at DESC`;
   const { results } = await d1
-    .prepare(
-      `SELECT u.*, ${PRODUCT_JOIN_COLS}
-      FROM capital_units u
-      LEFT JOIN financial_products p ON p.id=u.product_id AND p.user_id=u.user_id
-      WHERE ${conds.join(" AND ")} ORDER BY u.created_at DESC`,
-    )
-    .bind(...binds)
+    .prepare(sql)
+    .bind(...w.binds())
     .all<Row>();
-  return results.map(splitJoinedUnit);
+  return results.map(withProducts ? splitJoinedUnit : mapRow);
 }
 
 export async function getUnitWithProduct(d1: D1Database, userId: string, id: string) {
   const row = await d1
     .prepare(
-      `SELECT u.*, ${PRODUCT_JOIN_COLS}
-      FROM capital_units u
-      LEFT JOIN financial_products p ON p.id=u.product_id AND p.user_id=u.user_id
-      WHERE u.user_id=? AND u.id=?`,
+      `SELECT u.*, ${PRODUCT_JOIN_COLS} FROM capital_units u LEFT JOIN financial_products p ON p.id=u.product_id AND p.user_id=u.user_id WHERE u.user_id=? AND u.id=?`,
     )
     .bind(userId, id)
     .first<Row>();
@@ -818,33 +673,20 @@ export async function getLatestInvestLogs(
   unitIds: string[],
 ): Promise<Map<string, { operationDate: string }>> {
   const result = new Map<string, { operationDate: string }>();
-  if (!unitIds.length) return result;
   for (let i = 0; i < unitIds.length; i += 50) {
     const batch = unitIds.slice(i, i + 50);
     const { results } = await d1
       .prepare(
-        `SELECT id,unit_id,operation_date,created_at raw_created_at
-        FROM contribution_logs
-        WHERE user_id=? AND unit_id IN (${inPlaceholders(batch)}) AND operation_type='invest' AND deleted_at IS NULL
-        ORDER BY operation_date DESC`,
+        `SELECT id,unit_id,operation_date,created_at raw_created_at FROM contribution_logs WHERE user_id=? AND unit_id IN (${ph(batch)}) AND operation_type='invest' AND deleted_at IS NULL ORDER BY operation_date DESC`,
       )
       .bind(userId, ...batch)
       .all<Row>();
-    const sorted = [...results].sort((a, b) =>
-      compareLogsForTimeline(
-        {
-          operationDate: String(a.operation_date),
-          createdAtMs: normalizeLogTimestamp(a.raw_created_at),
-          id: String(a.id),
-        },
-        {
-          operationDate: String(b.operation_date),
-          createdAtMs: normalizeLogTimestamp(b.raw_created_at),
-          id: String(b.id),
-        },
-      ),
-    );
-    for (const row of sorted) {
+    const toKey = (r: Row) => ({
+      operationDate: String(r.operation_date),
+      createdAtMs: normalizeLogTimestamp(r.raw_created_at),
+      id: String(r.id),
+    });
+    for (const row of [...results].sort((a, b) => compareLogsForTimeline(toKey(a), toKey(b)))) {
       const uid = String(row.unit_id);
       if (!result.has(uid)) result.set(uid, { operationDate: String(row.operation_date) });
     }
@@ -858,20 +700,21 @@ export function enrichUnitsWithAvailability(
 ): Array<Row & ReturnType<typeof computeAvailability>> {
   return units.map((unit) => {
     const product = unit.product as Row | null | undefined;
-    const latestInvest = latestInvestLogs.get(String(unit.id)) ?? null;
-    const availability = computeAvailability(
-      latestInvest,
-      product
-        ? {
-            lockPeriodDays: (product.lockPeriodDays ?? null) as number | null,
-            openDays: (product.openDays ?? null) as number | null,
-            cycleDays: (product.cycleDays ?? null) as number | null,
-          }
-        : null,
-      undefined,
-      (unit.availableDateOverride ?? null) as string | null,
-    );
-    return { ...unit, ...availability };
+    return {
+      ...unit,
+      ...computeAvailability(
+        latestInvestLogs.get(String(unit.id)) ?? null,
+        product
+          ? {
+              lockPeriodDays: (product.lockPeriodDays ?? null) as number | null,
+              openDays: (product.openDays ?? null) as number | null,
+              cycleDays: (product.cycleDays ?? null) as number | null,
+            }
+          : null,
+        undefined,
+        (unit.availableDateOverride ?? null) as string | null,
+      ),
+    };
   });
 }
 
@@ -880,31 +723,22 @@ export function enrichUnitsWithAvailability(
 export async function listLogsByUnit(d1: D1Database, userId: string, unitId: string, limit = 500) {
   const { results } = await d1
     .prepare(
-      `SELECT *, created_at raw_created_at FROM contribution_logs
-      WHERE user_id=? AND unit_id=? AND deleted_at IS NULL
-      ORDER BY substr(operation_date,1,10) DESC LIMIT ?`,
+      "SELECT *, created_at raw_created_at FROM contribution_logs WHERE user_id=? AND unit_id=? AND deleted_at IS NULL ORDER BY substr(operation_date,1,10) DESC LIMIT ?",
     )
     .bind(userId, unitId, limit)
     .all<Row>();
-  const mapped = results.map((r) => {
-    const { raw_created_at, ...rest } = r;
-    const wired = mapRow(rest);
-    return {
-      ...wired,
-      id: String(wired.id),
-      operationDate: String(wired.operationDate),
-      createdAtMs: normalizeLogTimestamp(raw_created_at),
-    };
-  });
-  return sortLogsForTimeline(mapped);
+  return sortLogsForTimeline(
+    results.map(({ raw_created_at, ...rest }) => {
+      const wired = mapRow(rest);
+      return {
+        ...wired,
+        id: String(wired.id),
+        operationDate: String(wired.operationDate),
+        createdAtMs: normalizeLogTimestamp(raw_created_at),
+      };
+    }),
+  );
 }
-
-const UNIT_JOIN_COLS = `
-  u.id u__id, u.version u__version, u.user_id u__user_id, u.unit_code u__unit_code,
-  u.amount_cents u__amount_cents, u.currency u__currency, u.status u__status,
-  u.strategy u__strategy, u.tactics u__tactics, u.product_id u__product_id,
-  u.start_date u__start_date, u.end_date u__end_date, u.note u__note,
-  u.available_date_override u__available_date_override, u.created_at u__created_at, u.updated_at u__updated_at`;
 
 export async function searchContributionLogs(
   d1: D1Database,
@@ -921,64 +755,44 @@ export async function searchContributionLogs(
     offset?: number;
   } = {},
 ) {
-  const conds = ["l.user_id=?"];
-  const binds: unknown[] = [userId];
-  if (!params.includeDeleted) conds.push("l.deleted_at IS NULL");
-  if (params.unitId) {
-    conds.push("l.unit_id=?");
-    binds.push(params.unitId);
-  }
-  if (params.productId) {
-    conds.push("l.product_id=?");
-    binds.push(params.productId);
-  }
-  if (params.operationType) {
-    conds.push("l.operation_type=?");
-    binds.push(params.operationType);
-  }
-  if (params.source) {
-    conds.push("l.source=?");
-    binds.push(params.source);
-  }
-  if (params.startDate) {
-    conds.push("substr(l.operation_date,1,10)>=?");
-    binds.push(params.startDate);
-  }
-  if (params.endDate) {
-    conds.push("substr(l.operation_date,1,10)<=?");
-    binds.push(params.endDate);
-  }
+  const w = whereBuilder("l.user_id=?", userId);
+  if (!params.includeDeleted) w.raw("l.deleted_at IS NULL");
+  w.eq("l.unit_id", params.unitId);
+  w.eq("l.product_id", params.productId);
+  w.eq("l.operation_type", params.operationType);
+  w.eq("l.source", params.source);
+  w.cmp("substr(l.operation_date,1,10)", ">=", params.startDate);
+  w.cmp("substr(l.operation_date,1,10)", "<=", params.endDate);
 
-  const limit = clampLimit(params.limit, 100, 1000);
-  const offset = Math.max(params.offset ?? 0, 0);
   const { results } = await d1
     .prepare(
       `SELECT l.*, l.created_at raw_created_at, ${UNIT_JOIN_COLS}, ${PRODUCT_JOIN_COLS}
       FROM contribution_logs l
       LEFT JOIN capital_units u ON u.id=l.unit_id AND u.user_id=l.user_id
       LEFT JOIN financial_products p ON p.id=l.product_id AND p.user_id=l.user_id
-      WHERE ${conds.join(" AND ")}
-      ORDER BY substr(l.operation_date,1,10) DESC LIMIT ? OFFSET ?`,
+      WHERE ${w.sql()} ORDER BY substr(l.operation_date,1,10) DESC LIMIT ? OFFSET ?`,
     )
-    .bind(...binds, limit, offset)
+    .bind(...w.binds(), clampLimit(params.limit, 100, 1000), Math.max(params.offset ?? 0, 0))
     .all<Row>();
 
-  const mapped = results.map((r) => {
-    const logRaw: Row = {};
-    for (const [k, v] of Object.entries(r)) {
-      if (!k.startsWith("u__") && !k.startsWith("p__") && k !== "raw_created_at") logRaw[k] = v;
-    }
-    const wired = mapRow(logRaw);
-    return {
-      ...wired,
-      id: String(wired.id),
-      operationDate: String(wired.operationDate),
-      createdAtMs: normalizeLogTimestamp(r.raw_created_at),
-      unit: mapPrefixed(r, "u__"),
-      product: mapPrefixed(r, "p__"),
-    };
-  });
-  const logs = sortLogsForTimeline(mapped);
+  const logs = sortLogsForTimeline(
+    results.map((r) => {
+      const logRaw = Object.fromEntries(
+        Object.entries(r).filter(
+          ([k]) => !k.startsWith("u__") && !k.startsWith("p__") && k !== "raw_created_at",
+        ),
+      );
+      const wired = mapRow(logRaw);
+      return {
+        ...wired,
+        id: String(wired.id),
+        operationDate: String(wired.operationDate),
+        createdAtMs: normalizeLogTimestamp(r.raw_created_at),
+        unit: mapPrefixed(r, "u__"),
+        product: mapPrefixed(r, "p__"),
+      };
+    }),
+  );
   return { logs, total: logs.length };
 }
 
@@ -987,13 +801,12 @@ export async function summarizeContributionLogs(
   userId: string,
   filter: { unitId?: string; productId?: string },
 ) {
-  const col = filter.unitId ? "unit_id" : "product_id";
-  const val = filter.unitId ?? filter.productId;
+  const w = whereBuilder("user_id=? AND deleted_at IS NULL", userId);
+  w.eq("unit_id", filter.unitId);
+  w.eq("product_id", filter.productId);
   const { results } = await d1
-    .prepare(
-      `SELECT unit_id,amount_cents,pnl_cents FROM contribution_logs WHERE user_id=? AND ${col}=? AND deleted_at IS NULL`,
-    )
-    .bind(userId, val)
+    .prepare(`SELECT unit_id,amount_cents,pnl_cents FROM contribution_logs WHERE ${w.sql()}`)
+    .bind(...w.binds())
     .all<Row>();
   let totalInvested = 0;
   let totalWithdrawn = 0;
@@ -1016,7 +829,7 @@ export async function summarizeContributionLogs(
   };
 }
 
-// ── Expense Categories & Recurring Expenses ──
+// ── Expense Categories, Recurring Expenses & Data Export ──
 
 export async function listExpenseCategories(d1: D1Database, userId: string) {
   const { results } = await d1
@@ -1029,24 +842,16 @@ export async function listExpenseCategories(d1: D1Database, userId: string) {
 export async function listRecurringExpenses(d1: D1Database, userId: string) {
   const { results } = await d1
     .prepare(
-      `SELECT r.*, c.name category_name, c.color_token
-      FROM recurring_expenses r
-      LEFT JOIN expense_categories c ON c.id=r.category_id AND c.user_id=r.user_id
-      WHERE r.user_id=? ORDER BY r.name ASC, r.created_at DESC`,
+      "SELECT r.*, c.name category_name, c.color_token FROM recurring_expenses r LEFT JOIN expense_categories c ON c.id=r.category_id AND c.user_id=r.user_id WHERE r.user_id=? ORDER BY r.name ASC, r.created_at DESC",
     )
     .bind(userId)
     .all<Row>();
-  return results.map((r) => {
-    const { category_name, color_token, ...rest } = r;
-    return {
-      ...mapRow(rest),
-      categoryName: (category_name ?? null) as string | null,
-      colorToken: (color_token ?? null) as string | null,
-    };
-  });
+  return results.map(({ category_name, color_token, ...rest }) => ({
+    ...mapRow(rest),
+    categoryName: (category_name ?? null) as string | null,
+    colorToken: (color_token ?? null) as string | null,
+  }));
 }
-
-// ── Data Export ──
 
 export async function exportUserData(d1: D1Database, userId: string) {
   const [txs, trs, prods, units] = await d1.batch<Row>([

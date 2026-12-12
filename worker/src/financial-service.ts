@@ -155,9 +155,8 @@ export function dbFields(data: Row): Row {
     ]),
   );
 }
-export function validated(resource: ApiResource, value: unknown, partial = false): Row {
-  const schema = resources[resource].schema;
-  const patchSchema = z.strictObject(
+export function patchSchema(schema: z.ZodObject) {
+  return z.strictObject(
     Object.fromEntries(
       Object.entries(schema.shape).map(([key, field]) => [
         key,
@@ -165,7 +164,10 @@ export function validated(resource: ApiResource, value: unknown, partial = false
       ]),
     ),
   );
-  const parsed = partial ? patchSchema.safeParse(value) : schema.safeParse(value);
+}
+export function validated(resource: ApiResource, value: unknown, partial = false): Row {
+  const schema = resources[resource].schema;
+  const parsed = partial ? patchSchema(schema).safeParse(value) : schema.safeParse(value);
   if (!parsed.success)
     throw new ApiError(
       400,
