@@ -37,50 +37,43 @@ export interface CapitalDecisionsLoaderData {
 }
 
 export async function capitalDecisionsLoader(): Promise<CapitalDecisionsLoaderData> {
-  const result = await workerDbClient.listUnits({ with_products: true });
-  const units = result.units.map((raw) => toUnitDisplayInfo(raw as Record<string, unknown>));
-
-  const decisions = classifyDecisions(units);
-  const stats = buildDecisionStats(decisions);
-  const cnyStats = buildDecisionStats(
-    decisions.filter((decision) => decision.unit.currency === "CNY"),
+  const { units } = await workerDbClient.listUnits({ with_products: true });
+  const decisions = classifyDecisions(
+    units.map((r) => toUnitDisplayInfo(r as Record<string, unknown>)),
   );
-  const filterCounts = buildFilterCounts(decisions);
-
-  const serializedDecisions = decisions.map((d) => ({
-    unitCode: d.unit.unitCode,
-    amount: d.unit.amount,
-    currency: d.unit.currency,
-    strategy: d.unit.strategy,
-    tactics: d.unit.tactics,
-    status: d.unit.status,
-    productName: d.unit.product?.name ?? null,
-    availableDate: d.unit.availableDate,
-    daysUntilAvailable: d.unit.daysUntilAvailable,
-    urgency: d.urgency,
-    reason: d.reason,
-    action: d.details,
-  }));
-
+  const stats = buildDecisionStats(decisions);
+  const cny = buildDecisionStats(decisions.filter((d) => d.unit.currency === "CNY"));
   return {
-    serializedDecisions,
+    serializedDecisions: decisions.map((d) => ({
+      unitCode: d.unit.unitCode,
+      amount: d.unit.amount,
+      currency: d.unit.currency,
+      strategy: d.unit.strategy,
+      tactics: d.unit.tactics,
+      status: d.unit.status,
+      productName: d.unit.product?.name ?? null,
+      availableDate: d.unit.availableDate,
+      daysUntilAvailable: d.unit.daysUntilAvailable,
+      urgency: d.urgency,
+      reason: d.reason,
+      action: d.details,
+    })),
     stats: {
       totalDecisions: stats.total,
       urgentCount: stats.high,
       soonCount: stats.medium,
       normalCount: stats.low,
-      totalAmount: cnyStats.totalAmount,
-      urgentAmount: cnyStats.highAmount,
-      soonAmount: cnyStats.mediumAmount,
-      normalAmount: cnyStats.lowAmount,
+      totalAmount: cny.totalAmount,
+      urgentAmount: cny.highAmount,
+      soonAmount: cny.mediumAmount,
+      normalAmount: cny.lowAmount,
     },
-    filterCounts,
+    filterCounts: buildFilterCounts(decisions),
   };
 }
 
 export default function CapitalDecisionsPage() {
   const { serializedDecisions, stats, filterCounts } = useLoaderData<CapitalDecisionsLoaderData>();
-
   return (
     <CapitalDecisionsClient
       decisions={serializedDecisions}

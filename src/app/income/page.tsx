@@ -9,8 +9,8 @@ import {
 } from "@/domain/dashboard/transaction-analysis";
 import type { DomainTransaction } from "@/domain/types";
 import { buildAccountData, buildCategoryData } from "@/lib/category-builders";
-import { buildMonthlyData, toDomainTransaction } from "@/lib/transaction-mappers";
-import { workerDbClient } from "@/lib/worker-db-client";
+import { buildMonthlyData } from "@/lib/transaction-mappers";
+import { loadCnyTransactions, resolveSelectedYear } from "../loader-helpers";
 import { TransactionAnalysisClient } from "../transaction-analysis-client";
 
 export interface IncomeLoaderData {
@@ -19,41 +19,22 @@ export interface IncomeLoaderData {
 }
 
 export async function incomeLoader({ request }: { request: Request }): Promise<IncomeLoaderData> {
-  const url = new URL(request.url);
-  const yearParam = url.searchParams.get("year");
-
-  const metadata = await workerDbClient.getMetadata();
-  const availableYears = metadata.years.sort((a, b) => b - a);
-
-  const parsedYear = yearParam ? Number(yearParam) : null;
-  let selectedYear: number;
-  if (parsedYear && availableYears.includes(parsedYear)) {
-    selectedYear = parsedYear;
-  } else {
-    selectedYear = availableYears[0] ?? new Date().getFullYear();
-  }
-
-  const result = await workerDbClient.getAllTransactionsByYear(selectedYear);
-  const transactions = result.transactions
-    .map((raw) => toDomainTransaction(raw as Record<string, unknown>))
-    .filter((row) => row.currency === "CNY");
-
-  return { transactions, selectedYear };
+  const { selectedYear } = await resolveSelectedYear(request);
+  return { transactions: await loadCnyTransactions(selectedYear), selectedYear };
 }
 
-export default function IncomePage() {
-  const { transactions } = useLoaderData<IncomeLoaderData>();
-
-  const type = "income" as const;
+export function TransactionAnalysisView({
+  type,
+  transactions,
+}: {
+  type: "income" | "expense";
+  transactions: DomainTransaction[];
+}) {
   const filtered = buildFilteredTransactions(transactions, type);
   const totalAmount = buildTotalAmount(filtered);
   const monthlyData = buildMonthlyData(transactions);
-  const monthlyFiltered = buildMonthlyFiltered(monthlyData, type);
-  const avgMonthly = buildAverageMonthly(monthlyFiltered, type);
-  const topTransactions = buildTopTransactions(filtered, 50);
-  const labels = buildTransactionLabels(type);
+  const avgMonthly = buildAverageMonthly(buildMonthlyFiltered(monthlyData, type), type);
   const { chartData, detailList } = buildCategoryData(filtered, totalAmount);
-  const accountData = buildAccountData(filtered, totalAmount, 10);
 
   return (
     <TransactionAnalysisClient
@@ -64,8 +45,8 @@ export default function IncomePage() {
       monthlyData={monthlyData}
       chartData={chartData}
       detailList={detailList}
-      accountData={accountData}
-      topTransactions={topTransactions.map((t) => ({
+      accountData={buildAccountData(filtered, totalAmount, 10)}
+      topTransactions={buildTopTransactions(filtered, 50).map((t) => ({
         id: t.id,
         date: t.date,
         primaryCategory: t.primaryCategory,
@@ -75,7 +56,12 @@ export default function IncomePage() {
         description: t.note,
         amount: t.amount,
       }))}
-      labels={labels}
+      labels={buildTransactionLabels(type)}
     />
   );
+}
+
+export default function IncomePage() {
+  const { transactions } = useLoaderData<IncomeLoaderData>();
+  return <TransactionAnalysisView type="income" transactions={transactions} />;
 }

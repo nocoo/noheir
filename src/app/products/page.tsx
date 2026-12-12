@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { useLoaderData } from "react-router";
-import type { DomainProduct, UnitDisplayInfo } from "@/domain/types";
+import type { DomainProduct } from "@/domain/types";
 import { toDomainProduct, toUnitDisplayInfo } from "@/lib/capital-mappers";
 import { workerDbClient } from "@/lib/worker-db-client";
 import { ProductsClient } from "./products-client";
@@ -21,36 +21,31 @@ export interface ProductsLoaderData {
 }
 
 export async function productsLoader(): Promise<ProductsLoaderData> {
-  const [productsResult, unitsResult] = await Promise.all([
+  const [productsRes, unitsRes] = await Promise.all([
     workerDbClient.listProducts({ includeArchived: true }),
     workerDbClient.listUnits({ with_products: true }),
   ]);
-
-  const products = productsResult.products.map((raw) =>
-    toDomainProduct(raw as Record<string, unknown>),
-  );
-  const units: UnitDisplayInfo[] = unitsResult.units.map((raw) =>
-    toUnitDisplayInfo(raw as Record<string, unknown>),
-  );
-
-  const serializedUnits = units.map((u) => ({
-    id: u.id,
-    unitCode: u.unitCode,
-    amount: u.amount,
-    currency: u.currency,
-    status: u.status,
-    strategy: u.strategy,
-    tactics: u.tactics,
-    productId: u.productId ?? null,
-    productName: u.product?.name ?? null,
-  }));
-
-  return { products, serializedUnits };
+  return {
+    products: productsRes.products.map((r) => toDomainProduct(r as Record<string, unknown>)),
+    serializedUnits: unitsRes.units.map((r) => {
+      const u = toUnitDisplayInfo(r as Record<string, unknown>);
+      return {
+        id: u.id,
+        unitCode: u.unitCode,
+        amount: u.amount,
+        currency: u.currency,
+        status: u.status,
+        strategy: u.strategy,
+        tactics: u.tactics,
+        productId: u.productId ?? null,
+        productName: u.product?.name ?? null,
+      };
+    }),
+  };
 }
 
 export default function ProductsPage() {
   const { products, serializedUnits } = useLoaderData<ProductsLoaderData>();
-
   return (
     <Suspense>
       <ProductsClient products={products} units={serializedUnits} />

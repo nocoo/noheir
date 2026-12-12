@@ -18,13 +18,6 @@ import {
 } from "@nocoo/basalt/components/dialog";
 import { Input } from "@nocoo/basalt/components/input";
 import { Label } from "@nocoo/basalt/components/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@nocoo/basalt/components/select";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
 import { Check, ChevronsUpDown, XIcon } from "@nocoo/basalt/icons";
@@ -33,6 +26,7 @@ import {
   createContributionLog,
   updateContributionLog,
 } from "@/app/actions/contribution-log-actions";
+import { SelectField } from "@/components/shared/ui-primitives";
 import type {
   ContributionOperationType,
   DomainContributionLog,
@@ -43,9 +37,9 @@ import { getLocalDateString } from "@/lib/local-date";
 import { cn } from "@/lib/utils";
 
 const OPERATION_TYPES = [
-  { value: "invest" as const, label: "投入" },
-  { value: "withdraw" as const, label: "取出" },
-  { value: "adjust" as const, label: "调整" },
+  { value: "invest", label: "投入" },
+  { value: "withdraw", label: "取出" },
+  { value: "adjust", label: "调整" },
 ];
 
 export function ContributionLogForm({
@@ -111,8 +105,6 @@ function LogFormInner({
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
 
-  const selectedProduct = products.find((p) => p.id === form.productId);
-
   const handleSubmit = () => {
     if (!form.unitId) return void toast.danger("请选择资金单元");
     if (!form.amount || Number.isNaN(parseFloat(form.amount)))
@@ -126,27 +118,20 @@ function LogFormInner({
     const pnlVal = form.pnl.trim() === "" ? null : Number(form.pnl);
 
     startTransition(async () => {
+      const common = {
+        operationType: form.operationType,
+        amount: signedAmount,
+        pnl: pnlVal,
+        operationDate: form.operationDate,
+        note: form.note || null,
+      };
       const res = isEditing
-        ? await updateContributionLog(
-            log.id,
-            {
-              operationType: form.operationType,
-              amount: signedAmount,
-              pnl: pnlVal,
-              operationDate: form.operationDate,
-              note: form.note || null,
-            },
-            log.version,
-          )
+        ? await updateContributionLog(log.id, common, log.version)
         : await createContributionLog({
+            ...common,
             unitId: form.unitId,
             productId: form.productId || null,
-            productName: selectedProduct?.name ?? null,
-            operationType: form.operationType,
-            amount: signedAmount,
-            pnl: pnlVal,
-            operationDate: form.operationDate,
-            note: form.note || null,
+            productName: products.find((p) => p.id === form.productId)?.name ?? null,
           });
       if (res.success) {
         toast.success(isEditing ? "更新成功" : "创建成功");
@@ -197,28 +182,16 @@ function LogFormInner({
           }))}
           onChange={(v) => set("productId", v)}
         />
-
-        <div className="space-y-1.5">
-          <Label>
-            操作类型 <span className="text-basalt-destructive">*</span>
-          </Label>
-          <Select
-            value={form.operationType}
-            onValueChange={(v) => set("operationType", v as ContributionOperationType)}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {OPERATION_TYPES.map((t) => (
-                <SelectItem key={t.value} value={t.value}>
-                  {t.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
+        <SelectField
+          label={
+            <>
+              操作类型 <span className="text-basalt-destructive">*</span>
+            </>
+          }
+          value={form.operationType}
+          options={OPERATION_TYPES}
+          onChange={(v) => set("operationType", v as ContributionOperationType)}
+        />
         <div className="space-y-1.5">
           <Label>
             金额（元） <span className="text-basalt-destructive">*</span>
@@ -235,7 +208,6 @@ function LogFormInner({
             {form.operationType === "withdraw" ? "取出金额将自动记为负数" : "投入金额记为正数"}
           </p>
         </div>
-
         <div className="space-y-1.5">
           <Label htmlFor="log-pnl">损益（元，可选）</Label>
           <Input
@@ -250,7 +222,6 @@ function LogFormInner({
             本金流动记在金额，已实现收益记在这里
           </p>
         </div>
-
         <div className="space-y-1.5">
           <Label>
             操作日期 <span className="text-basalt-destructive">*</span>
@@ -261,7 +232,6 @@ function LogFormInner({
             onChange={(e) => set("operationDate", e.target.value)}
           />
         </div>
-
         <div className="space-y-1.5">
           <Label>备注</Label>
           <Textarea

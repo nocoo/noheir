@@ -11,59 +11,26 @@ export interface CategorySettingsLoaderData {
   fixedExpenseCategories: string[];
 }
 
+const leafNames = (cats: Array<{ tertiary_category: string }>) =>
+  Array.from(new Set(cats.map((c) => c.tertiary_category).filter(Boolean))).sort();
+
 export async function categorySettingsLoader(): Promise<CategorySettingsLoaderData> {
   const metadata = await workerDbClient.getMetadata();
-  const year = metadata.years.sort((a, b) => b - a)[0] ?? new Date().getFullYear();
-
-  const [incomeSummary, expenseSummary, settingsResult] = await Promise.all([
+  const year = [...metadata.years].sort((a, b) => b - a)[0] ?? new Date().getFullYear();
+  const [inc, exp, pref] = await Promise.all([
     workerDbClient.getCategorySummary(year, undefined, "income"),
     workerDbClient.getCategorySummary(year, undefined, "expense"),
     financeApi.getFinancialPreferences(),
   ]);
-
-  const incomeLeaves = new Set<string>();
-  for (const cat of incomeSummary.categories) {
-    if (cat.tertiary_category) {
-      incomeLeaves.add(cat.tertiary_category);
-    }
-  }
-  const incomeCategories = Array.from(incomeLeaves).sort();
-
-  const expenseLeaves = new Set<string>();
-  for (const cat of expenseSummary.categories) {
-    if (cat.tertiary_category) {
-      expenseLeaves.add(cat.tertiary_category);
-    }
-  }
-  const expenseCategories = Array.from(expenseLeaves).sort();
-
-  const { activeIncomeCategories, fixedExpenseCategories, version } = settingsResult.data;
-
   return {
-    version,
-    incomeCategories,
-    expenseCategories,
-    activeIncomeCategories,
-    fixedExpenseCategories,
+    version: pref.data.version,
+    incomeCategories: leafNames(inc.categories),
+    expenseCategories: leafNames(exp.categories),
+    activeIncomeCategories: pref.data.activeIncomeCategories,
+    fixedExpenseCategories: pref.data.fixedExpenseCategories,
   };
 }
 
 export default function CategorySettingsPage() {
-  const {
-    incomeCategories,
-    expenseCategories,
-    activeIncomeCategories,
-    fixedExpenseCategories,
-    version,
-  } = useLoaderData<CategorySettingsLoaderData>();
-
-  return (
-    <CategorySettingsClient
-      version={version}
-      incomeCategories={incomeCategories}
-      expenseCategories={expenseCategories}
-      activeIncomeCategories={activeIncomeCategories}
-      fixedExpenseCategories={fixedExpenseCategories}
-    />
-  );
+  return <CategorySettingsClient {...useLoaderData<CategorySettingsLoaderData>()} />;
 }

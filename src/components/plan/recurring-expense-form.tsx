@@ -1,13 +1,6 @@
 import { Button } from "@nocoo/basalt";
 import { Input } from "@nocoo/basalt/components/input";
 import { Label } from "@nocoo/basalt/components/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@nocoo/basalt/components/select";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
 import * as React from "react";
@@ -20,6 +13,7 @@ import {
   type FrequencyPickerErrors,
   type FrequencyValue,
 } from "@/components/plan/frequency-picker";
+import { SelectField } from "@/components/shared/ui-primitives";
 
 export interface CategoryOption {
   id: string;
@@ -151,6 +145,13 @@ export function RecurringExpenseForm({
     });
   };
 
+  const errMsg = (id: string, text?: string) =>
+    text ? (
+      <p id={`${id}-error`} role="alert" className="text-basalt-xs text-basalt-destructive">
+        {text}
+      </p>
+    ) : null;
+
   return (
     <form
       onSubmit={handleSubmit}
@@ -172,11 +173,7 @@ export function RecurringExpenseForm({
             placeholder="例如：Netflix"
             autoFocus
           />
-          {errors.name && (
-            <p id="rx-name-error" role="alert" className="text-basalt-xs text-basalt-destructive">
-              {errors.name}
-            </p>
-          )}
+          {errMsg("rx-name", errors.name)}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="rx-amount">金额 (元)</Label>
@@ -193,36 +190,16 @@ export function RecurringExpenseForm({
             onChange={(e) => set("amountText", e.target.value)}
             placeholder="0.00"
           />
-          {errors.amount && (
-            <p id="rx-amount-error" role="alert" className="text-basalt-xs text-basalt-destructive">
-              {errors.amount}
-            </p>
-          )}
+          {errMsg("rx-amount", errors.amount)}
         </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="rx-category">分类</Label>
-          <Select
-            name="categoryId"
-            value={form.categoryId || "uncategorized"}
-            disabled={isPending}
-            onValueChange={(v) => set("categoryId", v === "uncategorized" ? "" : v)}
-          >
-            <SelectTrigger id="rx-category">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="uncategorized">未分类</SelectItem>
-              {categories.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <SelectField
+          label="分类"
+          value={form.categoryId || "uncategorized"}
+          disabled={isPending}
+          allOption={{ value: "uncategorized", label: "未分类" }}
+          options={categories.map((c) => ({ value: c.id, label: c.name }))}
+          onChange={(v) => set("categoryId", v === "uncategorized" ? "" : v)}
+        />
         <div className="space-y-1.5">
           <Label htmlFor="rx-account">账户</Label>
           <Input
@@ -256,11 +233,7 @@ export function RecurringExpenseForm({
             aria-describedby={errors.startDate ? "rx-start-error" : undefined}
             onChange={(e) => set("startDate", e.target.value)}
           />
-          {errors.startDate && (
-            <p id="rx-start-error" role="alert" className="text-basalt-xs text-basalt-destructive">
-              {errors.startDate}
-            </p>
-          )}
+          {errMsg("rx-start", errors.startDate)}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="rx-end">结束日期</Label>
@@ -273,11 +246,7 @@ export function RecurringExpenseForm({
             aria-describedby={errors.endDate ? "rx-end-error" : undefined}
             onChange={(e) => set("endDate", e.target.value)}
           />
-          {errors.endDate && (
-            <p id="rx-end-error" role="alert" className="text-basalt-xs text-basalt-destructive">
-              {errors.endDate}
-            </p>
-          )}
+          {errMsg("rx-end", errors.endDate)}
         </div>
       </div>
 

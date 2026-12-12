@@ -2,13 +2,6 @@ import { Button } from "@nocoo/basalt";
 import { DialogDescription, DialogHeader, DialogTitle } from "@nocoo/basalt/components/dialog";
 import { Input } from "@nocoo/basalt/components/input";
 import { Label } from "@nocoo/basalt/components/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@nocoo/basalt/components/select";
 import { Separator } from "@nocoo/basalt/components/separator";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
@@ -19,6 +12,7 @@ import { InvestmentTimeline } from "@/components/capital/investment-timeline";
 import { UnitLogTimeline } from "@/components/capital/unit-log-timeline";
 import { UnitOperationsPanel } from "@/components/capital/unit-operations-panel";
 import { SectionTitle } from "@/components/capital/unit-panel-primitives";
+import { SelectField } from "@/components/shared/ui-primitives";
 import type {
   DomainContributionLog,
   DomainProduct,
@@ -41,21 +35,19 @@ import {
   unstageOperation,
 } from "@/lib/unit-commit-plan";
 
-interface UnitCommitDialogProps {
-  unit: SerializedUnit;
-  products: DomainProduct[];
-  units: SerializedUnit[];
-  onOpenChange: (open: boolean) => void;
-  onSuccess: () => void;
-}
-
 export function UnitCommitDialog({
   unit,
   products,
   units,
   onOpenChange,
   onSuccess,
-}: UnitCommitDialogProps) {
+}: {
+  unit: SerializedUnit;
+  products: DomainProduct[];
+  units: SerializedUnit[];
+  onOpenChange: (open: boolean) => void;
+  onSuccess: () => void;
+}) {
   const [snapshot, setSnapshot] = useState<{
     version: number | undefined;
     expected: ExpectedUnitSnapshot | null;
@@ -88,7 +80,6 @@ export function UnitCommitDialog({
   const [logs, setLogs] = useState<DomainContributionLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
-
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
 
@@ -242,27 +233,31 @@ export function UnitCommitDialog({
                 )}
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <SelectRow
+                <SelectField
                   label="币种"
+                  ariaLabel="币种"
                   value={form.currency}
                   options={CURRENCIES}
                   onChange={(v) => set("currency", v)}
                 />
-                <SelectRow
+                <SelectField
                   label="状态"
+                  ariaLabel="状态"
                   value={form.status}
                   options={UNIT_STATUSES}
                   onChange={(v) => set("status", v)}
                 />
               </div>
-              <SelectRow
+              <SelectField
                 label="策略"
+                ariaLabel="策略"
                 value={form.strategy}
                 options={STRATEGIES}
                 onChange={(v) => set("strategy", v)}
               />
-              <SelectRow
+              <SelectField
                 label="战术"
+                ariaLabel="战术"
                 value={form.tactics}
                 options={TACTICS}
                 onChange={(v) => set("tactics", v)}
@@ -308,13 +303,12 @@ export function UnitCommitDialog({
               />
               {timelineProduct &&
                 timelineInvestDate &&
-                timelineProduct.lockPeriodDays != null &&
-                timelineProduct.lockPeriodDays > 0 && (
+                (timelineProduct.lockPeriodDays ?? 0) > 0 && (
                   <div className="space-y-2">
                     <SectionTitle icon={<Info className="size-3" />} label="投资时间线" />
                     <InvestmentTimeline
                       latestInvestDate={timelineInvestDate}
-                      lockPeriodDays={timelineProduct.lockPeriodDays}
+                      lockPeriodDays={timelineProduct.lockPeriodDays as number}
                       openDays={timelineProduct.openDays}
                       cycleDays={timelineProduct.cycleDays}
                     />
@@ -372,35 +366,5 @@ export function UnitCommitDialog({
         </div>
       </form>
     </>
-  );
-}
-
-function SelectRow({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: readonly string[];
-  onChange: (v: string) => void;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <Label className="text-basalt-xs">{label}</Label>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger aria-label={label}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((opt) => (
-            <SelectItem key={opt} value={opt}>
-              {opt}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
   );
 }

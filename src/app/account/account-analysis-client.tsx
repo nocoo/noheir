@@ -40,6 +40,7 @@ import {
   YAxis,
 } from "recharts";
 import { StatCard } from "@/components/shared/stat-card";
+import { SectionCard } from "@/components/shared/ui-primitives";
 import type { AccountBalanceItem, BalanceSheetCurrencySummary } from "@/domain/api-contract";
 import type { AccountType } from "@/domain/types";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
@@ -65,10 +66,7 @@ interface SerializedAccountGroup {
 }
 
 const formatCents = (cents: number, currency: string) =>
-  `${cents < 0 ? "-" : ""}${currency} ${(Math.abs(cents) / 100).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+  `${cents < 0 ? "-" : ""}${currency} ${(Math.abs(cents) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const PIE_COLORS = [...CHART_COLORS.slice(0, 5), chart.steel];
 
@@ -237,218 +235,184 @@ export function AccountAnalysisClient({
         />
       </StatGrid>
 
-      <LayerCard>
-        <LayerCard.Header className="flex-col items-stretch gap-1">
-          <h3 className="text-basalt-base font-semibold tracking-tight text-basalt-foreground">
-            账户收支对比
-          </h3>
-        </LayerCard.Header>
-        <LayerCard.Body className="min-h-0 flex-1">
-          <div className="h-[380px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={chartData.slice(0, 15)}
-                margin={{ top: 16, right: 24, left: 16, bottom: 56 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
-                <XAxis
-                  dataKey="name"
-                  tick={{ fontSize: 11 }}
-                  angle={-45}
-                  textAnchor="end"
-                  height={76}
-                />
-                <YAxis tick={{ fontSize: 12 }} tickFormatter={formatCurrencyK} />
-                <Tooltip
-                  content={({ active, payload, label }) => {
-                    if (!active || !payload?.length) return null;
-                    return (
-                      <ChartTooltip className="text-basalt-sm" style={{ maxWidth: "none" }}>
-                        <p className="mb-1 font-medium">{label}</p>
-                        {payload.map((entry) => (
-                          <p
-                            key={String(entry.dataKey)}
-                            className="tabular-nums"
-                            style={{ color: String(entry.color ?? "") }}
-                          >
-                            {entry.name}: {formatCurrencyFull(Number(entry.value ?? 0))}
-                          </p>
-                        ))}
-                      </ChartTooltip>
-                    );
-                  }}
-                />
-                <Legend />
-                <Bar
-                  dataKey="income"
-                  name="收入"
-                  fill="var(--color-income)"
-                  radius={[4, 4, 0, 0]}
-                  isAnimationActive={false}
-                />
-                <Bar
-                  dataKey="expense"
-                  name="支出"
-                  fill="var(--color-expense)"
-                  radius={[4, 4, 0, 0]}
-                  isAnimationActive={false}
-                />
-                <Bar
-                  dataKey="balance"
-                  name="结余"
-                  fill={chart.sky}
-                  radius={[4, 4, 0, 0]}
-                  isAnimationActive={false}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </LayerCard.Body>
-      </LayerCard>
+      <SectionCard title="账户收支对比">
+        <div className="h-[380px]">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={chartData.slice(0, 15)}
+              margin={{ top: 16, right: 24, left: 16, bottom: 56 }}
+            >
+              <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
+              <XAxis
+                dataKey="name"
+                tick={{ fontSize: 11 }}
+                angle={-45}
+                textAnchor="end"
+                height={76}
+              />
+              <YAxis tick={{ fontSize: 12 }} tickFormatter={formatCurrencyK} />
+              <Tooltip
+                content={({ active, payload, label }) =>
+                  active && payload?.length ? (
+                    <ChartTooltip className="text-basalt-sm" style={{ maxWidth: "none" }}>
+                      <p className="mb-1 font-medium">{label}</p>
+                      {payload.map((entry) => (
+                        <p
+                          key={String(entry.dataKey)}
+                          className="tabular-nums"
+                          style={{ color: String(entry.color ?? "") }}
+                        >
+                          {entry.name}: {formatCurrencyFull(Number(entry.value ?? 0))}
+                        </p>
+                      ))}
+                    </ChartTooltip>
+                  ) : null
+                }
+              />
+              <Legend />
+              <Bar
+                dataKey="income"
+                name="收入"
+                fill="var(--color-income)"
+                radius={[4, 4, 0, 0]}
+                isAnimationActive={false}
+              />
+              <Bar
+                dataKey="expense"
+                name="支出"
+                fill="var(--color-expense)"
+                radius={[4, 4, 0, 0]}
+                isAnimationActive={false}
+              />
+              <Bar
+                dataKey="balance"
+                name="结余"
+                fill={chart.sky}
+                radius={[4, 4, 0, 0]}
+                isAnimationActive={false}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </SectionCard>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <LayerCard>
-          <LayerCard.Header className="flex-col items-stretch gap-1">
-            <h3 className="text-basalt-base font-semibold tracking-tight text-basalt-foreground">
-              交易量分布
-            </h3>
-            <p className="text-basalt-xs text-basalt-muted-foreground">各账户交易金额占比</p>
-          </LayerCard.Header>
-          <LayerCard.Body className="min-h-0 flex-1">
-            <div className="h-[300px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={pieData}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    outerRadius={100}
-                    innerRadius={52}
-                    paddingAngle={2}
-                    isAnimationActive={false}
-                    label={({ name, percent }: { name?: string | number; percent?: number }) =>
-                      `${String(name ?? "")} ${((percent ?? 0) * 100).toFixed(1)}%`
-                    }
-                  >
-                    {pieData.map((entry, idx) => (
-                      <Cell
-                        key={entry.name}
-                        fill={PIE_COLORS[idx % PIE_COLORS.length] ?? chart.steel}
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    content={({ active, payload }) => {
-                      const d = active
-                        ? (payload?.[0]?.payload as
-                            | { name: string; value: number; percentage: number }
-                            | undefined)
-                        : undefined;
-                      if (!d) return null;
-                      return (
-                        <ChartTooltip className="text-basalt-sm" style={{ maxWidth: "none" }}>
-                          <p className="font-medium">{d.name}</p>
-                          <p className="text-basalt-muted-foreground tabular-nums">
-                            {formatCurrencyFull(d.value)} ({d.percentage.toFixed(1)}%)
-                          </p>
-                        </ChartTooltip>
-                      );
-                    }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          </LayerCard.Body>
-        </LayerCard>
-
-        <LayerCard>
-          <LayerCard.Header className="flex-col items-stretch gap-1">
-            <h3 className="text-basalt-base font-semibold tracking-tight text-basalt-foreground">
-              账户分组
-            </h3>
-            <p className="text-basalt-xs text-basalt-muted-foreground">按前缀分组的账户概览</p>
-          </LayerCard.Header>
-          <LayerCard.Body className="min-h-0 flex-1 space-y-4">
-            {accountGroups.map((group) => (
-              <div key={group.prefix} className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <h4 className="text-basalt-sm font-semibold">{group.prefix}</h4>
-                    <Badge>{group.accounts.length} 账户</Badge>
-                  </div>
-                  <span
-                    className={cn(
-                      "text-basalt-sm font-medium tabular-nums",
-                      group.totalBalance >= 0 ? "text-income" : "text-expense",
-                    )}
-                  >
-                    {formatCurrencyFull(group.totalBalance)}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {group.accounts.slice(0, 6).map((acc) => (
-                    <LayerCard.Well key={acc.name} className="p-2 text-basalt-xs">
-                      <p className="truncate font-medium">{acc.name}</p>
-                      <p className="text-basalt-muted-foreground tabular-nums">
-                        {acc.transactionCount}笔
-                      </p>
-                    </LayerCard.Well>
+        <SectionCard title="交易量分布" description="各账户交易金额占比">
+          <div className="h-[300px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={pieData}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  outerRadius={100}
+                  innerRadius={52}
+                  paddingAngle={2}
+                  isAnimationActive={false}
+                  label={({ name, percent }: { name?: string | number; percent?: number }) =>
+                    `${String(name ?? "")} ${((percent ?? 0) * 100).toFixed(1)}%`
+                  }
+                >
+                  {pieData.map((entry, idx) => (
+                    <Cell
+                      key={entry.name}
+                      fill={PIE_COLORS[idx % PIE_COLORS.length] ?? chart.steel}
+                    />
                   ))}
+                </Pie>
+                <Tooltip
+                  content={({ active, payload }) => {
+                    const d = active
+                      ? (payload?.[0]?.payload as
+                          | { name: string; value: number; percentage: number }
+                          | undefined)
+                      : undefined;
+                    return d ? (
+                      <ChartTooltip className="text-basalt-sm" style={{ maxWidth: "none" }}>
+                        <p className="font-medium">{d.name}</p>
+                        <p className="text-basalt-muted-foreground tabular-nums">
+                          {formatCurrencyFull(d.value)} ({d.percentage.toFixed(1)}%)
+                        </p>
+                      </ChartTooltip>
+                    ) : null;
+                  }}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        </SectionCard>
+
+        <SectionCard title="账户分组" description="按前缀分组的账户概览" bodyClassName="space-y-4">
+          {accountGroups.map((group) => (
+            <div key={group.prefix} className="space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <h4 className="text-basalt-sm font-semibold">{group.prefix}</h4>
+                  <Badge>{group.accounts.length} 账户</Badge>
                 </div>
+                <span
+                  className={cn(
+                    "text-basalt-sm font-medium tabular-nums",
+                    group.totalBalance >= 0 ? "text-income" : "text-expense",
+                  )}
+                >
+                  {formatCurrencyFull(group.totalBalance)}
+                </span>
               </div>
-            ))}
-          </LayerCard.Body>
-        </LayerCard>
+              <div className="grid grid-cols-2 gap-2">
+                {group.accounts.slice(0, 6).map((acc) => (
+                  <LayerCard.Well key={acc.name} className="p-2 text-basalt-xs">
+                    <p className="truncate font-medium">{acc.name}</p>
+                    <p className="text-basalt-muted-foreground tabular-nums">
+                      {acc.transactionCount}笔
+                    </p>
+                  </LayerCard.Well>
+                ))}
+              </div>
+            </div>
+          ))}
+        </SectionCard>
       </div>
 
-      <LayerCard>
-        <LayerCard.Header className="flex-col items-stretch gap-1">
-          <h3 className="text-basalt-base font-semibold tracking-tight text-basalt-foreground">
-            账户明细表
-          </h3>
-        </LayerCard.Header>
-        <LayerCard.Body className="min-h-0 flex-1">
-          <div className="relative w-full overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>账户</TableHead>
-                  <TableHead className="text-right">收入</TableHead>
-                  <TableHead className="text-right">支出</TableHead>
-                  <TableHead className="text-right">结余</TableHead>
-                  <TableHead className="text-right">笔数</TableHead>
+      <SectionCard title="账户明细表">
+        <div className="relative w-full overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>账户</TableHead>
+                <TableHead className="text-right">收入</TableHead>
+                <TableHead className="text-right">支出</TableHead>
+                <TableHead className="text-right">结余</TableHead>
+                <TableHead className="text-right">笔数</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {accounts.map((acc) => (
+                <TableRow key={acc.name}>
+                  <TableCell className="font-medium">{acc.name}</TableCell>
+                  <TableCell className="text-right text-income tabular-nums">
+                    {formatCurrencyFull(acc.income)}
+                  </TableCell>
+                  <TableCell className="text-right text-expense tabular-nums">
+                    {formatCurrencyFull(acc.expense)}
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      "text-right font-medium tabular-nums",
+                      acc.balance >= 0 ? "text-income" : "text-expense",
+                    )}
+                  >
+                    {formatCurrencyFull(acc.balance)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{acc.transactionCount}</TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {accounts.map((acc) => (
-                  <TableRow key={acc.name}>
-                    <TableCell className="font-medium">{acc.name}</TableCell>
-                    <TableCell className="text-right text-income tabular-nums">
-                      {formatCurrencyFull(acc.income)}
-                    </TableCell>
-                    <TableCell className="text-right text-expense tabular-nums">
-                      {formatCurrencyFull(acc.expense)}
-                    </TableCell>
-                    <TableCell
-                      className={cn(
-                        "text-right font-medium tabular-nums",
-                        acc.balance >= 0 ? "text-income" : "text-expense",
-                      )}
-                    >
-                      {formatCurrencyFull(acc.balance)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {acc.transactionCount}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </LayerCard.Body>
-      </LayerCard>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </SectionCard>
     </div>
   );
 }

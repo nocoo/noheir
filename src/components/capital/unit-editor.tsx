@@ -20,13 +20,6 @@ import {
 } from "@nocoo/basalt/components/dialog";
 import { Input } from "@nocoo/basalt/components/input";
 import { Label } from "@nocoo/basalt/components/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@nocoo/basalt/components/select";
 import { Separator } from "@nocoo/basalt/components/separator";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
@@ -36,6 +29,7 @@ import { Link } from "react-router";
 import { createProduct } from "@/app/actions/product-actions";
 import { createUnit } from "@/app/actions/unit-actions";
 import { UnitCommitDialog } from "@/components/capital/unit-commit-dialog";
+import { SelectField } from "@/components/shared/ui-primitives";
 import type { DomainProduct, SerializedUnit } from "@/domain/types";
 import {
   CHANNELS,
@@ -49,15 +43,6 @@ import { cn } from "@/lib/utils";
 
 export type { SerializedUnit } from "@/domain/types";
 
-interface UnitEditorProps {
-  unit: SerializedUnit | null;
-  products: DomainProduct[];
-  units?: SerializedUnit[];
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onSuccess: () => void;
-}
-
 export function UnitEditor({
   unit,
   products,
@@ -65,7 +50,14 @@ export function UnitEditor({
   open,
   onOpenChange,
   onSuccess,
-}: UnitEditorProps) {
+}: {
+  unit: SerializedUnit | null;
+  products: DomainProduct[];
+  units?: SerializedUnit[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSuccess: () => void;
+}) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -120,12 +112,7 @@ function CreateUnitForm({
     productId: null as string | null,
   });
   const [productSearchOpen, setProductSearchOpen] = useState(false);
-  const [quickProduct, setQuickProduct] = useState<{
-    open: boolean;
-    name: string;
-    channel: string;
-    category: string;
-  }>({
+  const [quickProduct, setQuickProduct] = useState({
     open: false,
     name: "",
     channel: "",
@@ -133,7 +120,6 @@ function CreateUnitForm({
   });
   const [isPending, startTransition] = useTransition();
   const [isCreatingProduct, startProductTransition] = useTransition();
-
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
 
@@ -225,29 +211,35 @@ function CreateUnitForm({
               required
             />
           </div>
-          <EnumField
+          <SelectField
             label="币种"
             value={form.currency}
             options={CURRENCIES}
             onChange={(v) => set("currency", v)}
           />
-          <EnumField
+          <SelectField
             label="状态"
             value={form.status}
             options={UNIT_STATUSES}
             onChange={(v) => set("status", v)}
           />
-          <EnumField
-            label="策略"
-            required
+          <SelectField
+            label={
+              <>
+                策略 <span className="text-basalt-destructive">*</span>
+              </>
+            }
             placeholder="选择策略"
             value={form.strategy}
             options={STRATEGIES}
             onChange={(v) => set("strategy", v)}
           />
-          <EnumField
-            label="战术"
-            required
+          <SelectField
+            label={
+              <>
+                战术 <span className="text-basalt-destructive">*</span>
+              </>
+            }
             placeholder="选择战术"
             value={form.tactics}
             options={TACTICS}
@@ -376,36 +368,18 @@ function CreateUnitForm({
                 onChange={(e) => setQuickProduct((q) => ({ ...q, name: e.target.value }))}
               />
               <div className="grid grid-cols-2 gap-2">
-                <Select
+                <SelectField
                   value={quickProduct.channel}
-                  onValueChange={(channel) => setQuickProduct((q) => ({ ...q, channel }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="渠道" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CHANNELS.map((ch) => (
-                      <SelectItem key={ch} value={ch}>
-                        {ch}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select
+                  placeholder="渠道"
+                  options={CHANNELS}
+                  onChange={(channel) => setQuickProduct((q) => ({ ...q, channel }))}
+                />
+                <SelectField
                   value={quickProduct.category}
-                  onValueChange={(category) => setQuickProduct((q) => ({ ...q, category }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="类别" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PRODUCT_CATEGORIES.map((cat) => (
-                      <SelectItem key={cat} value={cat}>
-                        {cat}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  placeholder="类别"
+                  options={PRODUCT_CATEGORIES}
+                  onChange={(category) => setQuickProduct((q) => ({ ...q, category }))}
+                />
               </div>
               <Button
                 type="button"
@@ -464,41 +438,5 @@ function CreateUnitForm({
         </div>
       </form>
     </>
-  );
-}
-
-function EnumField({
-  label,
-  value,
-  options,
-  placeholder,
-  required,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: readonly string[];
-  placeholder?: string;
-  required?: boolean;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <Label className="text-basalt-xs">
-        {label} {required && <span className="text-basalt-destructive">*</span>}
-      </Label>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger>
-          <SelectValue placeholder={placeholder} />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((opt) => (
-            <SelectItem key={opt} value={opt}>
-              {opt}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
   );
 }

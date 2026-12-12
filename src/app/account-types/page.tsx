@@ -18,6 +18,8 @@ export async function accountTypesLoader(): Promise<AccountTypesLoaderData> {
     financeApi.listAccountClassifications(),
     financeApi.listBalanceAnchors(),
   ]);
+  const revision = settingsResult.meta.dataRevision;
+  if (revision === undefined) throw new Error("Missing financial data revision");
 
   const accountTypes: AccountTypeConfig[] = settingsResult.data.map(
     ({ accountName, type, status, includeInNetWorth, isUnitMirrored, note }) => ({
@@ -30,23 +32,9 @@ export async function accountTypesLoader(): Promise<AccountTypesLoaderData> {
     }),
   );
   const accounts = mergeAccountNames(metadata.accounts, accountTypes, anchorsResult.data);
-  const revision = settingsResult.meta.dataRevision;
-  if (revision === undefined) throw new Error("Missing financial data revision");
-
-  const grouped = groupAccountsByType(accounts, accountTypes);
-
-  return { accounts, accountTypes, grouped, revision };
+  return { accounts, accountTypes, grouped: groupAccountsByType(accounts, accountTypes), revision };
 }
 
 export default function AccountTypesPage() {
-  const { accounts, accountTypes, grouped, revision } = useLoaderData<AccountTypesLoaderData>();
-
-  return (
-    <AccountTypesClient
-      revision={revision}
-      accounts={accounts}
-      accountTypes={accountTypes}
-      grouped={grouped}
-    />
-  );
+  return <AccountTypesClient {...useLoaderData<AccountTypesLoaderData>()} />;
 }

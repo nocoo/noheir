@@ -1,18 +1,12 @@
 import { Button, LayerCard } from "@nocoo/basalt";
 import { ChartTooltip } from "@nocoo/basalt/components/chart";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@nocoo/basalt/components/select";
 import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import { BarChart3, Clock, Percent, PiggyBank, X } from "@nocoo/basalt/icons";
 import { useMemo, useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { StatCard } from "@/components/shared/stat-card";
+import { SectionCard, SelectField } from "@/components/shared/ui-primitives";
 import {
   buildAvailabilityDistribution,
   buildCurrencyDistribution,
@@ -44,74 +38,67 @@ function DistributionPie({
   data: DistributionItem[];
 }) {
   return (
-    <LayerCard>
-      <LayerCard.Header className="flex-col items-stretch gap-1 pb-2">
-        <h3 className="text-basalt-base font-semibold tracking-tight text-basalt-foreground">
-          {title}
-        </h3>
-        <p className="text-basalt-xs text-basalt-muted-foreground">{description}</p>
-      </LayerCard.Header>
-      <LayerCard.Body className="min-h-0 flex-1 space-y-2 pb-3">
-        <div className="h-[180px]">
-          {data.length > 0 ? (
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={data}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={70}
-                  innerRadius={38}
-                  paddingAngle={2}
-                  isAnimationActive={false}
-                >
-                  {data.map((entry, i) => (
-                    <Cell
-                      key={entry.name}
-                      fill={PIE_COLORS[i % PIE_COLORS.length] ?? chart.steel}
-                    />
-                  ))}
-                </Pie>
-                <Tooltip
-                  content={({ active, payload }) => {
-                    const d = active
-                      ? (payload?.[0]?.payload as DistributionItem | undefined)
-                      : undefined;
-                    if (!d) return null;
-                    return (
-                      <ChartTooltip className="text-basalt-sm" style={{ maxWidth: "none" }}>
-                        <p className="font-medium">{d.name}</p>
-                        <p className="text-basalt-muted-foreground tabular-nums">
-                          {formatCurrencyFull(d.value)} ({d.percentage.toFixed(1)}%)
-                        </p>
-                      </ChartTooltip>
-                    );
-                  }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          ) : (
-            <div className="flex h-full items-center justify-center text-basalt-sm text-basalt-muted-foreground">
-              暂无数据
-            </div>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-x-3 gap-y-1">
-          {data.map((item, i) => (
-            <div key={item.name} className="flex items-center gap-1.5 text-basalt-xs">
-              <span
-                className="size-2.5 rounded-full"
-                style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] ?? chart.steel }}
+    <SectionCard
+      title={title}
+      description={description}
+      headerClassName="pb-2"
+      bodyClassName="space-y-2 pb-3"
+    >
+      <div className="h-[180px]">
+        {data.length > 0 ? (
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie
+                data={data}
+                dataKey="value"
+                nameKey="name"
+                cx="50%"
+                cy="50%"
+                outerRadius={70}
+                innerRadius={38}
+                paddingAngle={2}
+                isAnimationActive={false}
+              >
+                {data.map((entry, i) => (
+                  <Cell key={entry.name} fill={PIE_COLORS[i % PIE_COLORS.length] ?? chart.steel} />
+                ))}
+              </Pie>
+              <Tooltip
+                content={({ active, payload }) => {
+                  const d = active
+                    ? (payload?.[0]?.payload as DistributionItem | undefined)
+                    : undefined;
+                  return d ? (
+                    <ChartTooltip className="text-basalt-sm" style={{ maxWidth: "none" }}>
+                      <p className="font-medium">{d.name}</p>
+                      <p className="text-basalt-muted-foreground tabular-nums">
+                        {formatCurrencyFull(d.value)} ({d.percentage.toFixed(1)}%)
+                      </p>
+                    </ChartTooltip>
+                  ) : null;
+                }}
               />
-              <span className="text-basalt-muted-foreground">{item.name}</span>
-              <span className="font-medium tabular-nums">{item.percentage.toFixed(0)}%</span>
-            </div>
-          ))}
-        </div>
-      </LayerCard.Body>
-    </LayerCard>
+            </PieChart>
+          </ResponsiveContainer>
+        ) : (
+          <div className="flex h-full items-center justify-center text-basalt-sm text-basalt-muted-foreground">
+            暂无数据
+          </div>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1">
+        {data.map((item, i) => (
+          <div key={item.name} className="flex items-center gap-1.5 text-basalt-xs">
+            <span
+              className="size-2.5 rounded-full"
+              style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] ?? chart.steel }}
+            />
+            <span className="text-basalt-muted-foreground">{item.name}</span>
+            <span className="font-medium tabular-nums">{item.percentage.toFixed(0)}%</span>
+          </div>
+        ))}
+      </div>
+    </SectionCard>
   );
 }
 
@@ -139,11 +126,10 @@ export function CapitalDashboardClient({
         (filters.currency === "all" || u.currency === filters.currency),
     );
     const cnyUnits = filtered.filter((u) => u.currency === "CNY");
-    const totals = buildTotalAssetsByCurrency(filtered);
     const total = buildTotalAssetsAll(buildTotalAssetsByCurrency(cnyUnits));
     return {
       filteredUnits: filtered,
-      totalsByCurrency: totals,
+      totalsByCurrency: buildTotalAssetsByCurrency(filtered),
       totalAll: total,
       idleUnits: buildIdleUnits(cnyUnits),
       distributions: [
@@ -209,23 +195,15 @@ export function CapitalDashboardClient({
                 ["currency", "币种", "全部币种", "w-[96px]", CURRENCIES],
               ] as const
             ).map(([key, placeholder, allLabel, width, options]) => (
-              <Select
+              <SelectField
                 key={key}
                 value={filters[key]}
-                onValueChange={(v) => setFilters((f) => ({ ...f, [key]: v }))}
-              >
-                <SelectTrigger className={width}>
-                  <SelectValue placeholder={placeholder} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{allLabel}</SelectItem>
-                  {options.map((opt) => (
-                    <SelectItem key={opt} value={opt}>
-                      {opt}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                placeholder={placeholder}
+                allOption={{ label: allLabel }}
+                options={options}
+                triggerClassName={width}
+                onChange={(v) => setFilters((f) => ({ ...f, [key]: v }))}
+              />
             ))}
             {activeFilterCount > 0 && (
               <Button

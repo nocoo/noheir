@@ -1,14 +1,7 @@
-import { Button, LayerCard } from "@nocoo/basalt";
+import { Button } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@nocoo/basalt/components/select";
 import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import {
   Table,
@@ -40,6 +33,7 @@ import {
 import { ContributionLogForm } from "@/components/capital/contribution-log-form";
 import { ProductBadge, UnitCodeBadge } from "@/components/shared/colored-badge";
 import { StatCard } from "@/components/shared/stat-card";
+import { SectionCard, SelectField } from "@/components/shared/ui-primitives";
 import type {
   ContributionOperationType,
   DomainContributionLog,
@@ -95,14 +89,14 @@ export function CapitalLogsClient({
 
   const { filteredLogs, stats } = useMemo(() => {
     const unitCur = new Map(units.map((u) => [u.id, u.currency]));
-    const filtered = logs.filter((l) => {
-      if (!filters.showDeleted && l.isDeleted) return false;
-      if (filters.unit !== "all" && l.unitId !== filters.unit) return false;
-      if (filters.product !== "all" && l.productId !== filters.product) return false;
-      if (filters.type !== "all" && l.operationType !== filters.type) return false;
-      if (filters.source !== "all" && l.source !== filters.source) return false;
-      return true;
-    });
+    const filtered = logs.filter(
+      (l) =>
+        (filters.showDeleted || !l.isDeleted) &&
+        (filters.unit === "all" || l.unitId === filters.unit) &&
+        (filters.product === "all" || l.productId === filters.product) &&
+        (filters.type === "all" || l.operationType === filters.type) &&
+        (filters.source === "all" || l.source === filters.source),
+    );
     const cnyActive = filtered.filter(
       (l) => !l.isDeleted && (l.unit?.currency ?? unitCur.get(l.unitId)) === "CNY",
     );
@@ -111,10 +105,14 @@ export function CapitalLogsClient({
       (s, l) => s + (l.amount < 0 ? Math.abs(l.amount) : 0),
       0,
     );
-    const totalPnl = cnyActive.reduce((s, l) => s + (l.pnl ?? 0), 0);
     return {
       filteredLogs: filtered,
-      stats: { totalInvested, totalWithdrawn, netAmount: totalInvested - totalWithdrawn, totalPnl },
+      stats: {
+        totalInvested,
+        totalWithdrawn,
+        netAmount: totalInvested - totalWithdrawn,
+        totalPnl: cnyActive.reduce((s, l) => s + (l.pnl ?? 0), 0),
+      },
     };
   }, [logs, units, filters]);
 
@@ -133,36 +131,30 @@ export function CapitalLogsClient({
       }
     });
 
-  const filterSelects: {
-    key: "unit" | "product" | "type" | "source";
-    placeholder: string;
-    allLabel: string;
-    width: string;
-    options: { value: string; label: string }[];
-  }[] = [
+  const filterSelects = [
     {
-      key: "unit",
+      key: "unit" as const,
       placeholder: "资金单元",
       allLabel: "全部单元",
       width: "w-[130px]",
       options: units.map((u) => ({ value: u.id, label: u.unitCode })),
     },
     {
-      key: "product",
+      key: "product" as const,
       placeholder: "产品",
       allLabel: "全部产品",
       width: "w-[140px]",
       options: products.map((p) => ({ value: p.id, label: p.name })),
     },
     {
-      key: "type",
+      key: "type" as const,
       placeholder: "类型",
       allLabel: "全部类型",
       width: "w-[100px]",
       options: OPERATION_TYPES.map((t) => ({ value: t.value, label: t.label })),
     },
     {
-      key: "source",
+      key: "source" as const,
       placeholder: "来源",
       allLabel: "全部来源",
       width: "w-[110px]",
@@ -200,23 +192,15 @@ export function CapitalLogsClient({
         filters={
           <div className="flex flex-wrap items-center gap-2">
             {filterSelects.map((f) => (
-              <Select
+              <SelectField
                 key={f.key}
                 value={filters[f.key]}
-                onValueChange={(v) => setFilters((prev) => ({ ...prev, [f.key]: v }))}
-              >
-                <SelectTrigger className={f.width}>
-                  <SelectValue placeholder={f.placeholder} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{f.allLabel}</SelectItem>
-                  {f.options.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                placeholder={f.placeholder}
+                allOption={{ label: f.allLabel }}
+                options={f.options}
+                triggerClassName={f.width}
+                onChange={(v) => setFilters((prev) => ({ ...prev, [f.key]: v }))}
+              />
             ))}
             <Button
               variant={filters.showDeleted ? "secondary" : "ghost"}
@@ -275,142 +259,126 @@ export function CapitalLogsClient({
         />
       </StatGrid>
 
-      <LayerCard>
-        <LayerCard.Header className="flex-col items-stretch gap-1">
-          <h3 className="text-basalt-base font-semibold tracking-tight text-basalt-foreground">
-            投入记录
-          </h3>
-          <p className="text-basalt-xs text-basalt-muted-foreground">按操作日期倒序排列</p>
-        </LayerCard.Header>
-        <LayerCard.Body className="min-h-0 flex-1">
-          {filteredLogs.length === 0 ? (
-            <Empty title="暂无记录" description="调整筛选条件或点击右上角新增投入记录" />
-          ) : (
-            <div className="relative w-full overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className={CAPITAL_TABLE_COLUMNS.date}>日期</TableHead>
-                    <TableHead className={CAPITAL_TABLE_COLUMNS.operationType}>类型</TableHead>
-                    <TableHead className={CAPITAL_TABLE_COLUMNS.amount}>金额</TableHead>
-                    <TableHead className={CAPITAL_TABLE_COLUMNS.pnl}>收益</TableHead>
-                    <TableHead className={CAPITAL_TABLE_COLUMNS.unitCode}>资金单元</TableHead>
-                    <TableHead className={CAPITAL_TABLE_COLUMNS.product}>产品</TableHead>
-                    <TableHead className={CAPITAL_TABLE_COLUMNS.source}>来源</TableHead>
-                    <TableHead className={CAPITAL_TABLE_COLUMNS.note}>备注</TableHead>
-                    <TableHead className={CAPITAL_TABLE_COLUMNS.actions}>操作</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredLogs.map((log) => {
-                    const op = getOp(log.operationType);
-                    const OpIcon = op.icon;
-                    return (
-                      <TableRow key={log.id} className={log.isDeleted ? "opacity-50" : ""}>
-                        <TableCell className="whitespace-nowrap text-basalt-xs tabular-nums">
-                          {formatOperationDate(log.operationDate)}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1 text-basalt-xs">
-                            <OpIcon className={`size-3.5 ${op.color}`} />
-                            <span>{op.label}</span>
-                          </div>
-                        </TableCell>
-                        <TableCell
-                          className={`text-right font-medium tabular-nums ${log.amount >= 0 ? "text-income" : "text-expense"}`}
-                        >
-                          {log.amount >= 0 ? "+" : ""}
-                          {formatCurrencyFull(log.amount)}
-                        </TableCell>
-                        <TableCell
-                          className={`text-right font-medium tabular-nums ${
-                            log.pnl == null
-                              ? "text-basalt-muted-foreground"
-                              : log.pnl >= 0
-                                ? "text-income"
-                                : "text-expense"
-                          }`}
-                        >
-                          {log.pnl == null
-                            ? "-"
-                            : `${log.pnl > 0 ? "+" : ""}${formatCurrencyFull(log.pnl)}`}
-                        </TableCell>
-                        <TableCell>
-                          {log.unit?.unitCode ? (
-                            <UnitCodeBadge unitCode={log.unit.unitCode} />
+      <SectionCard title="投入记录" description="按操作日期倒序排列">
+        {filteredLogs.length === 0 ? (
+          <Empty title="暂无记录" description="调整筛选条件或点击右上角新增投入记录" />
+        ) : (
+          <div className="relative w-full overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className={CAPITAL_TABLE_COLUMNS.date}>日期</TableHead>
+                  <TableHead className={CAPITAL_TABLE_COLUMNS.operationType}>类型</TableHead>
+                  <TableHead className={CAPITAL_TABLE_COLUMNS.amount}>金额</TableHead>
+                  <TableHead className={CAPITAL_TABLE_COLUMNS.pnl}>收益</TableHead>
+                  <TableHead className={CAPITAL_TABLE_COLUMNS.unitCode}>资金单元</TableHead>
+                  <TableHead className={CAPITAL_TABLE_COLUMNS.product}>产品</TableHead>
+                  <TableHead className={CAPITAL_TABLE_COLUMNS.source}>来源</TableHead>
+                  <TableHead className={CAPITAL_TABLE_COLUMNS.note}>备注</TableHead>
+                  <TableHead className={CAPITAL_TABLE_COLUMNS.actions}>操作</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredLogs.map((log) => {
+                  const op = getOp(log.operationType);
+                  const OpIcon = op.icon;
+                  return (
+                    <TableRow key={log.id} className={log.isDeleted ? "opacity-50" : ""}>
+                      <TableCell className="whitespace-nowrap text-basalt-xs tabular-nums">
+                        {formatOperationDate(log.operationDate)}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1 text-basalt-xs">
+                          <OpIcon className={`size-3.5 ${op.color}`} />
+                          <span>{op.label}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell
+                        className={`text-right font-medium tabular-nums ${log.amount >= 0 ? "text-income" : "text-expense"}`}
+                      >
+                        {log.amount >= 0 ? "+" : ""}
+                        {formatCurrencyFull(log.amount)}
+                      </TableCell>
+                      <TableCell
+                        className={`text-right font-medium tabular-nums ${log.pnl == null ? "text-basalt-muted-foreground" : log.pnl >= 0 ? "text-income" : "text-expense"}`}
+                      >
+                        {log.pnl == null
+                          ? "-"
+                          : `${log.pnl > 0 ? "+" : ""}${formatCurrencyFull(log.pnl)}`}
+                      </TableCell>
+                      <TableCell>
+                        {log.unit?.unitCode ? (
+                          <UnitCodeBadge unitCode={log.unit.unitCode} />
+                        ) : (
+                          <span className="text-basalt-muted-foreground">-</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {log.productName || log.product?.name ? (
+                          <ProductBadge
+                            productName={log.productName ?? log.product?.name ?? ""}
+                            category={log.product?.category}
+                          />
+                        ) : (
+                          <span className="text-basalt-xs text-basalt-muted-foreground">-</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline">{getSourceLabel(log.source)}</Badge>
+                      </TableCell>
+                      <TableCell className="max-w-[160px] truncate text-basalt-xs text-basalt-muted-foreground">
+                        {log.note ?? "-"}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1">
+                          {log.isDeleted ? (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label="恢复记录"
+                              onClick={() => runLogAction(restoreContributionLog, log.id, "已恢复")}
+                              disabled={isPending}
+                            >
+                              <RotateCcw className="size-3.5" />
+                            </Button>
                           ) : (
-                            <span className="text-basalt-muted-foreground">-</span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {log.productName || log.product?.name ? (
-                            <ProductBadge
-                              productName={log.productName ?? log.product?.name ?? ""}
-                              category={log.product?.category}
-                            />
-                          ) : (
-                            <span className="text-basalt-xs text-basalt-muted-foreground">-</span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline">{getSourceLabel(log.source)}</Badge>
-                        </TableCell>
-                        <TableCell className="max-w-[160px] truncate text-basalt-xs text-basalt-muted-foreground">
-                          {log.note ?? "-"}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1">
-                            {log.isDeleted ? (
+                            <>
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                aria-label="恢复记录"
+                                aria-label="编辑记录"
+                                onClick={() => {
+                                  setEditingLog(log);
+                                  setFormOpen(true);
+                                }}
+                                disabled={isPending}
+                              >
+                                <Pencil className="size-3.5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="text-basalt-destructive"
+                                aria-label="删除记录"
                                 onClick={() =>
-                                  runLogAction(restoreContributionLog, log.id, "已恢复")
+                                  runLogAction(deleteContributionLog, log.id, "已删除")
                                 }
                                 disabled={isPending}
                               >
-                                <RotateCcw className="size-3.5" />
+                                <Trash2 className="size-3.5" />
                               </Button>
-                            ) : (
-                              <>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  aria-label="编辑记录"
-                                  onClick={() => {
-                                    setEditingLog(log);
-                                    setFormOpen(true);
-                                  }}
-                                  disabled={isPending}
-                                >
-                                  <Pencil className="size-3.5" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="text-basalt-destructive"
-                                  aria-label="删除记录"
-                                  onClick={() =>
-                                    runLogAction(deleteContributionLog, log.id, "已删除")
-                                  }
-                                  disabled={isPending}
-                                >
-                                  <Trash2 className="size-3.5" />
-                                </Button>
-                              </>
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </LayerCard.Body>
-      </LayerCard>
+                            </>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </SectionCard>
 
       <ContributionLogForm
         log={editingLog}

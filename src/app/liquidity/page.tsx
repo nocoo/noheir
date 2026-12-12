@@ -5,7 +5,6 @@ import {
   buildSummaryStats,
   buildUpcomingUnits,
 } from "@/domain/assets/liquidity-ladder";
-import type { UnitDisplayInfo } from "@/domain/types";
 import { toUnitDisplayInfo } from "@/lib/capital-mappers";
 import { workerDbClient } from "@/lib/worker-db-client";
 import { LiquidityClient } from "./liquidity-client";
@@ -22,22 +21,16 @@ export interface LiquidityLoaderData {
 
 export async function liquidityLoader(): Promise<LiquidityLoaderData> {
   const result = await workerDbClient.listUnits({ with_products: true });
-  const units: UnitDisplayInfo[] = result.units.map((raw) =>
-    toUnitDisplayInfo(raw as Record<string, unknown>),
-  );
-
-  const monthlyData = buildMonthlyAvailability(units.filter((unit) => unit.currency === "CNY"));
+  const units = result.units.map((r) => toUnitDisplayInfo(r as Record<string, unknown>));
+  const monthlyData = buildMonthlyAvailability(units.filter((u) => u.currency === "CNY"));
   const series = buildSeries(monthlyData);
   const summaryStats = buildSummaryStats(monthlyData);
-  const upcomingUnits = buildUpcomingUnits(units);
 
   const chartData = monthlyData.months.map((month, i) => {
-    const monthLabel =
+    const label =
       monthlyData.monthlyAvailability.find((m) => m.month === month)?.monthLabel ?? month;
-    const row: Record<string, string | number> = { month: monthLabel };
-    series.forEach((s) => {
-      row[s.name] = s.data[i] ?? 0;
-    });
+    const row: Record<string, string | number> = { month: label };
+    for (const s of series) row[s.name] = s.data[i] ?? 0;
     return row;
   });
 
@@ -48,23 +41,10 @@ export async function liquidityLoader(): Promise<LiquidityLoaderData> {
     avgMonth: summaryStats.avgMonth,
     peakMonth: summaryStats.peakMonth.month,
     peakAmount: summaryStats.peakMonth.amount,
-    upcomingUnits,
+    upcomingUnits: buildUpcomingUnits(units),
   };
 }
 
 export default function LiquidityPage() {
-  const { chartData, strategies, total12m, avgMonth, peakMonth, peakAmount, upcomingUnits } =
-    useLoaderData<LiquidityLoaderData>();
-
-  return (
-    <LiquidityClient
-      chartData={chartData}
-      strategies={strategies}
-      total12m={total12m}
-      avgMonth={avgMonth}
-      peakMonth={peakMonth}
-      peakAmount={peakAmount}
-      upcomingUnits={upcomingUnits}
-    />
-  );
+  return <LiquidityClient {...useLoaderData<LiquidityLoaderData>()} />;
 }

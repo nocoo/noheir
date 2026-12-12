@@ -3,11 +3,12 @@ import { Badge } from "@nocoo/basalt/components/badge";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { ScrollArea } from "@nocoo/basalt/components/scroll-area";
 import { toast } from "@nocoo/basalt/components/toast";
-import { Save, Shield, Tags, TrendingUp } from "@nocoo/basalt/icons";
+import { type LucideIcon, Save, Shield, Tags, TrendingUp } from "@nocoo/basalt/icons";
 import { useId, useState, useTransition } from "react";
 import { useRevalidator } from "react-router";
 import { saveFinancialPreferences } from "@/app/actions/settings-actions";
 import { FinancialSnapshotNotice } from "@/components/shared/financial-snapshot-notice";
+import { SectionCard } from "@/components/shared/ui-primitives";
 import {
   getExpenseTypeDescription,
   toggleFixedExpenseCategory,
@@ -17,40 +18,27 @@ import {
   toggleActiveIncomeCategory,
 } from "@/domain/settings/income-categories";
 
-interface CategorySettingsClientProps {
-  incomeCategories: string[];
-  version: number;
-  expenseCategories: string[];
-  activeIncomeCategories: string[];
-  fixedExpenseCategories: string[];
-}
-
 export function CategorySettingsClient({
   incomeCategories,
   version,
   expenseCategories,
   activeIncomeCategories: initialActive,
   fixedExpenseCategories: initialFixed,
-}: CategorySettingsClientProps) {
+}: {
+  incomeCategories: string[];
+  version: number;
+  expenseCategories: string[];
+  activeIncomeCategories: string[];
+  fixedExpenseCategories: string[];
+}) {
   const revalidator = useRevalidator();
   const selectionId = useId();
   const [isPending, startTransition] = useTransition();
   const [baseVersion, setBaseVersion] = useState(version);
+  const [activeIncome, setActiveIncome] = useState(initialActive);
+  const [fixedExpense, setFixedExpense] = useState(initialFixed);
 
-  const [activeIncome, setActiveIncome] = useState<string[]>(initialActive);
-  const [fixedExpense, setFixedExpense] = useState<string[]>(initialFixed);
-  const [showIncomeSelector, setShowIncomeSelector] = useState(false);
-  const [showExpenseSelector, setShowExpenseSelector] = useState(false);
-
-  const handleToggleIncome = (category: string) => {
-    setActiveIncome((prev) => toggleActiveIncomeCategory(prev, category));
-  };
-
-  const handleToggleExpense = (category: string) => {
-    setFixedExpense((prev) => toggleFixedExpenseCategory(prev, category));
-  };
-
-  const handleSave = () => {
+  const handleSave = () =>
     startTransition(async () => {
       const result = await saveFinancialPreferences(
         { activeIncomeCategories: activeIncome, fixedExpenseCategories: fixedExpense },
@@ -59,12 +47,13 @@ export function CategorySettingsClient({
       if (result.success) {
         toast.success("分类设置已保存");
         revalidator.revalidate();
-      } else toast.danger(result.error);
+      } else {
+        toast.danger(result.error);
+      }
     });
-  };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-basalt-layout">
       <FinancialSnapshotNotice
         changed={baseVersion !== version}
         onReset={() => {
@@ -76,184 +65,43 @@ export function CategorySettingsClient({
       <PageHeader
         title={
           <span className="flex items-center gap-2">
-            <Tags className="text-basalt-primary size-6" />
+            <Tags className="size-5 text-basalt-primary" />
             分类设置
           </span>
         }
         description="配置收入和支出分类的类型"
       />
 
-      {/* Income Category Settings */}
-      <LayerCard>
-        <LayerCard.Header className="items-stretch flex-col gap-1.5">
-          <h3 className="font-semibold leading-none tracking-tight text-basalt-foreground flex items-center gap-2 text-base">
-            <TrendingUp className="text-income size-5" />
-            收入类型分类
-          </h3>
-          <p className="text-sm text-basalt-muted-foreground">
-            设置哪些收入分类为主动收入（需付出时间/劳动），默认所有收入为被动收入
-          </p>
-        </LayerCard.Header>
-        <LayerCard.Body className="min-h-0 flex-1 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium">主动收入分类</p>
-              <p className="text-basalt-muted-foreground text-xs">
-                已选择 {activeIncome.length} / {incomeCategories.length} 个分类
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              aria-expanded={showIncomeSelector}
-              onClick={() => setShowIncomeSelector(!showIncomeSelector)}
-            >
-              {showIncomeSelector ? "收起" : "选择分类"}
-            </Button>
-          </div>
+      <CategoryGroupCard
+        idPrefix={`${selectionId}-income`}
+        icon={TrendingUp}
+        accentClass="text-income"
+        title="收入类型分类"
+        description="设置哪些收入分类为主动收入（需付出时间/劳动），默认所有收入为被动收入"
+        subLabel="主动收入分类"
+        categories={incomeCategories}
+        selected={activeIncome}
+        onToggle={(c) => setActiveIncome((prev) => toggleActiveIncomeCategory(prev, c))}
+        notesTitle="收入类型说明"
+        primaryNote={{ label: "主动收入", text: getIncomeTypeDescription(true) }}
+        secondaryNote={{ label: "被动收入", text: getIncomeTypeDescription(false) }}
+      />
 
-          {showIncomeSelector && (
-            <div className="space-y-3 rounded-lg ring-1 ring-basalt-border/80 shadow-basalt-card p-4">
-              <ScrollArea className="h-[250px] pr-4">
-                <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
-                  {incomeCategories.map((category, index) => {
-                    const isActive = activeIncome.includes(category);
-                    return (
-                      <Label
-                        key={category}
-                        htmlFor={`${selectionId}-income-${index}`}
-                        className="flex min-w-0 items-center gap-2 p-2 font-normal"
-                      >
-                        <Checkbox
-                          id={`${selectionId}-income-${index}`}
-                          checked={isActive}
-                          onCheckedChange={() => handleToggleIncome(category)}
-                        />
-                        <span className="truncate">{category}</span>
-                      </Label>
-                    );
-                  })}
-                </div>
-              </ScrollArea>
-            </div>
-          )}
+      <CategoryGroupCard
+        idPrefix={`${selectionId}-expense`}
+        icon={Shield}
+        accentClass="text-expense"
+        title="支出类型分类"
+        description="设置哪些支出分类为固定支出（每个月必须支付的钱），默认所有支出为弹性支出"
+        subLabel="固定支出分类"
+        categories={expenseCategories}
+        selected={fixedExpense}
+        onToggle={(c) => setFixedExpense((prev) => toggleFixedExpenseCategory(prev, c))}
+        notesTitle="支出类型说明"
+        primaryNote={{ label: "固定支出", text: getExpenseTypeDescription(true) }}
+        secondaryNote={{ label: "弹性支出", text: getExpenseTypeDescription(false) }}
+      />
 
-          {activeIncome.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {activeIncome.slice(0, 8).map((category) => (
-                <Badge key={category} variant="solid" className="gap-1">
-                  <TrendingUp className="size-3" />
-                  {category}
-                </Badge>
-              ))}
-              {activeIncome.length > 8 && (
-                <Badge variant="soft">+{activeIncome.length - 8} 更多</Badge>
-              )}
-            </div>
-          )}
-
-          <div className="space-y-1 rounded-lg p-3 text-sm">
-            <p className="font-medium">收入类型说明</p>
-            <ul className="text-basalt-muted-foreground space-y-1 pl-4">
-              <li>
-                • <span className="text-income font-medium">主动收入</span>：
-                {getIncomeTypeDescription(true)}
-              </li>
-              <li>
-                • <span className="text-basalt-muted-foreground font-medium">被动收入</span>：
-                {getIncomeTypeDescription(false)}
-              </li>
-            </ul>
-          </div>
-        </LayerCard.Body>
-      </LayerCard>
-
-      {/* Expense Category Settings */}
-      <LayerCard>
-        <LayerCard.Header className="items-stretch flex-col gap-1.5">
-          <h3 className="font-semibold leading-none tracking-tight text-basalt-foreground flex items-center gap-2 text-base">
-            <Shield className="text-expense size-5" />
-            支出类型分类
-          </h3>
-          <p className="text-sm text-basalt-muted-foreground">
-            设置哪些支出分类为固定支出（每个月必须支付的钱），默认所有支出为弹性支出
-          </p>
-        </LayerCard.Header>
-        <LayerCard.Body className="min-h-0 flex-1 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium">固定支出分类</p>
-              <p className="text-basalt-muted-foreground text-xs">
-                已选择 {fixedExpense.length} / {expenseCategories.length} 个分类
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              aria-expanded={showExpenseSelector}
-              onClick={() => setShowExpenseSelector(!showExpenseSelector)}
-            >
-              {showExpenseSelector ? "收起" : "选择分类"}
-            </Button>
-          </div>
-
-          {showExpenseSelector && (
-            <div className="space-y-3 rounded-lg ring-1 ring-basalt-border/80 shadow-basalt-card p-4">
-              <ScrollArea className="h-[250px] pr-4">
-                <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
-                  {expenseCategories.map((category, index) => {
-                    const isFixed = fixedExpense.includes(category);
-                    return (
-                      <Label
-                        key={category}
-                        htmlFor={`${selectionId}-expense-${index}`}
-                        className="flex min-w-0 items-center gap-2 p-2 font-normal"
-                      >
-                        <Checkbox
-                          id={`${selectionId}-expense-${index}`}
-                          checked={isFixed}
-                          onCheckedChange={() => handleToggleExpense(category)}
-                        />
-                        <span className="truncate">{category}</span>
-                      </Label>
-                    );
-                  })}
-                </div>
-              </ScrollArea>
-            </div>
-          )}
-
-          {fixedExpense.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {fixedExpense.slice(0, 8).map((category) => (
-                <Badge key={category} variant="solid" className="gap-1">
-                  <Shield className="size-3" />
-                  {category}
-                </Badge>
-              ))}
-              {fixedExpense.length > 8 && (
-                <Badge variant="soft">+{fixedExpense.length - 8} 更多</Badge>
-              )}
-            </div>
-          )}
-
-          <div className="space-y-1 rounded-lg p-3 text-sm">
-            <p className="font-medium">支出类型说明</p>
-            <ul className="text-basalt-muted-foreground space-y-1 pl-4">
-              <li>
-                • <span className="text-expense font-medium">固定支出</span>：
-                {getExpenseTypeDescription(true)}
-              </li>
-              <li>
-                • <span className="text-basalt-muted-foreground font-medium">弹性支出</span>：
-                {getExpenseTypeDescription(false)}
-              </li>
-            </ul>
-          </div>
-        </LayerCard.Body>
-      </LayerCard>
-
-      {/* Save */}
       <div className="flex justify-end">
         <Button onClick={handleSave} disabled={isPending}>
           <Save className="mr-2 size-4" />
@@ -261,5 +109,109 @@ export function CategorySettingsClient({
         </Button>
       </div>
     </div>
+  );
+}
+
+function CategoryGroupCard({
+  idPrefix,
+  icon: Icon,
+  accentClass,
+  title,
+  description,
+  subLabel,
+  categories,
+  selected,
+  onToggle,
+  notesTitle,
+  primaryNote,
+  secondaryNote,
+}: {
+  idPrefix: string;
+  icon: LucideIcon;
+  accentClass: string;
+  title: string;
+  description: string;
+  subLabel: string;
+  categories: string[];
+  selected: string[];
+  onToggle: (c: string) => void;
+  notesTitle: string;
+  primaryNote: { label: string; text: string };
+  secondaryNote: { label: string; text: string };
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <SectionCard
+      title={
+        <>
+          <Icon className={`size-5 ${accentClass}`} />
+          {title}
+        </>
+      }
+      description={description}
+      bodyClassName="space-y-4"
+    >
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-basalt-sm font-medium">{subLabel}</p>
+          <p className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+            已选择 {selected.length} / {categories.length} 个分类
+          </p>
+        </div>
+        <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {open ? "收起" : "选择分类"}
+        </Button>
+      </div>
+
+      {open && (
+        <LayerCard.Well>
+          <ScrollArea className="h-[250px] pr-4">
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+              {categories.map((category, index) => (
+                <Label
+                  key={category}
+                  htmlFor={`${idPrefix}-${index}`}
+                  className="flex min-w-0 items-center gap-2 p-2 font-normal"
+                >
+                  <Checkbox
+                    id={`${idPrefix}-${index}`}
+                    checked={selected.includes(category)}
+                    onCheckedChange={() => onToggle(category)}
+                  />
+                  <span className="truncate">{category}</span>
+                </Label>
+              ))}
+            </div>
+          </ScrollArea>
+        </LayerCard.Well>
+      )}
+
+      {selected.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {selected.slice(0, 8).map((category) => (
+            <Badge key={category} variant="solid" className="gap-1">
+              <Icon className="size-3" />
+              {category}
+            </Badge>
+          ))}
+          {selected.length > 8 && <Badge variant="soft">+{selected.length - 8} 更多</Badge>}
+        </div>
+      )}
+
+      <div className="space-y-1 text-basalt-sm">
+        <p className="font-medium">{notesTitle}</p>
+        <ul className="space-y-1 pl-4 text-basalt-muted-foreground">
+          <li>
+            • <span className={`font-medium ${accentClass}`}>{primaryNote.label}</span>：
+            {primaryNote.text}
+          </li>
+          <li>
+            •{" "}
+            <span className="font-medium text-basalt-muted-foreground">{secondaryNote.label}</span>
+            ：{secondaryNote.text}
+          </li>
+        </ul>
+      </div>
+    </SectionCard>
   );
 }

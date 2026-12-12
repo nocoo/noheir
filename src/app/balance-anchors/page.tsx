@@ -22,30 +22,32 @@ export async function balanceAnchorsLoader(): Promise<BalanceAnchorsLoaderData> 
     financeApi.listBalanceAnchors(),
     financeApi.getAccountBalances(asOf, { includeArchived: false }),
   ]);
-
-  const accounts = mergeAccountNames(metadata.accounts, [], settingsResult.data);
-  const anchors = settingsResult.data.map(({ accountName, date, balanceCents, currency }) => ({
-    accountName,
-    date,
-    balance: balanceCents / 100,
-    currency,
-  }));
   const revision = settingsResult.meta.dataRevision;
   if (revision === undefined) throw new Error("Missing financial data revision");
 
-  return { accounts, anchors, revision, balances: balancesResult.data, asOf };
+  return {
+    accounts: mergeAccountNames(metadata.accounts, [], settingsResult.data),
+    anchors: settingsResult.data.map(({ accountName, date, balanceCents, currency }) => ({
+      accountName,
+      date,
+      balance: balanceCents / 100,
+      currency,
+    })),
+    revision,
+    balances: balancesResult.data,
+    asOf,
+  };
 }
 
 export default function BalanceAnchorsPage() {
-  const { accounts, anchors, revision, balances, asOf } = useLoaderData<BalanceAnchorsLoaderData>();
-
+  const d = useLoaderData<BalanceAnchorsLoaderData>();
   return (
     <BalanceAnchorsClient
-      revision={revision}
-      accounts={accounts}
-      initialAnchors={anchors}
-      balances={balances}
-      asOf={asOf}
+      revision={d.revision}
+      accounts={d.accounts}
+      initialAnchors={d.anchors}
+      balances={d.balances}
+      asOf={d.asOf}
     />
   );
 }
