@@ -172,27 +172,34 @@ type ProductFields = {
 };
 
 export const createProduct = (data: ProductFields & { name: string }) =>
-  runAction(async () => {
-    const clean = Object.fromEntries(Object.entries(data).filter(([, v]) => v != null));
-    return idOf(
-      (
-        await workerDbClient.createProduct({
-          ...clean,
-          currency: data.currency || "CNY",
-          isArchived: data.isArchived ?? false,
-        })
-      ).product,
-    );
-  }, "Failed to create product");
-export const updateProduct = (id: string, data: ProductFields, version: number | undefined) =>
+  runAction(
+    async () =>
+      idOf(
+        (
+          await workerDbClient.createProduct({
+            ...definedEntries(data, true),
+            currency: data.currency || "CNY",
+            isArchived: data.isArchived ?? false,
+          })
+        ).product,
+      ),
+    "Failed to create product",
+  );
+export const updateProduct = (id: string, data: ProductFields, v: number | undefined) =>
   voidAction(
-    () => workerDbClient.updateProduct(id, definedEntries(data), version),
+    () => workerDbClient.updateProduct(id, definedEntries(data), v),
     "Failed to update product",
   );
-export const deleteProduct = (id: string, version: number | undefined) =>
-  voidAction(() => workerDbClient.deleteProduct(id, version), "Failed to delete product");
+export const deleteProduct = (id: string, v: number | undefined) =>
+  voidAction(() => workerDbClient.deleteProduct(id, v), "Failed to delete product");
 
-export const createUnit = (data: {
+export const createUnit = ({
+  amount,
+  productId,
+  startDate,
+  note,
+  ...rest
+}: {
   unitCode: string;
   amount: number;
   currency: string;
@@ -203,26 +210,33 @@ export const createUnit = (data: {
   startDate?: string;
   note?: string;
 }) =>
-  runAction(async () => {
-    const { amount, productId, startDate, note, ...rest } = data;
-    return idOf(
-      (
-        await workerDbClient.createUnit({
-          ...rest,
-          amountCents: Math.round(amount * 100),
-          ...definedEntries({
-            productId: productId || undefined,
-            startDate: startDate || undefined,
-            note: note || undefined,
-          }),
-        })
-      ).unit,
-    );
-  }, "Failed to create unit");
-export const deleteUnit = (id: string, version: number | undefined) =>
-  voidAction(() => workerDbClient.deleteUnit(id, version), "Failed to delete unit");
+  runAction(
+    async () =>
+      idOf(
+        (
+          await workerDbClient.createUnit({
+            ...rest,
+            amountCents: Math.round(amount * 100),
+            ...definedEntries({
+              productId: productId || undefined,
+              startDate: startDate || undefined,
+              note: note || undefined,
+            }),
+          })
+        ).unit,
+      ),
+    "Failed to create unit",
+  );
+export const deleteUnit = (id: string, v: number | undefined) =>
+  voidAction(() => workerDbClient.deleteUnit(id, v), "Failed to delete unit");
 
-export const createContributionLog = (data: {
+export const createContributionLog = ({
+  amount,
+  balanceAfter,
+  pnl,
+  source,
+  ...rest
+}: {
   unitId: string;
   productId?: string | null;
   productName?: string | null;
@@ -234,23 +248,35 @@ export const createContributionLog = (data: {
   source?: string;
   note?: string | null;
 }) =>
-  runAction(async () => {
-    const { amount, balanceAfter, pnl, source, ...rest } = data;
-    const body = Object.fromEntries(
-      Object.entries({
-        ...rest,
-        amountCents: Math.round(amount * 100),
-        balanceAfterCents: toCents(balanceAfter),
-        pnlCents: toCents(pnl),
-        source: source || undefined,
-      }).filter(([, v]) => v != null),
-    );
-    return idOf((await workerDbClient.createContributionLog(body)).log);
-  }, "Failed to create contribution log");
+  runAction(
+    async () =>
+      idOf(
+        (
+          await workerDbClient.createContributionLog(
+            definedEntries(
+              {
+                ...rest,
+                amountCents: Math.round(amount * 100),
+                balanceAfterCents: toCents(balanceAfter),
+                pnlCents: toCents(pnl),
+                source: source || undefined,
+              },
+              true,
+            ),
+          )
+        ).log,
+      ),
+    "Failed to create contribution log",
+  );
 
 export const updateContributionLog = (
   id: string,
-  data: {
+  {
+    amount,
+    balanceAfter,
+    pnl,
+    ...rest
+  }: {
     operationType?: string;
     amount?: number;
     balanceAfter?: number | null;
@@ -258,29 +284,30 @@ export const updateContributionLog = (
     operationDate?: string;
     note?: string | null;
   },
-  version: number | undefined,
+  v: number | undefined,
 ) =>
-  voidAction(() => {
-    const { amount, balanceAfter, pnl, ...rest } = data;
-    return workerDbClient.updateContributionLog(
-      id,
-      definedEntries({
-        ...rest,
-        amountCents: amount !== undefined ? Math.round(amount * 100) : undefined,
-        balanceAfterCents: balanceAfter !== undefined ? toCents(balanceAfter) : undefined,
-        pnlCents: pnl !== undefined ? toCents(pnl) : undefined,
-      }),
-      version,
-    );
-  }, "Failed to update contribution log");
-export const deleteContributionLog = (id: string, version: number | undefined) =>
   voidAction(
-    () => workerDbClient.deleteContributionLog(id, version),
+    () =>
+      workerDbClient.updateContributionLog(
+        id,
+        definedEntries({
+          ...rest,
+          amountCents: amount !== undefined ? Math.round(amount * 100) : undefined,
+          balanceAfterCents: balanceAfter !== undefined ? toCents(balanceAfter) : undefined,
+          pnlCents: pnl !== undefined ? toCents(pnl) : undefined,
+        }),
+        v,
+      ),
+    "Failed to update contribution log",
+  );
+export const deleteContributionLog = (id: string, v: number | undefined) =>
+  voidAction(
+    () => workerDbClient.deleteContributionLog(id, v),
     "Failed to delete contribution log",
   );
-export const restoreContributionLog = (id: string, version: number | undefined) =>
+export const restoreContributionLog = (id: string, v: number | undefined) =>
   voidAction(
-    () => workerDbClient.restoreContributionLog(id, version),
+    () => workerDbClient.restoreContributionLog(id, v),
     "Failed to restore contribution log",
   );
 

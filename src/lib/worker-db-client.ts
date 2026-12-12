@@ -1,5 +1,6 @@
 import { environmentFetch } from "@/components/environment-runtime";
 import type { ExpectedUnitSnapshot } from "@/domain/types";
+import { ifMatchHeader, STALE_VERSION_MSG } from "./action-result";
 import type { CategoryRow, RecurringExpenseRow } from "./recurring-expense";
 
 export class WorkerDbError extends Error {
@@ -50,15 +51,8 @@ export class WorkerDbClient {
     version?: { value: Ver },
   ): Promise<T> {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (version) {
-      if (
-        typeof version.value !== "number" ||
-        !Number.isSafeInteger(version.value) ||
-        version.value < 0
-      )
-        throw new Error("缺少有效版本，请刷新并核对后重新编辑。");
-      headers["If-Match"] = `"${version.value}"`;
-    }
+    if (version)
+      headers["If-Match"] = ifMatchHeader(version.value, "缺少有效版本，请刷新并核对后重新编辑。");
     const res = await environmentFetch(path, {
       method,
       headers,
@@ -66,9 +60,7 @@ export class WorkerDbClient {
     });
     if (!res.ok) {
       const text =
-        res.status === 412
-          ? "数据版本已变化，请刷新并核对后重新编辑；未自动重试。"
-          : await res.text().catch(() => "Unknown error");
+        res.status === 412 ? STALE_VERSION_MSG : await res.text().catch(() => "Unknown error");
       throw new WorkerDbError(text, res.status, `${method} ${path}`);
     }
     return res.status === 204 ? (undefined as T) : ((await res.json()) as T);

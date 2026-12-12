@@ -89,6 +89,15 @@ const principal = (c: C): Principal =>
   };
 const requestId = (c: C) => requests.get(c) ?? crypto.randomUUID();
 const db = (c: C) => c.get("d1");
+const q1 = (c: C, sql: string, ...p: unknown[]) =>
+  db(c)
+    .prepare(sql)
+    .bind(...p);
+const parseOr400 = <T>(schema: z.ZodType<T>, raw: unknown, code = "invalid_query"): T => {
+  const r = schema.safeParse(raw);
+  if (!r.success) throw new ApiError(400, code);
+  return r.data;
+};
 const nowIso = () => new Date().toISOString();
 const result = (c: C, data: unknown, meta: Row = {}, status: 200 | 201 = 200) =>
   c.json({ data, meta: { requestId: requestId(c), ...meta } }, status);
@@ -175,10 +184,12 @@ async function authenticate(c: C): Promise<Principal> {
     !/^Bearer nhk_[A-Za-z0-9_-]{43}$/.test(header)
   )
     throw new ApiError(401, "invalid_credentials");
-  const row = await db(c)
-    .prepare("SELECT * FROM api_keys WHERE token_hash=? AND revoked_at IS NULL AND expires_at>?")
-    .bind(await sha256(header.slice(7)), Date.now())
-    .first<Row>();
+  const row = await q1(
+    c,
+    "SELECT * FROM api_keys WHERE token_hash=? AND revoked_at IS NULL AND expires_at>?",
+    await sha256(header.slice(7)),
+    Date.now(),
+  ).first<Row>();
   if (!row) throw new ApiError(401, "invalid_credentials");
   let parsed: ReturnType<typeof apiKeyCreateSchema.shape.scopes.safeParse>;
   try {
@@ -187,12 +198,13 @@ async function authenticate(c: C): Promise<Principal> {
     throw new ApiError(401, "invalid_credentials");
   }
   if (!parsed.success) throw new ApiError(401, "invalid_credentials");
-  await db(c)
-    .prepare(
-      "UPDATE api_keys SET last_used_at=? WHERE id=? AND (last_used_at IS NULL OR last_used_at<?)",
-    )
-    .bind(Date.now(), row.id, Date.now() - 60000)
-    .run();
+  await q1(
+    c,
+    "UPDATE api_keys SET last_used_at=? WHERE id=? AND (last_used_at IS NULL OR last_used_at<?)",
+    Date.now(),
+    row.id,
+    Date.now() - 60000,
+  ).run();
   return {
     owner: String(row.owner_id),
     kind: "apiKey",
@@ -218,15 +230,15 @@ async function rateLimit(c: C) {
       : []),
   ];
   const results = await db(c).batch<Row>([
-    db(c)
-      .prepare("DELETE FROM api_rate_limits WHERE window_start<?")
-      .bind(window - 60000),
+    q1(c, "DELETE FROM api_rate_limits WHERE window_start<?", window - 60000),
     ...budgets.map((b) =>
-      db(c)
-        .prepare(
-          "INSERT INTO api_rate_limits(subject,budget,window_start,count) VALUES(?,?,?,1) ON CONFLICT(subject,budget,window_start) DO UPDATE SET count=count+1 RETURNING count",
-        )
-        .bind(b.subject, b.budget, window),
+      q1(
+        c,
+        "INSERT INTO api_rate_limits(subject,budget,window_start,count) VALUES(?,?,?,1) ON CONFLICT(subject,budget,window_start) DO UPDATE SET count=count+1 RETURNING count",
+        b.subject,
+        b.budget,
+        window,
+      ),
     ),
   ]);
   if (budgets.some((b, i) => Number(results[i + 1]?.results[0]?.count) > b.limit))
@@ -248,11 +260,16 @@ function keyInfo(row: Row) {
 }
 
 const auditKey = (c: C, id: string, operation: string) =>
-  db(c)
-    .prepare(
-      "INSERT INTO api_audit(id,owner_id,actor_kind,key_id,request_id,operation,resource,resource_id,created_at) VALUES(?,?,'human',NULL,?,?,'api-keys',?,?)",
-    )
-    .bind(crypto.randomUUID(), principal(c).owner, requestId(c), operation, id, Date.now());
+  q1(
+    c,
+    "INSERT INTO api_audit(id,owner_id,actor_kind,key_id,request_id,operation,resource,resource_id,created_at) VALUES(?,?,'human',NULL,?,?,'api-keys',?,?)",
+    crypto.randomUUID(),
+    principal(c).owner,
+    requestId(c),
+    operation,
+    id,
+    Date.now(),
+  );
 
 async function mutate(
   c: C,
@@ -277,12 +294,14 @@ async function mutate(
   );
   const replay = async () => {
     if (p.kind !== "apiKey") return null;
-    const record = await db(c)
-      .prepare(
-        "SELECT * FROM api_idempotency WHERE owner_id=? AND key_id=? AND value=? AND expires_at>?",
-      )
-      .bind(p.owner, p.keyId, key, Date.now())
-      .first<Row>();
+    const record = await q1(
+      c,
+      "SELECT * FROM api_idempotency WHERE owner_id=? AND key_id=? AND value=? AND expires_at>?",
+      p.owner,
+      p.keyId,
+      key,
+      Date.now(),
+    ).first<Row>();
     if (!record) return null;
     if (record.fingerprint !== fingerprint) throw new ApiError(409, "idempotency_conflict");
     return result(c, JSON.parse(String(record.response)), {}, Number(record.status) as 200 | 201);
@@ -514,9 +533,7 @@ function filters(
   resource: Exclude<ApiResource, "financial-preferences">,
   schema: z.ZodObject = listQuerySchemas[resource],
 ) {
-  const parsed = schema.safeParse(c.req.query());
-  if (!parsed.success) throw new ApiError(400, "invalid_query");
-  const q = parsed.data as Record<string, unknown>;
+  const q = parseOr400(schema, c.req.query()) as Record<string, unknown>;
   if (q.startDate && q.endDate && String(q.startDate) > String(q.endDate))
     throw new ApiError(400, "invalid_date_interval");
   if (
@@ -674,10 +691,12 @@ async function save(
           ? p.owner
           : crypto.randomUUID();
       if (resource === "analyses" && !update && typeof input.externalId === "string") {
-        const prior = await db(c)
-          .prepare("SELECT * FROM analysis_creation_receipts WHERE owner_id=? AND external_id=?")
-          .bind(p.owner, input.externalId)
-          .first<Row>();
+        const prior = await q1(
+          c,
+          "SELECT * FROM analysis_creation_receipts WHERE owner_id=? AND external_id=?",
+          p.owner,
+          input.externalId,
+        ).first<Row>();
         if (prior) {
           if (prior.fingerprint !== creationFingerprint)
             throw new ApiError(409, "external_id_conflict");
@@ -746,12 +765,12 @@ async function save(
       error instanceof ApiError &&
       error.code === "business_conflict"
     ) {
-      const receipt = await db(c)
-        .prepare(
-          "SELECT fingerprint FROM analysis_creation_receipts WHERE owner_id=? AND external_id=?",
-        )
-        .bind(principal(c).owner, input.externalId)
-        .first<Row>();
+      const receipt = await q1(
+        c,
+        "SELECT fingerprint FROM analysis_creation_receipts WHERE owner_id=? AND external_id=?",
+        principal(c).owner,
+        input.externalId,
+      ).first<Row>();
       if (receipt?.fingerprint === creationFingerprint) return execute();
     }
     throw error;
@@ -773,10 +792,7 @@ async function remove(c: C, resource: ApiResource): Promise<Response> {
           ] as const)
         : ([] as const);
     const hasRef = (table: string, col: string) =>
-      db(c)
-        .prepare(`SELECT 1 FROM ${table} WHERE user_id=? AND ${col}=? LIMIT 1`)
-        .bind(p.owner, id)
-        .first();
+      q1(c, `SELECT 1 FROM ${table} WHERE user_id=? AND ${col}=? LIMIT 1`, p.owner, id).first();
     for (const [table, col] of refs)
       if (await hasRef(table, col)) throw new ApiError(409, "resource_referenced");
     const precondition = versionPrecondition(resource, p.owner, id, version);
@@ -876,10 +892,7 @@ async function upsertCollection(
     const p = principal(c);
     const now = Date.now();
     const current = (
-      await db(c)
-        .prepare(`SELECT * FROM ${resources[resource].table} WHERE user_id=?`)
-        .bind(p.owner)
-        .all<Row>()
+      await q1(c, `SELECT * FROM ${resources[resource].table} WHERE user_id=?`, p.owner).all<Row>()
     ).results;
     const byKey = new Map(current.map((row) => [naturalKey(resource, wire(row)), row]));
     const statements: Sql[] = [];
@@ -987,10 +1000,11 @@ function registerResources(app: Hono<AppEnv>, human = false) {
     const version = ifMatch(c);
     return mutate(c, "financial-preferences", input, async () => {
       const p = principal(c);
-      const exists = await db(c)
-        .prepare("SELECT * FROM financial_preferences WHERE user_id=?")
-        .bind(p.owner)
-        .first<Row>();
+      const exists = await q1(
+        c,
+        "SELECT * FROM financial_preferences WHERE user_id=?",
+        p.owner,
+      ).first<Row>();
       const data = Object.fromEntries(
         Object.entries({
           ...financialPreferencesSchema.parse({}),
@@ -1095,15 +1109,15 @@ export function createHumanApi() {
     await next();
   });
   app.get("/api-keys", async (c) => {
-    const rows = await db(c)
-      .prepare("SELECT * FROM api_keys WHERE owner_id=? ORDER BY created_at DESC,id DESC")
-      .bind(principal(c).owner)
-      .all<Row>();
+    const rows = await q1(
+      c,
+      "SELECT * FROM api_keys WHERE owner_id=? ORDER BY created_at DESC,id DESC",
+      principal(c).owner,
+    ).all<Row>();
     return result(c, rows.results.map(keyInfo), { returned: rows.results.length });
   });
   app.post("/api-keys", async (c) => {
-    const parsed = apiKeyCreateSchema.safeParse(await json(c));
-    if (!parsed.success) throw new ApiError(400, "invalid_key_input");
+    const data = parseOr400(apiKeyCreateSchema, await json(c), "invalid_key_input");
     const token = `nhk_${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
       .replaceAll("+", "-")
       .replaceAll("/", "_")
@@ -1113,38 +1127,45 @@ export function createHumanApi() {
     const row = {
       id,
       owner_id: principal(c).owner,
-      label: parsed.data.label,
+      label: data.label,
       prefix: token.slice(0, 12),
       token_hash: await sha256(token),
-      scopes: JSON.stringify(parsed.data.scopes),
+      scopes: JSON.stringify(data.scopes),
       created_at: now,
-      expires_at: now + parsed.data.expiresInDays * 86400000,
+      expires_at: now + data.expiresInDays * 86400000,
       revoked_at: null,
       last_used_at: null,
     };
+    const cols = Object.keys(row);
     await db(c).batch([
-      db(c)
-        .prepare(
-          `INSERT INTO api_keys(${Object.keys(row).join(",")}) VALUES(${Object.keys(row)
-            .map(() => "?")
-            .join(",")})`,
-        )
-        .bind(...Object.values(row)),
+      q1(
+        c,
+        `INSERT INTO api_keys(${cols.join(",")}) VALUES(${cols.map(() => "?").join(",")})`,
+        ...Object.values(row),
+      ),
       auditKey(c, id, "api-keys.create"),
     ]);
     return result(c, { ...keyInfo(row), token }, {}, 201);
   });
   app.delete("/api-keys/:id", async (c) => {
     const id = c.req.param("id");
-    const existing = await db(c)
-      .prepare("SELECT id FROM api_keys WHERE owner_id=? AND id=?")
-      .bind(principal(c).owner, id)
-      .first();
-    if (!existing) throw new ApiError(404, "not_found");
+    if (
+      !(await q1(
+        c,
+        "SELECT id FROM api_keys WHERE owner_id=? AND id=?",
+        principal(c).owner,
+        id,
+      ).first())
+    )
+      throw new ApiError(404, "not_found");
     await db(c).batch([
-      db(c)
-        .prepare("UPDATE api_keys SET revoked_at=coalesce(revoked_at,?) WHERE owner_id=? AND id=?")
-        .bind(Date.now(), principal(c).owner, id),
+      q1(
+        c,
+        "UPDATE api_keys SET revoked_at=coalesce(revoked_at,?) WHERE owner_id=? AND id=?",
+        Date.now(),
+        principal(c).owner,
+        id,
+      ),
       auditKey(c, id, "api-keys.revoke"),
     ]);
     return result(c, { id, revoked: true });
@@ -1153,9 +1174,12 @@ export function createHumanApi() {
     app.put(`/${resource}`, async (c) => {
       const schema =
         resource === "account-classifications" ? accountClassificationSchema : balanceAnchorSchema;
-      const parsed = z.strictObject({ items: z.array(schema).max(500) }).safeParse(await json(c));
-      if (!parsed.success) throw new ApiError(400, "invalid_collection");
-      return upsertCollection(c, resource, parsed.data.items as Row[], { version: ifMatch(c) });
+      const data = parseOr400(
+        z.strictObject({ items: z.array(schema).max(500) }),
+        await json(c),
+        "invalid_collection",
+      );
+      return upsertCollection(c, resource, data.items as Row[], { version: ifMatch(c) });
     });
   app.get("/accounts/balances", balancesHandler);
   app.get("/summaries/balance-sheet", balanceSheetHandler);
@@ -1537,13 +1561,12 @@ function registerQueries(app: Hono<AppEnv>) {
     const p = principal(c);
     const productId = c.req.param("id");
     if (productId) await owned(db(c), "products", p.owner, productId);
-    const q = portfolioQuerySchema.safeParse(c.req.query());
-    if (!q.success) throw new ApiError(400, "invalid_query");
+    const q = parseOr400(portfolioQuerySchema, c.req.query());
     const where =
       "u.user_id=?" +
       (productId ? " AND u.product_id=?" : "") +
-      (q.data.currency ? " AND u.currency=?" : "") +
-      (q.data.status ? " AND u.status=?" : "");
+      (q.currency ? " AND u.currency=?" : "") +
+      (q.status ? " AND u.status=?" : "");
     const read = await checkedRead(db(c), p.owner, [
       {
         sql: `SELECT u.*,p.name product_name,p.lock_period_days,p.open_days,p.cycle_days,
@@ -1553,8 +1576,8 @@ function registerQueries(app: Hono<AppEnv>) {
         params: [
           p.owner,
           ...(productId ? [productId] : []),
-          ...(q.data.currency ? [q.data.currency] : []),
-          ...(q.data.status ? [q.data.status] : []),
+          ...(q.currency ? [q.currency] : []),
+          ...(q.status ? [q.status] : []),
         ],
       },
     ]);
@@ -1588,9 +1611,7 @@ function registerQueries(app: Hono<AppEnv>) {
   api.get("/summaries/balance-sheet", balanceSheetHandler);
 
   api.get("/recurring-expenses/occurrences", async (c) => {
-    const parsed = occurrencesQuerySchema.safeParse(c.req.query());
-    if (!parsed.success) throw new ApiError(400, "invalid_query");
-    const q = parsed.data;
+    const q = parseOr400(occurrencesQuerySchema, c.req.query());
     if (
       q.endDate < q.startDate ||
       (Date.parse(q.endDate) - Date.parse(q.startDate)) / 86400000 > 365
@@ -1629,10 +1650,9 @@ function registerQueries(app: Hono<AppEnv>) {
   });
 
   api.get("/metadata", async (c) => {
-    const parsed = metadataQuerySchema.safeParse(c.req.query());
-    if (!parsed.success) throw new ApiError(400, "invalid_query");
+    const metaQ = parseOr400(metadataQuerySchema, c.req.query());
     let sources: MetadataSource[];
-    if (parsed.data.sources === undefined) {
+    if (metaQ.sources === undefined) {
       const granted = principal(c).scopes;
       sources = METADATA_SOURCES.filter((s) => granted.includes(`${s}:read`));
       if (!sources.length)
@@ -1640,7 +1660,7 @@ function registerQueries(app: Hono<AppEnv>) {
           missingScopes: METADATA_SOURCES.map((s) => `${s}:read`),
         });
     } else {
-      const requested = parsed.data.sources.split(",");
+      const requested = metaQ.sources.split(",");
       if (
         new Set(requested).size !== requested.length ||
         requested.some((s) => !(METADATA_SOURCES as readonly string[]).includes(s))
@@ -1691,29 +1711,21 @@ function registerQueries(app: Hono<AppEnv>) {
   });
 
   api.get("/audit-events", async (c) => {
-    const q = auditQuerySchema.safeParse(c.req.query());
-    if (!q.success) throw new ApiError(400, "invalid_query");
+    const q = parseOr400(auditQuerySchema, c.req.query());
     const p = principal(c);
-    const binding = canonical({
-      owner: p.owner,
-      key: p.keyId,
-      limit: q.data.limit,
-      order: "id:desc",
-    });
-    const cursor = q.data.cursor
-      ? parseCursor(q.data.cursor, binding, "cursor_query_mismatch")
-      : undefined;
+    const binding = canonical({ owner: p.owner, key: p.keyId, limit: q.limit, order: "id:desc" });
+    const cursor = q.cursor ? parseCursor(q.cursor, binding, "cursor_query_mismatch") : undefined;
     const read = await checkedRead(db(c), p.owner, [
       { sql: "SELECT count(*) audit_revision FROM api_audit WHERE owner_id=?", params: [p.owner] },
       {
         sql: `SELECT id,actor_kind,key_id,request_id,operation,resource,resource_id,from_version,to_version,affected,created_at FROM api_audit WHERE owner_id=? ${cursor ? "AND id<?" : ""} ORDER BY id DESC LIMIT ?`,
-        params: [p.owner, ...(cursor ? [cursor.id] : []), q.data.limit + 1],
+        params: [p.owner, ...(cursor ? [cursor.id] : []), q.limit + 1],
       },
     ]);
     const revision = Number(read.results[0]?.[0]?.audit_revision);
     if (cursor && cursor.revision !== revision) throw new ApiError(409, "dataset_changed");
     const rows = read.results[1] ?? [];
-    const data = rows.slice(0, q.data.limit);
+    const data = rows.slice(0, q.limit);
     const hasMore = rows.length > data.length;
     return result(c, data.map(wire), {
       returned: data.length,
@@ -1752,11 +1764,12 @@ function registerOperations(app: Hono<AppEnv>) {
   const api = documented(app);
   for (const resource of ["transactions", "transfers"] as const)
     api.post(`/${resource}/batch`, async (c) => {
-      const body = z
-        .strictObject({ items: z.array(z.unknown()).min(1).max(100) })
-        .safeParse(await json(c));
-      if (!body.success) throw new ApiError(400, "invalid_batch");
-      const items = body.data.items.map((item) => validated(resource, item));
+      const body = parseOr400(
+        z.strictObject({ items: z.array(z.unknown()).min(1).max(100) }),
+        await json(c),
+        "invalid_batch",
+      );
+      const items = body.items.map((item) => validated(resource, item));
       return mutate(c, resource, items, async () => {
         const p = principal(c);
         const now = Date.now();
@@ -1780,14 +1793,15 @@ function registerOperations(app: Hono<AppEnv>) {
 
   for (const resource of ["account-classifications", "balance-anchors"] as const)
     api.post(`/${resource}/batch`, async (c) => {
-      const body = z
-        .strictObject({ items: z.array(z.unknown()).min(1).max(200) })
-        .safeParse(await json(c));
-      if (!body.success) throw new ApiError(400, "invalid_batch");
+      const body = parseOr400(
+        z.strictObject({ items: z.array(z.unknown()).min(1).max(200) }),
+        await json(c),
+        "invalid_batch",
+      );
       return upsertCollection(
         c,
         resource,
-        body.data.items.map((item) => validated(resource, item)),
+        body.items.map((item) => validated(resource, item)),
         null,
       );
     });
@@ -1822,9 +1836,7 @@ function registerOperations(app: Hono<AppEnv>) {
   api.post("/units/:id/commit", (c) => commit(c));
 
   const replacement = async (c: C, preview: boolean) => {
-    const parsed = replacementSchema.safeParse(await json(c));
-    if (!parsed.success) throw new ApiError(400, "invalid_replacement");
-    const body = parsed.data;
+    const body = parseOr400(replacementSchema, await json(c), "invalid_replacement");
     const selected = (["transactions", "transfers"] as const).filter((r) => body[r] !== undefined);
     if (!selected.length) throw new ApiError(400, "empty_selection");
     requireScopes(
@@ -1979,14 +1991,12 @@ export function listMachineApiRoutes(): string[] {
 
 export async function commit(c: C, provided?: unknown): Promise<Response> {
   requireScopes(c, ["units:commit"]);
-  const input = commitUnitSchema.strict().safeParse(provided ?? (await json(c)));
-  if (!input.success) throw new ApiError(400, "invalid_commit");
+  const body = parseOr400(commitUnitSchema.strict(), provided ?? (await json(c)), "invalid_commit");
   const version = ifMatch(c);
-  return mutate(c, "units", input.data, async (token) => {
+  return mutate(c, "units", body, async (token) => {
     const p = principal(c);
     const id = c.req.param("id") as string;
     const row = await owned(db(c), "units", p.owner, id);
-    const body = input.data;
     const original = expectedUnitSchema.parse(wire(row));
     if (canonical(original) !== canonical(body.expected))
       throw new ApiError(409, "unit_snapshot_changed");
@@ -2088,18 +2098,14 @@ export async function restoreLog(c: C): Promise<Response> {
 
 export async function changeRecurringState(c: C): Promise<Response> {
   requireScopes(c, ["recurring-expenses:write"]);
-  const input = recurringStateSchema.safeParse(await json(c));
-  if (!input.success) throw new ApiError(400, "invalid_transition");
+  const data = parseOr400(recurringStateSchema, await json(c), "invalid_transition");
   const version = ifMatch(c);
-  return mutate(c, "recurring-expenses", input.data, async () => {
+  return mutate(c, "recurring-expenses", data, async () => {
     const p = principal(c);
     const id = c.req.param("id") as string;
     const row = await owned(db(c), "recurring-expenses", p.owner, id);
     if (!isRecurringStatus(String(row.status))) throw new ApiError(409, "invalid_status");
-    const patch = patchForTransition(
-      input.data.transition,
-      row.status as "active" | "paused" | "ended",
-    );
+    const patch = patchForTransition(data.transition, row.status as "active" | "paused" | "ended");
     if (!patch.ok) throw new ApiError(409, "invalid_transition");
     return {
       statements: [

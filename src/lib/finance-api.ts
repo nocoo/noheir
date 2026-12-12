@@ -17,6 +17,7 @@ import type {
   ReconcileAccountInput,
   ReconcileAccountResult,
 } from "@/domain/api-contract";
+import { ifMatchHeader, STALE_VERSION_MSG } from "./action-result";
 
 export class FinanceApiError extends Error {
   constructor(
@@ -38,15 +39,12 @@ export class FinanceApiClient {
     version?: number,
   ): Promise<ApiEnvelope<T>> {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (version !== undefined) {
-      if (!Number.isSafeInteger(version) || version < 0) throw new Error("Invalid version");
-      headers["If-Match"] = `"${version}"`;
-    }
+    if (version !== undefined) headers["If-Match"] = ifMatchHeader(version);
     const init: RequestInit = { method, headers, cache: "no-store" };
     if (body !== undefined) init.body = JSON.stringify(body);
     const response = await environmentFetch(path, init);
     if (!response.ok) {
-      const problem = (await response.json().catch(() => ({}))) as {
+      const p = (await response.json().catch(() => ({}))) as {
         title?: string;
         error?: string;
         code?: string;
@@ -55,10 +53,10 @@ export class FinanceApiClient {
       throw new FinanceApiError(
         response.status,
         response.status === 412
-          ? "数据版本已变化，请刷新并核对后重新编辑；未自动重试。"
-          : (problem.title ?? problem.error ?? `Request failed (${response.status})`),
-        problem.code,
-        problem.requestId,
+          ? STALE_VERSION_MSG
+          : (p.title ?? p.error ?? `Request failed (${response.status})`),
+        p.code,
+        p.requestId,
       );
     }
     if (response.status === 204) return undefined as unknown as ApiEnvelope<T>;
@@ -85,82 +83,55 @@ export class FinanceApiClient {
     };
   }
 
-  listKeys() {
-    return this.request<ApiKeyInfo[]>("GET", "/api/api-keys");
-  }
-  createKey(input: ApiKeyCreate) {
-    return this.request<ApiKeyInfo & { token: string }>("POST", "/api/api-keys", input);
-  }
-  revokeKey(id: string) {
-    return this.request<ApiMutation>("DELETE", `/api/api-keys/${encodeURIComponent(id)}`);
-  }
-  listAnalyses(filters = new URLSearchParams()) {
-    const query = filters.toString();
-    return this.request<Analysis[]>("GET", `/api/analyses${query ? `?${query}` : ""}`);
-  }
-  getAnalysis(id: string) {
-    return this.request<Analysis>("GET", `/api/analyses/${encodeURIComponent(id)}`);
-  }
-  createAnalysis(input: AnalysisInput) {
-    return this.request<ApiMutation>("POST", "/api/analyses", input);
-  }
-  updateAnalysis(id: string, version: number, input: Partial<AnalysisInput>) {
-    return this.request<ApiMutation>(
-      "PATCH",
-      `/api/analyses/${encodeURIComponent(id)}`,
-      input,
-      version,
-    );
-  }
-  deleteAnalysis(id: string, version: number) {
-    return this.request<ApiMutation>(
+  listKeys = () => this.request<ApiKeyInfo[]>("GET", "/api/api-keys");
+  createKey = (input: ApiKeyCreate) =>
+    this.request<ApiKeyInfo & { token: string }>("POST", "/api/api-keys", input);
+  revokeKey = (id: string) =>
+    this.request<ApiMutation>("DELETE", `/api/api-keys/${encodeURIComponent(id)}`);
+  listAnalyses = (filters = new URLSearchParams()) =>
+    this.request<Analysis[]>("GET", `/api/analyses${filters.size ? `?${filters}` : ""}`);
+  getAnalysis = (id: string) =>
+    this.request<Analysis>("GET", `/api/analyses/${encodeURIComponent(id)}`);
+  createAnalysis = (input: AnalysisInput) =>
+    this.request<ApiMutation>("POST", "/api/analyses", input);
+  updateAnalysis = (id: string, version: number, input: Partial<AnalysisInput>) =>
+    this.request<ApiMutation>("PATCH", `/api/analyses/${encodeURIComponent(id)}`, input, version);
+  deleteAnalysis = (id: string, version: number) =>
+    this.request<ApiMutation>(
       "DELETE",
       `/api/analyses/${encodeURIComponent(id)}`,
       undefined,
       version,
     );
-  }
-  listAccountClassifications() {
-    return this.collection<AccountClassification>("/api/account-classifications");
-  }
-  replaceAccountClassifications(items: AccountClassificationInput[], revision: number) {
-    return this.request<ApiMutation>("PUT", "/api/account-classifications", { items }, revision);
-  }
-  listBalanceAnchors() {
-    return this.collection<BalanceAnchorResource>("/api/balance-anchors");
-  }
-  replaceBalanceAnchors(items: BalanceAnchorInput[], revision: number) {
-    return this.request<ApiMutation>("PUT", "/api/balance-anchors", { items }, revision);
-  }
-  getFinancialPreferences() {
-    return this.request<FinancialPreferences>("GET", "/api/financial-preferences");
-  }
-  saveFinancialPreferences(input: Partial<FinancialPreferencesInput>, version: number) {
-    return this.request<ApiMutation>("PATCH", "/api/financial-preferences", input, version);
-  }
-  resetFinancialPreferences(version: number) {
-    return this.request<ApiMutation>("DELETE", "/api/financial-preferences", undefined, version);
-  }
-  getAccountBalances(
+  listAccountClassifications = () =>
+    this.collection<AccountClassification>("/api/account-classifications");
+  replaceAccountClassifications = (items: AccountClassificationInput[], revision: number) =>
+    this.request<ApiMutation>("PUT", "/api/account-classifications", { items }, revision);
+  listBalanceAnchors = () => this.collection<BalanceAnchorResource>("/api/balance-anchors");
+  replaceBalanceAnchors = (items: BalanceAnchorInput[], revision: number) =>
+    this.request<ApiMutation>("PUT", "/api/balance-anchors", { items }, revision);
+  getFinancialPreferences = () =>
+    this.request<FinancialPreferences>("GET", "/api/financial-preferences");
+  saveFinancialPreferences = (input: Partial<FinancialPreferencesInput>, version: number) =>
+    this.request<ApiMutation>("PATCH", "/api/financial-preferences", input, version);
+  resetFinancialPreferences = (version: number) =>
+    this.request<ApiMutation>("DELETE", "/api/financial-preferences", undefined, version);
+  getAccountBalances = (
     asOf: string,
-    options: { currency?: string; account?: string; includeArchived?: boolean } = {},
-  ) {
-    const params = new URLSearchParams({ asOf });
-    if (options.currency) params.set("currency", options.currency);
-    if (options.account) params.set("account", options.account);
-    if (options.includeArchived) params.set("includeArchived", "true");
-    return this.request<AccountBalanceItem[]>("GET", `/api/accounts/balances?${params.toString()}`);
-  }
-  getBalanceSheet(asOf: string, currency?: string) {
-    const params = new URLSearchParams({ asOf });
-    if (currency) params.set("currency", currency);
-    return this.request<BalanceSheetCurrencySummary[]>(
-      "GET",
-      `/api/summaries/balance-sheet?${params.toString()}`,
-    );
-  }
-  reconcileAccount(input: ReconcileAccountInput) {
-    return this.request<ReconcileAccountResult>("POST", "/api/accounts/reconcile", input);
-  }
+    opts: { currency?: string; account?: string; includeArchived?: boolean } = {},
+  ) => {
+    const p = new URLSearchParams({ asOf });
+    if (opts.currency) p.set("currency", opts.currency);
+    if (opts.account) p.set("account", opts.account);
+    if (opts.includeArchived) p.set("includeArchived", "true");
+    return this.request<AccountBalanceItem[]>("GET", `/api/accounts/balances?${p}`);
+  };
+  getBalanceSheet = (asOf: string, currency?: string) => {
+    const p = new URLSearchParams({ asOf });
+    if (currency) p.set("currency", currency);
+    return this.request<BalanceSheetCurrencySummary[]>("GET", `/api/summaries/balance-sheet?${p}`);
+  };
+  reconcileAccount = (input: ReconcileAccountInput) =>
+    this.request<ReconcileAccountResult>("POST", "/api/accounts/reconcile", input);
 }
 export const financeApi = new FinanceApiClient();

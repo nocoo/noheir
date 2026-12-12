@@ -11,6 +11,19 @@ export async function runAction<T>(
   }
 }
 
-export function definedEntries(obj: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
+export const STALE_VERSION_MSG = "数据版本已变化，请刷新并核对后重新编辑；未自动重试。";
+
+export function definedEntries(
+  obj: Record<string, unknown>,
+  dropNull = false,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(obj).filter(([, v]) => (dropNull ? v != null : v !== undefined)),
+  );
+}
+
+export function ifMatchHeader(version: number | undefined, msg = "Invalid version"): string {
+  if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0)
+    throw new Error(msg);
+  return `"${version}"`;
 }
