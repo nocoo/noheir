@@ -6,31 +6,27 @@ export interface DailyBalance {
   income: number;
   expense: number;
 }
-export interface DisplayEntry {
+interface CategoryFields {
   id: string;
   date: string;
   primaryCategory?: string | undefined;
   secondaryCategory?: string | undefined;
   tertiaryCategory?: string | undefined;
-  type: "income" | "expense" | "transfer" | "anchor";
   amount: number;
+}
+export interface DisplayEntry extends CategoryFields {
+  type: "income" | "expense" | "transfer" | "anchor";
   balance: number;
   balanceAfter: number;
   note?: string | undefined;
   isAnchor?: boolean | undefined;
 }
-type BalanceEntry = {
-  id: string;
-  date: string;
+type BalanceEntry = CategoryFields & {
   year: number;
   month: number;
   day: number;
   account: string;
   type: "income" | "expense" | "transfer";
-  amount: number;
-  primaryCategory?: string | undefined;
-  secondaryCategory?: string | undefined;
-  tertiaryCategory?: string | undefined;
   description?: string | undefined;
 };
 

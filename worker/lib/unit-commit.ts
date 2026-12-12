@@ -125,22 +125,8 @@ const CAS_NULLABLE_COLUMNS: ReadonlyArray<readonly [string, keyof ExpectedUnitSn
 ];
 
 export function buildCommitStatements(input: BuildCommitInput): Statement[] {
-  const {
-    userId,
-    unitId,
-    expected,
-    metadata,
-    operations,
-    operationDate,
-    today,
-    commitToken,
-    commitNote,
-    swapTarget,
-    fromProduct,
-    toProduct,
-    now,
-    newId,
-  } = input;
+  const { userId, unitId, expected, metadata, operations, commitToken, commitNote } = input;
+  const { swapTarget, fromProduct, toProduct, now, newId } = input;
   const swapOp = operations.find((o) => o.kind === "swap_unit_code");
   const switchOp = operations.find((o) => o.kind === "switch_product");
   const availOp = operations.find(
@@ -165,9 +151,8 @@ export function buildCommitStatements(input: BuildCommitInput): Statement[] {
     ["tactics", metadata?.tactics],
     ["start_date", metadata?.startDate],
     ["note", metadata?.unitNote],
-  ] as const) {
+  ] as const)
     if (val !== undefined) set(col, val);
-  }
   if (switchOp) set("product_id", switchOp.toProductId);
   if (availOp) set("available_date_override", availOp.availableDate);
   const finalStatus = metadata?.status ?? expected.status;
@@ -175,7 +160,7 @@ export function buildCommitStatements(input: BuildCommitInput): Statement[] {
     "end_date",
     finalStatus === ARCHIVED && metadata?.endDate != null
       ? metadata.endDate
-      : resolveEndDate(finalStatus, expected.status, expected.endDate, today),
+      : resolveEndDate(finalStatus, expected.status, expected.endDate, input.today),
   );
   set("commit_token", commitToken);
   set("updated_at", now);
@@ -207,26 +192,28 @@ export function buildCommitStatements(input: BuildCommitInput): Statement[] {
 
   const unitStatementCount = statements.length;
   const pushLog = (
-    targetUnitId: string,
-    productId: string | null,
-    productName: string | null,
     operationType: string,
-    amountCents: number,
-    pnlCents: number | null,
     note: string,
-  ) => {
+    opts: {
+      targetUnitId?: string;
+      productId?: string | null;
+      productName?: string | null;
+      amountCents?: number;
+      pnlCents?: number | null;
+    } = {},
+  ) =>
     statements.push({
       sql: `INSERT INTO contribution_logs (id, user_id, unit_id, product_id, product_name, operation_type, amount_cents, pnl_cents, operation_date, source, note, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${tokenGuard}`,
       params: [
         newId(),
         userId,
-        targetUnitId,
-        productId,
-        productName,
+        opts.targetUnitId ?? unitId,
+        opts.productId !== undefined ? opts.productId : expected.productId,
+        opts.productName !== undefined ? opts.productName : (fromProduct?.name ?? null),
         operationType,
-        amountCents,
-        pnlCents,
-        operationDate,
+        opts.amountCents ?? 0,
+        opts.pnlCents ?? null,
+        input.operationDate,
         "auto",
         note,
         now,
@@ -234,69 +221,51 @@ export function buildCommitStatements(input: BuildCommitInput): Statement[] {
         ...tokenParams,
       ],
     });
-  };
 
   if (swapOp && swapTarget) {
     const note = composeNote(`番号对换: ${expected.unitCode} ⇄ ${swapTarget.unitCode}`, commitNote);
-    pushLog(unitId, expected.productId, fromProduct?.name ?? null, "adjust", 0, null, note);
-    pushLog(swapTarget.id, swapTarget.productId, swapTarget.productName, "adjust", 0, null, note);
+    pushLog("adjust", note);
+    pushLog("adjust", note, {
+      targetUnitId: swapTarget.id,
+      productId: swapTarget.productId,
+      productName: swapTarget.productName,
+    });
   }
   if (switchOp) {
     const amount = metadata?.amountCents ?? expected.amountCents;
     if (expected.productId)
       pushLog(
-        unitId,
-        expected.productId,
-        fromProduct?.name ?? null,
         "withdraw",
-        -amount,
-        switchOp.pnlCents ?? null,
         composeNote(`切换产品: 退出 ${fromProduct?.name ?? "未知产品"}`, commitNote),
+        {
+          amountCents: -amount,
+          pnlCents: switchOp.pnlCents ?? null,
+        },
       );
     if (switchOp.toProductId)
       pushLog(
-        unitId,
-        switchOp.toProductId,
-        toProduct?.name ?? null,
         "invest",
-        amount,
-        null,
         composeNote(`切换产品: 投入 ${toProduct?.name ?? "未知产品"}`, commitNote),
+        {
+          productId: switchOp.toProductId,
+          productName: toProduct?.name ?? null,
+          amountCents: amount,
+        },
       );
   }
   if (availOp)
     pushLog(
-      unitId,
-      switchOp ? switchOp.toProductId : expected.productId,
-      switchOp ? (toProduct?.name ?? null) : (fromProduct?.name ?? null),
       "adjust",
-      0,
-      null,
       composeNote(
         `可用日期覆盖: ${expected.availableDateOverride ?? "自动"}→${availOp.availableDate ?? "自动"}`,
         commitNote,
       ),
+      switchOp ? { productId: switchOp.toProductId, productName: toProduct?.name ?? null } : {},
     );
   const metadataParts = metadata ? describeMetadataChange(expected, metadata) : [];
   if (metadataParts.length > 0)
-    pushLog(
-      unitId,
-      expected.productId,
-      fromProduct?.name ?? null,
-      "adjust",
-      0,
-      null,
-      composeNote(`元数据修改: ${metadataParts.join(", ")}`, commitNote),
-    );
+    pushLog("adjust", composeNote(`元数据修改: ${metadataParts.join(", ")}`, commitNote));
   if (statements.length === unitStatementCount && commitNote?.trim())
-    pushLog(
-      unitId,
-      expected.productId,
-      fromProduct?.name ?? null,
-      "adjust",
-      0,
-      null,
-      commitNote.trim(),
-    );
+    pushLog("adjust", commitNote.trim());
   return statements;
 }

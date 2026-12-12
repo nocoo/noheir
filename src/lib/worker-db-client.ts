@@ -23,6 +23,9 @@ const qs = (params: Record<string, string | number | boolean | undefined>) => {
 
 type Dict = Record<string, unknown>;
 type Ver = number | undefined;
+type ListRes<K extends string> = Record<K, unknown[]> & { total_returned: number };
+type Opt<T> = { [K in keyof T]?: T[K] | undefined };
+type CatPayload = { name: string; colorToken: string; sortOrder?: number | undefined };
 
 export interface RecurringExpenseCreatePayload {
   name: string;
@@ -39,9 +42,7 @@ export interface RecurringExpenseCreatePayload {
   endDate?: string | null | undefined;
   note?: string | null | undefined;
 }
-export type RecurringExpenseUpdatePayload = {
-  [K in keyof RecurringExpenseCreatePayload]?: RecurringExpenseCreatePayload[K] | undefined;
-};
+export type RecurringExpenseUpdatePayload = Opt<RecurringExpenseCreatePayload>;
 
 export class WorkerDbClient {
   private async request<T>(
@@ -71,28 +72,26 @@ export class WorkerDbClient {
   private postV = <T>(p: string, b: unknown, v: Ver) => this.request<T>("POST", p, b, { value: v });
   private putV = <T>(p: string, b: unknown, v: Ver) => this.request<T>("PUT", p, b, { value: v });
   private del = <T>(p: string, v: Ver) => this.request<T>("DELETE", p, undefined, { value: v });
+  private delVoid = async (p: string, v: Ver): Promise<void> => {
+    await this.del<unknown>(p, v);
+  };
 
   getMe = () =>
     this.get<{ user: { id: string; email: string; name?: string | null; image?: string | null } }>(
       "/api/auth/me",
     );
   searchTransactions = (params: Dict = {}) =>
-    this.post<{ transactions: unknown[]; total_returned: number }>(
-      "/api/transactions/search",
-      params,
-    );
+    this.post<ListRes<"transactions">>("/api/transactions/search", params);
   countTransactionsByYear = (year: number) =>
     this.get<{ count: number }>(`/api/transactions/years/${year}/count`);
   getAllTransactionsByYear = (year: number) =>
-    this.get<{ transactions: unknown[]; total_returned: number }>(
-      `/api/transactions/years/${year}`,
-    );
+    this.get<ListRes<"transactions">>(`/api/transactions/years/${year}`);
   importTransactions = (year: number, rows: Dict[]) =>
     this.post<{ imported: number }>("/api/transactions/import", { year, rows });
   countTransfersByYear = (year: number) =>
     this.get<{ count: number }>(`/api/transfers/years/${year}/count`);
   getAllTransfersByYear = (year: number) =>
-    this.get<{ transfers: unknown[]; total_returned: number }>(`/api/transfers/years/${year}`);
+    this.get<ListRes<"transfers">>(`/api/transfers/years/${year}`);
   importTransfers = (year: number, rows: Dict[]) =>
     this.post<{ imported: number }>("/api/transfers/import", { year, rows });
 
@@ -102,7 +101,7 @@ export class WorkerDbClient {
     currency?: string;
     includeArchived?: boolean;
   }) =>
-    this.get<{ products: unknown[]; total_returned: number }>(
+    this.get<ListRes<"products">>(
       `/api/products${qs({ ...f, includeArchived: f?.includeArchived ? "true" : undefined })}`,
     );
   createProduct = (data: Dict) => this.post<{ product: unknown }>("/api/products", data);
@@ -117,7 +116,7 @@ export class WorkerDbClient {
     currency?: string;
     with_products?: boolean;
   }) =>
-    this.get<{ units: unknown[]; total_returned: number }>(
+    this.get<ListRes<"units">>(
       `/api/units${qs({ ...f, with_products: f?.with_products ? "true" : undefined })}`,
     );
   createUnit = (data: Dict) => this.post<{ unit: unknown }>("/api/units", data);
@@ -208,23 +207,11 @@ export class WorkerDbClient {
     );
 
   listExpenseCategories = () => this.get<{ categories: CategoryRow[] }>("/api/expense-categories");
-  createExpenseCategory = (payload: {
-    name: string;
-    colorToken: string;
-    sortOrder?: number | undefined;
-  }) => this.post<{ category: CategoryRow }>("/api/expense-categories", payload);
-  updateExpenseCategory = (
-    id: string,
-    payload: {
-      name?: string | undefined;
-      colorToken?: string | undefined;
-      sortOrder?: number | undefined;
-    },
-    v: Ver,
-  ) => this.putV<{ category: CategoryRow }>(`/api/expense-categories/${id}`, payload, v);
-  deleteExpenseCategory = async (id: string, v: Ver): Promise<void> => {
-    await this.del<unknown>(`/api/expense-categories/${id}`, v);
-  };
+  createExpenseCategory = (payload: CatPayload) =>
+    this.post<{ category: CategoryRow }>("/api/expense-categories", payload);
+  updateExpenseCategory = (id: string, payload: Opt<CatPayload>, v: Ver) =>
+    this.putV<{ category: CategoryRow }>(`/api/expense-categories/${id}`, payload, v);
+  deleteExpenseCategory = (id: string, v: Ver) => this.delVoid(`/api/expense-categories/${id}`, v);
 
   listRecurringExpenses = () =>
     this.get<{ rules: RecurringExpenseRow[] }>("/api/recurring-expenses");
@@ -234,9 +221,7 @@ export class WorkerDbClient {
     this.putV<{ rule: RecurringExpenseRow }>(`/api/recurring-expenses/${id}`, payload, v);
   transitionRecurringExpense = (id: string, transition: "pause" | "resume" | "end", v: Ver) =>
     this.postV<{ success: boolean }>(`/api/recurring-expenses/${id}/state`, { transition }, v);
-  deleteRecurringExpense = async (id: string, v: Ver): Promise<void> => {
-    await this.del<unknown>(`/api/recurring-expenses/${id}`, v);
-  };
+  deleteRecurringExpense = (id: string, v: Ver) => this.delVoid(`/api/recurring-expenses/${id}`, v);
 }
 
 export const workerDbClient = new WorkerDbClient();

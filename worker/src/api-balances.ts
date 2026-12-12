@@ -87,27 +87,29 @@ export function buildAccountBalancesQuery(
     FROM anchored a LEFT JOIN balance_anchors b ON b.id=coalesce(a.fwd_anchor_id,a.bwd_anchor_id) AND b.user_id=?
     WHERE 1=1 ${includeArchived ? "" : "AND a.account_status!='archived'"} ${currency ? "AND a.currency=?" : ""} ${account ? "AND a.account=?" : ""}
     ORDER BY a.account,a.currency LIMIT 501`;
+  const o = owner;
+  const a = asOf;
   return {
     sql,
     params: [
-      owner,
-      owner,
-      owner,
-      owner,
-      asOf,
-      owner,
-      asOf,
-      owner,
-      owner,
-      asOf,
-      owner,
-      asOf,
-      owner,
-      asOf,
-      owner,
-      asOf,
-      asOf,
-      owner,
+      o,
+      o,
+      o,
+      o,
+      a,
+      o,
+      a,
+      o,
+      o,
+      a,
+      o,
+      a,
+      o,
+      a,
+      o,
+      a,
+      a,
+      o,
       ...(currency ? [currency] : []),
       ...(account ? [account] : []),
     ],
@@ -303,36 +305,39 @@ export async function planReconcileAccount(
 
   const statements: Sql[] = [];
   let transactionId: string | null = null;
+  const addStmt = (
+    table: string,
+    res: "transactions" | "balance-anchors",
+    id: string,
+    payload: Row,
+    update = false,
+  ) =>
+    statements.push(
+      rowStatement(
+        table,
+        id,
+        principal.owner,
+        prepareFinancialData(res, payload, now, !update, principal),
+        "$GUARD",
+        guardArgs,
+        update,
+      ),
+    );
   if (input.mode === "adjust_and_anchor" && deltaCents !== null && deltaCents !== 0) {
     transactionId = crypto.randomUUID();
     const isIncome = deltaCents > 0;
-    statements.push(
-      rowStatement(
-        "transactions",
-        transactionId,
-        principal.owner,
-        prepareFinancialData(
-          "transactions",
-          {
-            date: input.date,
-            account: input.accountName,
-            currency: input.currency,
-            type: isIncome ? "income" : "expense",
-            primaryCategory: "余额调整",
-            secondaryCategory: isIncome ? "投资收入" : "系统支出",
-            tertiaryCategory: isIncome ? "对账收入" : "对账支出",
-            amountCents: Math.abs(deltaCents),
-            tags: ["余额调整"],
-            note: input.note ?? "余额校准自动调整",
-          },
-          now,
-          true,
-          principal,
-        ),
-        "$GUARD",
-        guardArgs,
-      ),
-    );
+    addStmt("transactions", "transactions", transactionId, {
+      date: input.date,
+      account: input.accountName,
+      currency: input.currency,
+      type: isIncome ? "income" : "expense",
+      primaryCategory: "余额调整",
+      secondaryCategory: isIncome ? "投资收入" : "系统支出",
+      tertiaryCategory: isIncome ? "对账收入" : "对账支出",
+      amountCents: Math.abs(deltaCents),
+      tags: ["余额调整"],
+      note: input.note ?? "余额校准自动调整",
+    });
   }
   const existingAnchor = await d1
     .prepare(
@@ -341,27 +346,17 @@ export async function planReconcileAccount(
     .bind(principal.owner, input.accountName, input.currency, input.date)
     .first<Row>();
   const anchorId = existingAnchor ? String(existingAnchor.id) : crypto.randomUUID();
-  statements.push(
-    rowStatement(
-      "balance_anchors",
-      anchorId,
-      principal.owner,
-      prepareFinancialData(
-        "balance-anchors",
-        {
-          accountName: input.accountName,
-          currency: input.currency,
-          date: input.date,
-          balanceCents: input.actualBalanceCents,
-        },
-        now,
-        !existingAnchor,
-        principal,
-      ),
-      "$GUARD",
-      guardArgs,
-      !!existingAnchor,
-    ),
+  addStmt(
+    "balance_anchors",
+    "balance-anchors",
+    anchorId,
+    {
+      accountName: input.accountName,
+      currency: input.currency,
+      date: input.date,
+      balanceCents: input.actualBalanceCents,
+    },
+    !!existingAnchor,
   );
   return {
     statements,

@@ -90,13 +90,10 @@ export function buildUnitMetadataDiff(
   current: UnitFormSnapshot,
 ): UnitMetadataPatch | null {
   const patch: UnitMetadataPatch = {};
-  if (initial.unitCode !== current.unitCode) patch.unitCode = current.unitCode;
-  if (initial.amount !== current.amount) patch.amountCents = toCents(current.amount);
-  if (initial.currency !== current.currency) patch.currency = current.currency;
-  if (initial.status !== current.status) patch.status = current.status;
-  if (initial.strategy !== current.strategy) patch.strategy = current.strategy;
-  if (initial.tactics !== current.tactics) patch.tactics = current.tactics;
+  for (const k of ["unitCode", "currency", "status", "strategy", "tactics"] as const)
+    if (initial[k] !== current[k]) patch[k] = current[k];
   if (initial.startDate !== current.startDate) patch.startDate = current.startDate;
+  if (initial.amount !== current.amount) patch.amountCents = toCents(current.amount);
   if (initial.note !== current.note) patch.unitNote = current.note;
   return Object.keys(patch).length > 0 ? patch : null;
 }

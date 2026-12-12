@@ -84,14 +84,18 @@ export interface VersionedResource {
   createdAt: string;
   updatedAt: string;
 }
+const str200 = z.string().trim().min(1).max(200);
+const optStr200 = str200.nullable().optional();
+const optStr500 = z.string().trim().max(500).nullable().optional();
+const names = z.array(str200).max(500);
 export const apiDateSchema = z.iso.date();
 export const apiCurrencySchema = z.enum(["CNY", "USD", "HKD"]);
+export type ApiCurrency = z.infer<typeof apiCurrencySchema>;
 export const apiCentsSchema = z
   .number()
   .int()
   .min(Number.MIN_SAFE_INTEGER)
   .max(Number.MAX_SAFE_INTEGER);
-const names = z.array(z.string().trim().min(1).max(200)).max(500);
 export const financialPreferencesSchema = z
   .strictObject({
     savingsRateTarget: z.number().min(0).max(100).default(30),
@@ -101,24 +105,26 @@ export const financialPreferencesSchema = z
     activeIncomeCategories: names.default([]),
     fixedExpenseCategories: names.default([]),
   })
-  .refine((data) => data.minReturnRate <= data.maxReturnRate, "Invalid return-rate interval");
+  .refine((d) => d.minReturnRate <= d.maxReturnRate, "Invalid return-rate interval");
 export type FinancialPreferencesInput = z.input<typeof financialPreferencesSchema>;
 export type FinancialPreferences = z.output<typeof financialPreferencesSchema> & VersionedResource;
 export const accountStatusSchema = z.enum(["active", "archived"]);
 export type AccountStatus = z.infer<typeof accountStatusSchema>;
+const accountTypeSchema = z.enum(["debit", "credit", "prepaid", "financial", "unclassified"]);
+type AccountType = z.infer<typeof accountTypeSchema>;
 export const accountClassificationSchema = z.strictObject({
-  accountName: z.string().trim().min(1).max(200),
-  type: z.enum(["debit", "credit", "prepaid", "financial", "unclassified"]),
+  accountName: str200,
+  type: accountTypeSchema,
   status: accountStatusSchema.default("active"),
   includeInNetWorth: z.boolean().default(true),
   isUnitMirrored: z.boolean().default(false),
-  note: z.string().trim().max(500).nullable().optional(),
+  note: optStr500,
 });
 export type AccountClassificationInput = z.input<typeof accountClassificationSchema>;
 export type AccountClassification = z.output<typeof accountClassificationSchema> &
   VersionedResource;
 export const balanceAnchorSchema = z.strictObject({
-  accountName: z.string().trim().min(1).max(200),
+  accountName: str200,
   currency: apiCurrencySchema,
   date: apiDateSchema,
   balanceCents: apiCentsSchema,
@@ -126,12 +132,12 @@ export const balanceAnchorSchema = z.strictObject({
 export type BalanceAnchorInput = z.input<typeof balanceAnchorSchema>;
 export type BalanceAnchorResource = BalanceAnchorInput & VersionedResource;
 export const reconcileAccountSchema = z.strictObject({
-  accountName: z.string().trim().min(1).max(200),
+  accountName: str200,
   currency: apiCurrencySchema,
   date: apiDateSchema,
   actualBalanceCents: apiCentsSchema,
   mode: z.enum(["anchor_only", "adjust_and_anchor"]),
-  note: z.string().trim().max(500).nullable().optional(),
+  note: optStr500,
 });
 export type ReconcileAccountInput = z.input<typeof reconcileAccountSchema>;
 export interface ReconcileAccountResult {
@@ -143,20 +149,22 @@ export interface ReconcileAccountResult {
   mode: "anchor_only" | "adjust_and_anchor";
 }
 export type BalanceDirection = "exact" | "forward" | "backward" | null;
-export interface AccountBalanceItem {
+export interface ExcludedTrackedAsset {
   account: string;
-  currency: "CNY" | "USD" | "HKD";
-  type: "debit" | "credit" | "prepaid" | "financial" | "unclassified" | null;
-  accountStatus: AccountStatus;
-  includeInNetWorth: boolean;
-  isUnitMirrored: boolean;
-  note: string | null;
-  anchorId: string | null;
-  anchorDate: string | null;
-  balanceCents: number | null;
+  type: AccountType | null;
   reconstructedBalanceCents: number | null;
   status: "known" | "unknown";
   direction: BalanceDirection;
+  isUnitMirrored: boolean;
+  note: string | null;
+}
+export interface AccountBalanceItem extends ExcludedTrackedAsset {
+  currency: ApiCurrency;
+  accountStatus: AccountStatus;
+  includeInNetWorth: boolean;
+  anchorId: string | null;
+  anchorDate: string | null;
+  balanceCents: number | null;
   assumptions: string[];
   asOf: string;
 }
@@ -167,17 +175,8 @@ export interface BalanceSheetTypeBucket {
   knownCount: number;
   unknownCount: number;
 }
-export interface ExcludedTrackedAsset {
-  account: string;
-  type: "debit" | "credit" | "prepaid" | "financial" | "unclassified" | null;
-  reconstructedBalanceCents: number | null;
-  status: "known" | "unknown";
-  direction: BalanceDirection;
-  isUnitMirrored: boolean;
-  note: string | null;
-}
 export interface BalanceSheetCurrencySummary {
-  currency: "CNY" | "USD" | "HKD";
+  currency: ApiCurrency;
   asOf: string;
   totalAssetsCents: number;
   totalLiabilitiesCents: number;
@@ -186,10 +185,7 @@ export interface BalanceSheetCurrencySummary {
   knownCount: number;
   unknownCount: number;
   archivedCount: number;
-  byType: Record<
-    "debit" | "credit" | "prepaid" | "financial" | "unclassified",
-    BalanceSheetTypeBucket
-  >;
+  byType: Record<AccountType, BalanceSheetTypeBucket>;
   excludedTrackedAssets: {
     totalCents: number;
     knownCount: number;
@@ -199,15 +195,15 @@ export interface BalanceSheetCurrencySummary {
 }
 export const analysisSchema = z
   .strictObject({
-    title: z.string().trim().min(1).max(200),
+    title: str200,
     markdown: z.string().max(100_000),
-    externalId: z.string().trim().min(1).max(200).nullable().optional(),
+    externalId: optStr200,
     periodStart: apiDateSchema,
     periodEnd: apiDateSchema,
     currencies: z.array(apiCurrencySchema).min(1).max(3),
     dataRevision: z.number().int().nonnegative(),
-    author: z.string().trim().min(1).max(200).nullable().optional(),
-    model: z.string().trim().min(1).max(200).nullable().optional(),
+    author: optStr200,
+    model: optStr200,
     evidence: z
       .array(
         z.strictObject({
@@ -219,7 +215,7 @@ export const analysisSchema = z
       .max(100)
       .default([]),
   })
-  .refine((data) => data.periodEnd >= data.periodStart, "Invalid report period");
+  .refine((d) => d.periodEnd >= d.periodStart, "Invalid report period");
 export type AnalysisInput = z.input<typeof analysisSchema>;
 export type Analysis = z.output<typeof analysisSchema> &
   VersionedResource & {

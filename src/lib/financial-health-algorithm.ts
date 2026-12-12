@@ -42,40 +42,32 @@ function calculateHHI(incomeBySource: Map<string, number>, totalIncome: number):
   return hhi;
 }
 
+const dim = <M extends number, D>(score: number, maxScore: M, details: D) => ({
+  score,
+  maxScore,
+  details,
+});
+
 function calculateGrowthScore(monthlyData: HealthMonth[]) {
   if (monthlyData.length < 6)
-    return {
-      score: 10,
-      maxScore: 20 as const,
-      details: {
-        incomeSlope: 0,
-        expenseSlope: 0,
-        trendDifference: 0,
-        interpretation: "数据不足（需至少6个月）",
-      },
-    };
+    return dim(10, 20 as const, {
+      incomeSlope: 0,
+      expenseSlope: 0,
+      trendDifference: 0,
+      interpretation: "数据不足（需至少6个月）",
+    });
   const last12 = monthlyData.slice(-12);
   const incomeSlope = linearRegression(last12.map((d) => d.income)).slope;
   const expenseSlope = linearRegression(last12.map((d) => d.expense)).slope;
-  const trendDifference = incomeSlope - expenseSlope;
+  const diff = incomeSlope - expenseSlope;
   const score =
-    trendDifference > 0
-      ? 20
-      : trendDifference > -expenseSlope * 0.1
-        ? 15
-        : trendDifference > -expenseSlope * 0.3
-          ? 10
-          : 5;
-  return {
-    score,
-    maxScore: 20 as const,
-    details: {
-      incomeSlope,
-      expenseSlope,
-      trendDifference,
-      interpretation: trendDifference > 0 ? "收入增长跑赢支出" : "支出增长快于收入",
-    },
-  };
+    diff > 0 ? 20 : diff > -expenseSlope * 0.1 ? 15 : diff > -expenseSlope * 0.3 ? 10 : 5;
+  return dim(score, 20 as const, {
+    incomeSlope,
+    expenseSlope,
+    trendDifference: diff,
+    interpretation: diff > 0 ? "收入增长跑赢支出" : "支出增长快于收入",
+  });
 }
 
 function calculateRigidityScore(
@@ -89,16 +81,12 @@ function calculateRigidityScore(
     if (t.type === "expense" && fixedSet.has(t.tertiaryCategory)) fixedExpenseAmount += t.amount;
   const ratio = totalIncome > 0 ? fixedExpenseAmount / totalIncome : 0;
   const score = ratio <= 0.3 ? 25 : ratio <= 0.4 ? 20 : ratio <= 0.5 ? 15 : ratio <= 0.6 ? 10 : 5;
-  return {
-    score,
-    maxScore: 25 as const,
-    details: {
-      fixedExpenseRatio: ratio,
-      fixedExpenseAmount,
-      totalIncome,
-      interpretation: ratio <= 0.3 ? "财务结构健康" : "刚性支出偏高",
-    },
-  };
+  return dim(score, 25 as const, {
+    fixedExpenseRatio: ratio,
+    fixedExpenseAmount,
+    totalIncome,
+    interpretation: ratio <= 0.3 ? "财务结构健康" : "刚性支出偏高",
+  });
 }
 
 function calculateQualityScore(transactions: HealthTransaction[] | undefined) {
@@ -110,36 +98,24 @@ function calculateQualityScore(transactions: HealthTransaction[] | undefined) {
       totalIncome += t.amount;
     }
   if (!bySource.size)
-    return {
-      score: 0,
-      maxScore: 15 as const,
-      details: { hhi: 1, incomeSourceCount: 0, interpretation: "暂无收入数据" },
-    };
+    return dim(0, 15 as const, { hhi: 1, incomeSourceCount: 0, interpretation: "暂无收入数据" });
   const hhi = calculateHHI(bySource, totalIncome);
   const score = hhi <= 0.3 ? 15 : hhi <= 0.5 ? 12 : hhi <= 0.7 ? 9 : hhi <= 0.85 ? 6 : 3;
-  return {
-    score,
-    maxScore: 15 as const,
-    details: {
-      hhi,
-      incomeSourceCount: bySource.size,
-      interpretation: hhi <= 0.5 ? "收入来源多元化" : "收入来源较单一",
-    },
-  };
+  return dim(score, 15 as const, {
+    hhi,
+    incomeSourceCount: bySource.size,
+    interpretation: hhi <= 0.5 ? "收入来源多元化" : "收入来源较单一",
+  });
 }
 
 function calculateResilienceScore(monthlyData: HealthMonth[]) {
   if (monthlyData.length < 3)
-    return {
-      score: 10,
-      maxScore: 20 as const,
-      details: {
-        negativeCashflowMonths: 0,
-        totalMonths: monthlyData.length,
-        cashflowCV: 0,
-        interpretation: "数据不足",
-      },
-    };
+    return dim(10, 20 as const, {
+      negativeCashflowMonths: 0,
+      totalMonths: monthlyData.length,
+      cashflowCV: 0,
+      interpretation: "数据不足",
+    });
   const cashflows = monthlyData.map((d) => d.income - d.expense);
   const negativeCashflowMonths = cashflows.filter((cf) => cf < 0).length;
   const cashflowCV = coefficientOfVariation(cashflows);
@@ -154,37 +130,25 @@ function calculateResilienceScore(monthlyData: HealthMonth[]) {
           : negRatio <= 0.3
             ? 8
             : 4;
-  return {
-    score,
-    maxScore: 20 as const,
-    details: {
-      negativeCashflowMonths,
-      totalMonths: monthlyData.length,
-      cashflowCV,
-      interpretation: negRatio === 0 ? "现金流稳定" : "存在现金流风险",
-    },
-  };
+  return dim(score, 20 as const, {
+    negativeCashflowMonths,
+    totalMonths: monthlyData.length,
+    cashflowCV,
+    interpretation: negRatio === 0 ? "现金流稳定" : "存在现金流风险",
+  });
 }
 
 function calculateSavingsScore(monthlyData: HealthMonth[]) {
   if (!monthlyData.length)
-    return {
-      score: 0,
-      maxScore: 20 as const,
-      details: { weightedSavingsRate: 0, interpretation: "无数据" },
-    };
+    return dim(0, 20 as const, { weightedSavingsRate: 0, interpretation: "无数据" });
   const totalIncome = monthlyData.reduce((s, d) => s + d.income, 0);
   const totalExpense = monthlyData.reduce((s, d) => s + d.expense, 0);
   const rate = totalIncome > 0 ? (totalIncome - totalExpense) / totalIncome : 0;
   const score = rate >= 0.3 ? 20 : rate >= 0.2 ? 16 : rate >= 0.1 ? 12 : rate >= 0 ? 8 : 0;
-  return {
-    score,
-    maxScore: 20 as const,
-    details: {
-      weightedSavingsRate: rate,
-      interpretation: rate >= 0.2 ? "储蓄能力优秀" : rate >= 0.1 ? "储蓄能力一般" : "储蓄不足",
-    },
-  };
+  return dim(score, 20 as const, {
+    weightedSavingsRate: rate,
+    interpretation: rate >= 0.2 ? "储蓄能力优秀" : rate >= 0.1 ? "储蓄能力一般" : "储蓄不足",
+  });
 }
 
 export function calculateFinancialHealth(

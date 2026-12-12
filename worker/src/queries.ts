@@ -263,21 +263,17 @@ export async function getFlowSummary(
   year: number,
   currency = "CNY",
 ) {
+  const flowQ = (cols: string) =>
+    prep(
+      d1,
+      `SELECT ${cols},sum(amount_cents) total FROM transactions WHERE user_id=? AND year=? AND currency=? GROUP BY ${cols} ORDER BY total DESC`,
+      userId,
+      year,
+      currency,
+    );
   const [a2c, c2s] = await d1.batch<Row>([
-    prep(
-      d1,
-      "SELECT type,account,primary_category,sum(amount_cents) total FROM transactions WHERE user_id=? AND year=? AND currency=? GROUP BY type,account,primary_category ORDER BY total DESC",
-      userId,
-      year,
-      currency,
-    ),
-    prep(
-      d1,
-      "SELECT type,primary_category,secondary_category,sum(amount_cents) total FROM transactions WHERE user_id=? AND year=? AND currency=? GROUP BY type,primary_category,secondary_category ORDER BY total DESC",
-      userId,
-      year,
-      currency,
-    ),
+    flowQ("type,account,primary_category"),
+    flowQ("type,primary_category,secondary_category"),
   ]);
   return {
     account_to_category: (a2c?.results ?? []).map((r) => ({

@@ -37,10 +37,14 @@ export const updateSettingsSchema = z
   .object({ siteName: z.string().optional(), settings: z.string().optional() })
   .refine(...nonEmpty("At least one settings field must be provided"));
 
+const strOpt = z.string().optional().nullable();
+const intOpt = z.number().int().optional().nullable();
+const uuidOpt = z.string().uuid().optional().nullable();
+
 export const createProductSchema = z
   .object({
     name: z.string().min(1, "name is required"),
-    code: z.string().optional().nullable(),
+    code: strOpt,
     channel: z
       .enum(CHANNELS, { message: `channel must be one of: ${CHANNELS.join(", ")}` })
       .optional()
@@ -75,10 +79,10 @@ const unitShape = {
   status: z.enum(UNIT_STATUSES),
   strategy: z.enum(STRATEGIES, { message: `strategy must be one of: ${STRATEGIES.join(", ")}` }),
   tactics: z.enum(TACTICS, { message: `tactics must be one of: ${TACTICS.join(", ")}` }),
-  productId: z.string().uuid().optional().nullable(),
+  productId: uuidOpt,
   startDate: isoDateStr("startDate").optional().nullable(),
   endDate: isoDateStr("endDate").optional().nullable(),
-  note: z.string().optional().nullable(),
+  note: strOpt,
 };
 
 export const createUnitSchema = z.object({
@@ -114,25 +118,22 @@ const commitOpSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("switch_product"),
     toProductId: z.string().uuid().nullable(),
-    pnlCents: z.number().int().optional().nullable(),
+    pnlCents: intOpt,
   }),
   z.object({ kind: z.literal("set_available_date"), availableDate: calendarDay.nullable() }),
 ]);
 
+const { productId: _pid, note: _n, ...commitUnitBase } = unitShape;
 export const commitUnitSchema = z
   .object({
     metadata: z
       .object({
-        unitCode: z.string().min(1).optional(),
-        amountCents: z.number().int().min(0).optional(),
-        currency: z.enum(CURRENCIES).optional(),
-        status: z.enum(UNIT_STATUSES).optional(),
-        strategy: z.enum(STRATEGIES).optional(),
-        tactics: z.enum(TACTICS).optional(),
+        ...commitUnitBase,
         startDate: calendarDay.optional().nullable(),
         endDate: calendarDay.optional().nullable(),
-        unitNote: z.string().optional().nullable(),
+        unitNote: strOpt,
       })
+      .partial()
       .refine(...nonEmpty("metadata must not be empty"))
       .optional(),
     operations: z.array(commitOpSchema).max(3).default([]),
@@ -148,13 +149,9 @@ export const commitUnitSchema = z
   .refine((d) => new Set(d.operations.map((o) => o.kind)).size === d.operations.length, {
     message: "at most one operation of each kind per commit",
   })
-  .refine(
-    (d) =>
-      !(
-        d.metadata?.unitCode !== undefined && d.operations.some((o) => o.kind === "swap_unit_code")
-      ),
-    { message: "unitCode cannot be edited while a code swap is staged" },
-  )
+  .refine((d) => !(d.metadata?.unitCode && d.operations.some((o) => o.kind === "swap_unit_code")), {
+    message: "unitCode cannot be edited while a code swap is staged",
+  })
   .refine(
     (d) =>
       !(
@@ -166,14 +163,14 @@ export const commitUnitSchema = z
 
 export const createContributionLogSchema = z.object({
   unitId: z.string().uuid("unitId must be a valid UUID"),
-  productId: z.string().uuid().optional().nullable(),
-  productName: z.string().optional().nullable(),
+  productId: uuidOpt,
+  productName: strOpt,
   operationType: z.enum(CONTRIBUTION_OPERATION_TYPES, {
     message: `operationType must be one of: ${CONTRIBUTION_OPERATION_TYPES.join(", ")}`,
   }),
   amountCents: z.number().int("amountCents must be an integer"),
-  balanceAfterCents: z.number().int().optional().nullable(),
-  pnlCents: z.number().int().optional().nullable(),
+  balanceAfterCents: intOpt,
+  pnlCents: intOpt,
   operationDate: isoDateStr("operationDate"),
   note: z.string().max(1000).optional().nullable(),
   source: z.enum(CONTRIBUTION_SOURCES).default("manual"),

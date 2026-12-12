@@ -117,6 +117,8 @@ const parseOr400 = <T>(schema: z.ZodType<T>, raw: unknown, code = "invalid_query
 const nowIso = () => new Date().toISOString();
 const result = (c: C, data: unknown, meta: Row = {}, status: 200 | 201 = 200) =>
   c.json({ data, meta: { requestId: requestId(c), ...meta } }, status);
+const revResult = (c: C, data: unknown, revision: number, extra: Row = {}) =>
+  result(c, data, { dataRevision: revision, asOf: nowIso(), ...extra });
 
 function requireScopes(c: C, scopes: readonly string[]) {
   const missing = scopes.filter((scope) => !principal(c).scopes.includes(scope as ApiScope));
@@ -420,6 +422,19 @@ const versionPrecondition = (
   params: [owner, id, version],
 });
 
+const verPlan = (
+  statements: Sql[],
+  precondition: Sql | undefined,
+  id: string,
+  version: number,
+  status: 200 | 201 = 200,
+): Plan => ({
+  statements,
+  ...(precondition ? { precondition } : {}),
+  data: { id, version: version + 1, affected: 1 },
+  status,
+});
+
 // ── Query Schemas (shared between handlers and OpenAPI) ──
 
 const pageShape = {
@@ -674,14 +689,12 @@ async function list(
   const all = read.results[0] ?? [];
   const rows = all.slice(0, limit);
   const hasMore = all.length > limit;
-  return result(c, rows.map(wire), {
+  return revResult(c, rows.map(wire), read.revision, {
     returned: rows.length,
     hasMore,
     nextCursor: hasMore
       ? encodeCursor(JSON.stringify({ binding, revision: read.revision, id: rows.at(-1)?.id }))
       : null,
-    dataRevision: read.revision,
-    asOf: nowIso(),
     filters: normalized,
     ...(query.total === "true" ? { total: read.results[1]?.[0]?.total } : {}),
   });
@@ -792,12 +805,13 @@ async function save(
             ...guardArgs,
           ],
         });
-      return {
+      return verPlan(
         statements,
-        ...(update ? { precondition: versionPrecondition(resource, p.owner, id, version) } : {}),
-        data: { id, version: version + 1, affected: 1 },
-        status: update ? 200 : 201,
-      };
+        update ? versionPrecondition(resource, p.owner, id, version) : undefined,
+        id,
+        version,
+        update ? 200 : 201,
+      );
     });
   try {
     return await execute();
@@ -856,26 +870,18 @@ async function remove(c: C, resource: ApiResource): Promise<Response> {
       }
     }
     const sec = Math.floor(Date.now() / 1000);
-    const statements: Sql[] =
+    const statements: Sql[] = [
       resource === "contribution-logs"
-        ? [
-            {
-              sql: "UPDATE contribution_logs SET deleted_at=?,updated_at=? WHERE id=? AND user_id=? AND $GUARD",
-              params: [sec, sec, id, p.owner, ...guardArgs],
-            },
-          ]
-        : [
-            {
-              sql: `DELETE FROM ${resources[resource].table} WHERE id=? AND user_id=? AND $GUARD`,
-              params: [id, p.owner, ...guardArgs],
-            },
-          ];
-    return {
-      statements,
-      precondition,
-      data: { id, version: version + 1, affected: 1 },
-      status: 200,
-    };
+        ? {
+            sql: "UPDATE contribution_logs SET deleted_at=?,updated_at=? WHERE id=? AND user_id=? AND $GUARD",
+            params: [sec, sec, id, p.owner, ...guardArgs],
+          }
+        : {
+            sql: `DELETE FROM ${resources[resource].table} WHERE id=? AND user_id=? AND $GUARD`,
+            params: [id, p.owner, ...guardArgs],
+          },
+    ];
+    return verPlan(statements, precondition, id, version);
   });
 }
 
@@ -908,10 +914,8 @@ async function aggregate(c: C, resource: "transactions" | "transfers"): Promise<
   const rows = read.results[0] ?? [];
   if (rows.length > 500) throw new ApiError(400, "aggregate_too_many_groups");
   assertSafe(rows);
-  return result(c, rows.map(wire), {
-    dataRevision: read.revision,
+  return revResult(c, rows.map(wire), read.revision, {
     returned: rows.length,
-    asOf: nowIso(),
     filters: f.query,
     groupBy: grouping,
     overlapping: grouping === "tag",
@@ -1058,8 +1062,8 @@ function registerResources(app: Hono<AppEnv>, human = false) {
       );
       if (!financialPreferencesSchema.safeParse(data).success)
         throw new ApiError(400, "invalid_preferences");
-      return {
-        statements: [
+      return verPlan(
+        [
           rowStatement(
             "financial_preferences",
             p.owner,
@@ -1070,15 +1074,15 @@ function registerResources(app: Hono<AppEnv>, human = false) {
             !!exists,
           ),
         ],
-        precondition: exists
+        exists
           ? versionPrecondition("financial-preferences", p.owner, p.owner, version)
           : {
               sql: "?=0 AND NOT EXISTS(SELECT 1 FROM financial_preferences WHERE user_id=?)",
               params: [version, p.owner],
             },
-        data: { id: p.owner, version: version + 1, affected: 1 },
-        status: 200,
-      };
+        p.owner,
+        version,
+      );
     });
   };
   api.put("/financial-preferences", savePreferences);
@@ -1089,8 +1093,8 @@ function registerResources(app: Hono<AppEnv>, human = false) {
     return mutate(c, "financial-preferences", null, async () => {
       const p = principal(c);
       await owned(db(c), "financial-preferences", p.owner, p.owner);
-      return {
-        statements: [
+      return verPlan(
+        [
           rowStatement(
             "financial_preferences",
             p.owner,
@@ -1101,10 +1105,10 @@ function registerResources(app: Hono<AppEnv>, human = false) {
             true,
           ),
         ],
-        precondition: versionPrecondition("financial-preferences", p.owner, p.owner, version),
-        data: { id: p.owner, version: version + 1, affected: 1 },
-        status: 200,
-      };
+        versionPrecondition("financial-preferences", p.owner, p.owner, version),
+        p.owner,
+        version,
+      );
     });
   });
 }
@@ -1112,7 +1116,7 @@ function registerResources(app: Hono<AppEnv>, human = false) {
 async function balancesHandler(c: C) {
   requireScopes(c, BALANCE_READ_SCOPES);
   const { items, revision } = await queryAccountBalances(db(c), principal(c).owner, c.req.query());
-  return result(c, items, { dataRevision: revision, asOf: nowIso() });
+  return revResult(c, items, revision);
 }
 
 async function balanceSheetHandler(c: C) {
@@ -1122,7 +1126,7 @@ async function balanceSheetHandler(c: C) {
     principal(c).owner,
     c.req.query(),
   );
-  return result(c, summaries, { dataRevision: revision, asOf: nowIso(), queryAsOf });
+  return revResult(c, summaries, revision, { queryAsOf });
 }
 
 async function reconcileHandler(c: C) {
@@ -1192,19 +1196,23 @@ export function createHumanApi() {
     ]);
     return result(c, { ...keyInfo(row), token }, {}, 201);
   });
+  const ownKey = async (c: C) => {
+    const id = c.req.param("id") as string;
+    const owner = principal(c).owner;
+    const row = await q1(
+      c,
+      "SELECT id,paused_at,revoked_at FROM api_keys WHERE owner_id=? AND id=?",
+      owner,
+      id,
+    ).first<Row>();
+    if (!row) throw new ApiError(404, "not_found");
+    return { id, owner, row };
+  };
   for (const action of ["pause", "resume"] as const)
     app.post(`/api-keys/:id/${action}`, async (c) => {
-      const id = c.req.param("id");
-      const owner = principal(c).owner;
-      const existing = await q1(
-        c,
-        "SELECT id,paused_at,revoked_at FROM api_keys WHERE owner_id=? AND id=?",
-        owner,
-        id,
-      ).first<Row>();
-      if (!existing) throw new ApiError(404, "not_found");
-      if (existing.revoked_at != null) throw new ApiError(409, "key_revoked");
-      const ts = action === "pause" ? Number(existing.paused_at ?? Date.now()) : null;
+      const { id, owner, row } = await ownKey(c);
+      if (row.revoked_at != null) throw new ApiError(409, "key_revoked");
+      const ts = action === "pause" ? Number(row.paused_at ?? Date.now()) : null;
       await db(c).batch([
         q1(c, "UPDATE api_keys SET paused_at=? WHERE owner_id=? AND id=?", ts, owner, id),
         auditKey(c, id, `api-keys.${action}`),
@@ -1216,22 +1224,13 @@ export function createHumanApi() {
       });
     });
   app.delete("/api-keys/:id", async (c) => {
-    const id = c.req.param("id");
-    if (
-      !(await q1(
-        c,
-        "SELECT id FROM api_keys WHERE owner_id=? AND id=?",
-        principal(c).owner,
-        id,
-      ).first())
-    )
-      throw new ApiError(404, "not_found");
+    const { id, owner } = await ownKey(c);
     await db(c).batch([
       q1(
         c,
         "UPDATE api_keys SET revoked_at=coalesce(revoked_at,?) WHERE owner_id=? AND id=?",
         Date.now(),
-        principal(c).owner,
+        owner,
         id,
       ),
       auditKey(c, id, "api-keys.revoke"),
@@ -1287,90 +1286,81 @@ const instructions = {
 function operationFor(method: string, path: string): Operation {
   const parts = path.split("/").filter(Boolean);
   const resource = parts[0] as ApiResource;
+  const op = (
+    scopes: readonly string[],
+    query?: z.ZodType,
+    extra: Partial<Operation> = {},
+  ): Operation => ({ scopes, ...(query ? { query } : {}), ...extra });
   const specials: Record<string, Operation> = {
     "/openapi.json": { scopes: [], public: true },
     "/instructions": { scopes: [], public: true },
     "/me": { scopes: [] },
     "/capabilities": { scopes: [] },
-    "/summaries/cash-flow": {
-      scopes: ["transactions:read", "transfers:read"],
-      query: cashFlowQuerySchema,
-    },
-    "/summaries/yearly": { scopes: ["transactions:read"], query: yearlySummaryQuerySchema },
-    "/summaries/categories": { scopes: ["transactions:read"], query: categorySummaryQuerySchema },
-    "/summaries/accounts": { scopes: ["transactions:read"], query: yearlySummaryQuerySchema },
-    "/summaries/flow": { scopes: ["transactions:read"], query: yearlySummaryQuerySchema },
-    "/summaries/financial-health": {
-      scopes: ["transactions:read", "financial-preferences:read"],
-      query: yearlySummaryQuerySchema,
-    },
-    "/summaries/liquidity": { scopes: PORTFOLIO_SCOPES, query: liquiditySummaryQuerySchema },
-    "/summaries/quality": { scopes: BALANCE_READ_SCOPES, query: qualitySummaryQuerySchema },
-    "/summaries/contribution-logs": {
-      scopes: ["contribution-logs:read"],
-      query: contributionLogSummaryQuerySchema,
-    },
-    "/summaries/portfolio": { scopes: PORTFOLIO_SCOPES, query: portfolioQuerySchema },
-    "/data/export": {
-      scopes: EXPORT_SCOPES,
+    "/summaries/cash-flow": op(["transactions:read", "transfers:read"], cashFlowQuerySchema),
+    "/summaries/yearly": op(["transactions:read"], yearlySummaryQuerySchema),
+    "/summaries/categories": op(["transactions:read"], categorySummaryQuerySchema),
+    "/summaries/accounts": op(["transactions:read"], yearlySummaryQuerySchema),
+    "/summaries/flow": op(["transactions:read"], yearlySummaryQuerySchema),
+    "/summaries/financial-health": op(
+      ["transactions:read", "financial-preferences:read"],
+      yearlySummaryQuerySchema,
+    ),
+    "/summaries/liquidity": op(PORTFOLIO_SCOPES, liquiditySummaryQuerySchema),
+    "/summaries/quality": op(BALANCE_READ_SCOPES, qualitySummaryQuerySchema),
+    "/summaries/contribution-logs": op(
+      ["contribution-logs:read"],
+      contributionLogSummaryQuerySchema,
+    ),
+    "/summaries/portfolio": op(PORTFOLIO_SCOPES, portfolioQuerySchema),
+    "/data/export": op(EXPORT_SCOPES, undefined, {
       conditional:
         "Structured owner snapshot of transactions, transfers, products, and units. Never returns API key digests, secrets, or site settings.",
-    },
-    "/products/:id/portfolio": { scopes: PORTFOLIO_SCOPES, query: portfolioQuerySchema },
-    "/accounts/balances": { scopes: BALANCE_READ_SCOPES, query: balancesQuerySchema },
-    "/summaries/balance-sheet": {
-      scopes: BALANCE_READ_SCOPES,
-      query: balanceSheetQuerySchema,
+    }),
+    "/products/:id/portfolio": op(PORTFOLIO_SCOPES, portfolioQuerySchema),
+    "/accounts/balances": op(BALANCE_READ_SCOPES, balancesQuerySchema),
+    "/summaries/balance-sheet": op(BALANCE_READ_SCOPES, balanceSheetQuerySchema, {
       conditional:
         "Per-currency balance sheet (no implicit FX). Negative balances are counted as liabilities (non-negative magnitude) and netWorthCents = totalAssetsCents - totalLiabilitiesCents. Archived accounts and includeInNetWorth=false accounts are excluded from netWorthCents; isUnitMirrored is orthogonal and summarized separately.",
-    },
-    "/accounts/reconcile": {
-      scopes: [
-        "balance-anchors:write",
-        "balance-anchors:read",
-        "transactions:read",
-        "transfers:read",
-      ],
-      body: reconcileAccountSchema,
-      conditional:
-        "mode=adjust_and_anchor also requires transactions:write. Recomputes balance asOf date, optionally inserts an atomic adjustment transaction (余额调整 / 投资收入|系统支出 / 对账收入|对账支出), and upserts the balance anchor for that date.",
-    },
-    "/recurring-expenses/occurrences": {
-      scopes: ["recurring-expenses:read"],
-      query: occurrencesQuerySchema,
+    }),
+    "/accounts/reconcile": op(
+      ["balance-anchors:write", "balance-anchors:read", "transactions:read", "transfers:read"],
+      undefined,
+      {
+        body: reconcileAccountSchema,
+        conditional:
+          "mode=adjust_and_anchor also requires transactions:write. Recomputes balance asOf date, optionally inserts an atomic adjustment transaction (余额调整 / 投资收入|系统支出 / 对账收入|对账支出), and upserts the balance anchor for that date.",
+      },
+    ),
+    "/recurring-expenses/occurrences": op(["recurring-expenses:read"], occurrencesQuerySchema, {
       conditional: "includeCategories=true also requires expense-categories:read",
-    },
-    "/metadata": {
-      scopes: [],
-      query: metadataQuerySchema,
+    }),
+    "/metadata": op([], metadataQuerySchema, {
       conditional:
         "Allowed sources: transactions, transfers, account-classifications, balance-anchors (comma-separated, unique). When omitted, defaults to all allowed sources the key has :read scope for. Every selected source requires its :read scope; maximum 500 distinct values per independent facet; categoryPaths are [primary,secondary,tertiary] arrays; no truncation.",
-    },
-    "/audit-events": { scopes: ["audit:read"], query: auditQuerySchema },
-    "/units/:id/preflight": { scopes: PORTFOLIO_SCOPES },
-    "/units/:id/commit": {
-      scopes: ["units:commit"],
+    }),
+    "/audit-events": op(["audit:read"], auditQuerySchema),
+    "/units/:id/preflight": op(PORTFOLIO_SCOPES),
+    "/units/:id/commit": op(["units:commit"], undefined, {
       body: commitUnitSchema.strict(),
       precondition: true,
-    },
-    "/contribution-logs/:id/restore": { scopes: ["contribution-logs:write"], precondition: true },
-    "/recurring-expenses/:id/state": {
-      scopes: ["recurring-expenses:write"],
+    }),
+    "/contribution-logs/:id/restore": op(["contribution-logs:write"], undefined, {
+      precondition: true,
+    }),
+    "/recurring-expenses/:id/state": op(["recurring-expenses:write"], undefined, {
       body: recurringStateSchema,
       precondition: true,
-    },
-    "/ledger-replacements/preview": {
-      scopes: ["data:replace"],
+    }),
+    "/ledger-replacements/preview": op(["data:replace"], undefined, {
       body: replacementSchema,
       conditional:
         "Each selected ledger requires its read, write and delete scopes; preview writes nothing.",
-    },
-    "/ledger-replacements": {
-      scopes: ["data:replace"],
+    }),
+    "/ledger-replacements": op(["data:replace"], undefined, {
       body: replacementSchema,
       conditional:
         "Each selected ledger requires its read, write and delete scopes; digest and expectedDataRevision must match preview.",
-    },
+    }),
   };
   if (specials[path]) return specials[path];
   if (parts[1] === "aggregate" && (resource === "transactions" || resource === "transfers"))
@@ -1390,12 +1380,12 @@ function operationFor(method: string, path: string): Operation {
   const schema = resources[resource]?.schema;
   if (!schema) throw new Error(`Undocumented API route ${method} ${path}`);
   const action = method === "GET" ? "read" : method === "DELETE" ? "delete" : "write";
-  const op: Operation = { scopes: [`${resource}:${action}`] };
+  const resOp: Operation = { scopes: [`${resource}:${action}`] };
   if (method === "GET" && parts.length === 1 && resource !== "financial-preferences")
-    op.query = listQuerySchemas[resource];
+    resOp.query = listQuerySchemas[resource];
   if (method === "PATCH" || method === "PUT" || method === "POST")
-    op.body = method === "PATCH" ? patchSchema(schema) : schema;
-  if (method === "PATCH" || method === "PUT" || method === "DELETE") op.precondition = true;
+    resOp.body = method === "PATCH" ? patchSchema(schema) : schema;
+  if (method === "PATCH" || method === "PUT" || method === "DELETE") resOp.precondition = true;
   const notes: Record<string, string> = {
     "analyses:write":
       "Every evidence family requires its read scope, and all referenced IDs must belong to the same owner. externalId is immutable after creation, including null.",
@@ -1406,8 +1396,8 @@ function operationFor(method: string, path: string): Operation {
       "Detaching referenced rules also requires recurring-expenses:write.",
   };
   const conditional = notes[`${resource}:${method}`] ?? notes[`${resource}:${action}`];
-  if (conditional) op.conditional = conditional;
-  return op;
+  if (conditional) resOp.conditional = conditional;
+  return resOp;
 }
 
 function enforceMethod(app: Hono<AppEnv>, c: C) {
@@ -1451,6 +1441,13 @@ function documented(app: Hono<AppEnv>) {
 function openapi(app: Hono<AppEnv>) {
   const paths: Row = {};
   const toSchema = (s: z.ZodType) => z.toJSONSchema(s, { unrepresentable: "any", io: "input" });
+  const hdr = (name: string, pattern: string, description: string): Row => ({
+    name,
+    in: "header",
+    required: true,
+    schema: { type: "string", pattern },
+    description,
+  });
   const envelopeSchema = {
     type: "object",
     required: ["data", "meta"],
@@ -1504,21 +1501,17 @@ function openapi(app: Hono<AppEnv>) {
     }
     const write = method !== "get" && path !== "/ledger-replacements/preview";
     if (write)
-      parameters.push({
-        name: "Idempotency-Key",
-        in: "header",
-        required: true,
-        schema: { type: "string", pattern: "^[A-Za-z0-9._:-]{1,128}$" },
-        description: "Identical requests replay for seven days; changed input conflicts.",
-      });
+      parameters.push(
+        hdr(
+          "Idempotency-Key",
+          "^[A-Za-z0-9._:-]{1,128}$",
+          "Identical requests replay for seven days; changed input conflicts.",
+        ),
+      );
     if (op.precondition)
-      parameters.push({
-        name: "If-Match",
-        in: "header",
-        required: true,
-        schema: { type: "string", pattern: '^"(0|[1-9][0-9]*)"$' },
-        description: "Current quoted integer resource version.",
-      });
+      parameters.push(
+        hdr("If-Match", '^"(0|[1-9][0-9]*)"$', "Current quoted integer resource version."),
+      );
     const success =
       method === "post" &&
       !/(\/commit|\/state$|\/restore$|\/reconcile$|ledger-replacements)/.test(path)
@@ -1553,6 +1546,7 @@ function openapi(app: Hono<AppEnv>) {
       },
     };
   }
+  const strProp = { type: "string" };
   return {
     openapi: "3.1.0",
     info: { title: "Noheir API", version: "1" },
@@ -1565,11 +1559,11 @@ function openapi(app: Hono<AppEnv>) {
           type: "object",
           required: ["type", "title", "status", "code", "requestId"],
           properties: {
-            type: { type: "string" },
-            title: { type: "string" },
+            type: strProp,
+            title: strProp,
             status: { type: "integer" },
-            code: { type: "string" },
-            requestId: { type: "string" },
+            code: strProp,
+            requestId: strProp,
             errors: {},
           },
         },
@@ -1591,31 +1585,31 @@ type MetadataSource = (typeof METADATA_SOURCES)[number];
 const METADATA_FACETS = ["years", "currencies", "accounts", "categoryPaths", "tags"] as const;
 type MetadataFacet = (typeof METADATA_FACETS)[number];
 
+const fq = (table: string, expr: string, join = "") =>
+  `SELECT DISTINCT ${expr} value FROM ${table}${join} WHERE user_id=?`;
 const FACET_SQL: Record<MetadataSource, Partial<Record<MetadataFacet, string>>> = {
   transactions: {
-    years: "SELECT DISTINCT year value FROM transactions WHERE user_id=?",
-    currencies: "SELECT DISTINCT currency value FROM transactions WHERE user_id=?",
-    accounts: "SELECT DISTINCT account value FROM transactions WHERE user_id=?",
-    categoryPaths:
-      "SELECT DISTINCT json_array(primary_category,secondary_category,tertiary_category) value FROM transactions WHERE user_id=?",
-    tags: "SELECT DISTINCT j.value value FROM transactions JOIN json_each(tags) j WHERE user_id=?",
+    years: fq("transactions", "year"),
+    currencies: fq("transactions", "currency"),
+    accounts: fq("transactions", "account"),
+    categoryPaths: fq(
+      "transactions",
+      "json_array(primary_category,secondary_category,tertiary_category)",
+    ),
+    tags: fq("transactions", "j.value", " JOIN json_each(tags) j"),
   },
   transfers: {
-    years: "SELECT DISTINCT year value FROM transfers WHERE user_id=?",
-    currencies: "SELECT DISTINCT currency value FROM transfers WHERE user_id=?",
-    accounts: "SELECT DISTINCT account value FROM transfers WHERE user_id=?",
-    categoryPaths:
-      "SELECT DISTINCT json_array(primary_category,secondary_category,null) value FROM transfers WHERE user_id=?",
-    tags: "SELECT DISTINCT j.value value FROM transfers JOIN json_each(tags) j WHERE user_id=?",
+    years: fq("transfers", "year"),
+    currencies: fq("transfers", "currency"),
+    accounts: fq("transfers", "account"),
+    categoryPaths: fq("transfers", "json_array(primary_category,secondary_category,null)"),
+    tags: fq("transfers", "j.value", " JOIN json_each(tags) j"),
   },
-  "account-classifications": {
-    accounts: "SELECT DISTINCT account_name value FROM account_classifications WHERE user_id=?",
-  },
+  "account-classifications": { accounts: fq("account_classifications", "account_name") },
   "balance-anchors": {
-    years:
-      "SELECT DISTINCT CAST(substr(date,1,4) AS INTEGER) value FROM balance_anchors WHERE user_id=?",
-    currencies: "SELECT DISTINCT currency value FROM balance_anchors WHERE user_id=?",
-    accounts: "SELECT DISTINCT account_name value FROM balance_anchors WHERE user_id=?",
+    years: fq("balance_anchors", "CAST(substr(date,1,4) AS INTEGER)"),
+    currencies: fq("balance_anchors", "currency"),
+    accounts: fq("balance_anchors", "account_name"),
   },
 };
 
@@ -1655,15 +1649,13 @@ async function auditEventsHandler(c: C) {
   const rows = read.results[1] ?? [];
   const data = rows.slice(0, q.limit);
   const hasMore = rows.length > data.length;
-  return result(c, data.map(wire), {
+  return revResult(c, data.map(wire), read.revision, {
     returned: data.length,
     hasMore,
     nextCursor: hasMore
       ? encodeCursor(JSON.stringify({ binding, id: data.at(-1)?.id, revision }))
       : null,
     auditRevision: revision,
-    dataRevision: read.revision,
-    asOf: nowIso(),
   });
 }
 
@@ -1693,13 +1685,13 @@ function registerQueries(app: Hono<AppEnv>) {
       },
     ]);
     assertSafe(read.results.flat());
-    return result(
+    return revResult(
       c,
       {
         transactions: (read.results[0] ?? []).map(wire),
         transfers: (read.results[1] ?? []).map(wire),
       },
-      { dataRevision: read.revision, asOf: nowIso() },
+      read.revision,
     );
   });
 
@@ -1745,11 +1737,7 @@ function registerQueries(app: Hono<AppEnv>) {
         row.available_date_override as string | null,
       ),
     }));
-    return result(c, holdings, {
-      returned: holdings.length,
-      dataRevision: read.revision,
-      asOf: nowIso(),
-    });
+    return revResult(c, holdings, read.revision, { returned: holdings.length });
   };
   api.get("/summaries/portfolio", portfolio);
   api.get("/products/:id/portfolio", portfolio);
@@ -1788,11 +1776,7 @@ function registerQueries(app: Hono<AppEnv>) {
       })),
     );
     if (occurrences.length > 5000) throw new ApiError(400, "occurrences_too_many_results");
-    return result(c, occurrences, {
-      returned: occurrences.length,
-      dataRevision: read.revision,
-      asOf: nowIso(),
-    });
+    return revResult(c, occurrences, read.revision, { returned: occurrences.length });
   });
 
   api.get("/metadata", async (c) => {
@@ -1848,12 +1832,12 @@ function registerQueries(app: Hono<AppEnv>) {
           .map((r) => (q.facet === "categoryPaths" ? JSON.parse(String(r.value)) : r.value)),
       ]),
     );
-    return result(c, Object.fromEntries(METADATA_FACETS.map((f) => [f, byFacet.get(f) ?? []])), {
-      dataRevision: read.revision,
-      asOf: nowIso(),
-      sources,
-      limitPerFacet: 500,
-    });
+    return revResult(
+      c,
+      Object.fromEntries(METADATA_FACETS.map((f) => [f, byFacet.get(f) ?? []])),
+      read.revision,
+      { sources, limitPerFacet: 500 },
+    );
   });
 
   const revGet = (path: string, fn: (c: C, d1: D1Database, owner: string) => Promise<Row>) =>
@@ -1861,7 +1845,7 @@ function registerQueries(app: Hono<AppEnv>) {
       const { value, revision } = await withRevision(db(c), principal(c).owner, () =>
         fn(c, db(c), principal(c).owner),
       );
-      return result(c, value, { dataRevision: revision, asOf: nowIso() });
+      return revResult(c, value, revision);
     });
   const yearSummary = (
     path: string,
@@ -1974,7 +1958,7 @@ function registerQueries(app: Hono<AppEnv>) {
       },
     ]);
     const stats = read.results[0]?.[0] ?? {};
-    return result(
+    return revResult(
       c,
       {
         year: q.year ?? null,
@@ -1989,7 +1973,7 @@ function registerQueries(app: Hono<AppEnv>) {
           currency: String(r.currency),
         })),
       },
-      { dataRevision: read.revision, asOf: nowIso() },
+      read.revision,
     );
   });
   revGet("/summaries/contribution-logs", (c, d1, owner) => {
@@ -2025,14 +2009,26 @@ function buildReplacementInsert(
 
 function registerOperations(app: Hono<AppEnv>) {
   const api = documented(app);
-  for (const resource of ["transactions", "transfers"] as const)
+  for (const resource of [
+    "transactions",
+    "transfers",
+    "account-classifications",
+    "balance-anchors",
+  ] as const) {
+    const isColl = resource === "account-classifications" || resource === "balance-anchors";
     api.post(`/${resource}/batch`, async (c) => {
       const body = parseOr400(
-        z.strictObject({ items: z.array(z.unknown()).min(1).max(100) }),
+        z.strictObject({
+          items: z
+            .array(z.unknown())
+            .min(1)
+            .max(isColl ? 200 : 100),
+        }),
         await json(c),
         "invalid_batch",
       );
       const items = body.items.map((item) => validated(resource, item));
+      if (isColl) return upsertCollection(c, resource, items, null);
       return mutate(c, resource, items, async () => {
         const p = principal(c);
         const now = Date.now();
@@ -2053,21 +2049,7 @@ function registerOperations(app: Hono<AppEnv>) {
         };
       });
     });
-
-  for (const resource of ["account-classifications", "balance-anchors"] as const)
-    api.post(`/${resource}/batch`, async (c) => {
-      const body = parseOr400(
-        z.strictObject({ items: z.array(z.unknown()).min(1).max(200) }),
-        await json(c),
-        "invalid_batch",
-      );
-      return upsertCollection(
-        c,
-        resource,
-        body.items.map((item) => validated(resource, item)),
-        null,
-      );
-    });
+  }
 
   api.post("/accounts/reconcile", reconcileHandler);
   api.post("/contribution-logs/:id/restore", restoreLog);
@@ -2328,12 +2310,7 @@ export async function commit(c: C, provided?: unknown): Promise<Response> {
     precondition.params.push(...first.params.slice(setParameters));
     first.sql += " AND $GUARD";
     first.params.push(...guardArgs);
-    return {
-      statements,
-      precondition,
-      data: { id, version: version + 1, affected: 1 },
-      status: 200,
-    };
+    return verPlan(statements, precondition, id, version);
   });
 }
 
@@ -2345,17 +2322,17 @@ export async function restoreLog(c: C): Promise<Response> {
     const id = c.req.param("id") as string;
     const row = await owned(db(c), "contribution-logs", p.owner, id);
     if (row.deleted_at == null) throw new ApiError(409, "log_not_deleted");
-    return {
-      statements: [
+    return verPlan(
+      [
         {
           sql: "UPDATE contribution_logs SET deleted_at=NULL,updated_at=? WHERE user_id=? AND id=? AND $GUARD",
           params: [Math.floor(Date.now() / 1000), p.owner, id, ...guardArgs],
         },
       ],
-      precondition: versionPrecondition("contribution-logs", p.owner, id, version),
-      data: { id, version: version + 1, affected: 1 },
-      status: 200,
-    };
+      versionPrecondition("contribution-logs", p.owner, id, version),
+      id,
+      version,
+    );
   });
 }
 
@@ -2370,8 +2347,8 @@ export async function changeRecurringState(c: C): Promise<Response> {
     if (!isRecurringStatus(String(row.status))) throw new ApiError(409, "invalid_status");
     const patch = patchForTransition(data.transition, row.status as "active" | "paused" | "ended");
     if (!patch.ok) throw new ApiError(409, "invalid_transition");
-    return {
-      statements: [
+    return verPlan(
+      [
         rowStatement(
           "recurring_expenses",
           id,
@@ -2386,10 +2363,10 @@ export async function changeRecurringState(c: C): Promise<Response> {
           true,
         ),
       ],
-      precondition: versionPrecondition("recurring-expenses", p.owner, id, version),
-      data: { id, version: version + 1, affected: 1 },
-      status: 200,
-    };
+      versionPrecondition("recurring-expenses", p.owner, id, version),
+      id,
+      version,
+    );
   });
 }
 
@@ -2418,12 +2395,10 @@ async function respondBrowserOwned(
 
 export async function browserSave(c: C, resource: ApiResource, update = false): Promise<Response> {
   let input = (await json(c)) as Row;
-  if (resource === "contribution-logs") {
-    const { source: _, productName: __, ...rest } = input;
-    void _;
-    void __;
-    input = rest;
-  }
+  if (resource === "contribution-logs")
+    input = Object.fromEntries(
+      Object.entries(input).filter(([k]) => k !== "source" && k !== "productName"),
+    );
   let res: Response;
   if (resource === "units" && update) {
     const parsed = updateUnitSchema.safeParse(input);
@@ -2438,9 +2413,7 @@ export async function browserSave(c: C, resource: ApiResource, update = false): 
         ? { metadata: { ...metadata, ...(note !== undefined ? { unitNote: note } : {}) } }
         : {}),
     });
-  } else {
-    res = await save(c, resource, update, input);
-  }
+  } else res = await save(c, resource, update, input);
   if (!res.ok) return res;
   const { data } = (await res.json()) as { data: { id: string } };
   return respondBrowserOwned(c, resource, res, data.id, update ? 200 : 201);
