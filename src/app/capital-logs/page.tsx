@@ -2,13 +2,7 @@ import { Button } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import {
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@nocoo/basalt/components/table";
+import { TableBody, TableCell, TableRow } from "@nocoo/basalt/components/table";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -32,6 +26,7 @@ import {
   PageTitle,
   SectionCard,
   SelectField,
+  TableHeads,
   TableScroll,
   useRunAction,
 } from "@/components/shared/ui-primitives";
@@ -244,27 +239,19 @@ export default function CapitalLogsPage() {
           <Empty title="暂无记录" description="调整筛选条件或点击右上角新增投入记录" />
         ) : (
           <TableScroll>
-            <TableHeader>
-              <TableRow>
-                {(
-                  [
-                    [CAPITAL_TABLE_COLUMNS.date, "日期"],
-                    [CAPITAL_TABLE_COLUMNS.operationType, "类型"],
-                    [CAPITAL_TABLE_COLUMNS.amount, "金额"],
-                    [CAPITAL_TABLE_COLUMNS.pnl, "收益"],
-                    [CAPITAL_TABLE_COLUMNS.unitCode, "资金单元"],
-                    [CAPITAL_TABLE_COLUMNS.product, "产品"],
-                    [CAPITAL_TABLE_COLUMNS.source, "来源"],
-                    [CAPITAL_TABLE_COLUMNS.note, "备注"],
-                    [CAPITAL_TABLE_COLUMNS.actions, "操作"],
-                  ] as const
-                ).map(([cls, label]) => (
-                  <TableHead key={label} className={cls}>
-                    {label}
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
+            <TableHeads
+              cols={[
+                ["日期", CAPITAL_TABLE_COLUMNS.date],
+                ["类型", CAPITAL_TABLE_COLUMNS.operationType],
+                ["金额", CAPITAL_TABLE_COLUMNS.amount],
+                ["收益", CAPITAL_TABLE_COLUMNS.pnl],
+                ["资金单元", CAPITAL_TABLE_COLUMNS.unitCode],
+                ["产品", CAPITAL_TABLE_COLUMNS.product],
+                ["来源", CAPITAL_TABLE_COLUMNS.source],
+                ["备注", CAPITAL_TABLE_COLUMNS.note],
+                ["操作", CAPITAL_TABLE_COLUMNS.actions],
+              ]}
+            />
             <TableBody>
               {filteredLogs.map((log) => {
                 const op = getOp(log.operationType);

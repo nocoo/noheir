@@ -1,36 +1,17 @@
 import { LayerCard } from "@nocoo/basalt";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import {
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@nocoo/basalt/components/table";
 import { List, Percent, PiggyBank, TrendingDown, TrendingUp } from "@nocoo/basalt/icons";
 import { useLoaderData } from "react-router";
-import {
-  Bar,
-  CartesianGrid,
-  ComposedChart,
-  Legend,
-  Line,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { LabelBadge } from "@/components/shared/colored-badge";
+import { Bar, Line, ReferenceLine } from "recharts";
 import { StatRow } from "@/components/shared/stat-card";
-import { ChartTip, SectionCard, TableScroll } from "@/components/shared/ui-primitives";
+import { SavingsComposedChart, TopTransactionsTable } from "@/components/shared/transaction-charts";
+import { SectionCard } from "@/components/shared/ui-primitives";
 import { buildSavingsRate } from "@/domain/dashboard/metrics";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";
 import { chart } from "@/lib/palette";
 import { toDomainTransaction } from "@/lib/transaction-mappers";
-import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";
 import { resolveSelectedYear, summaryToMonthlyData } from "./loader-helpers";
 
@@ -117,132 +98,66 @@ export default function OverviewPage() {
         }
         className="col-span-full"
       >
-        <div className="h-[400px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={displayData}>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
-              <XAxis
-                dataKey="month"
-                tick={{ fontSize: 12 }}
-                className="text-basalt-muted-foreground"
-              />
-              <YAxis
-                yAxisId="left"
-                tick={{ fontSize: 12 }}
-                className="text-basalt-muted-foreground"
-                tickFormatter={formatCurrencyK}
-              />
-              <YAxis
-                yAxisId="right"
-                orientation="right"
-                width={50}
-                tick={{ fontSize: 12 }}
-                className="text-basalt-muted-foreground"
-                tickFormatter={(v: number) => `${v}%`}
-                domain={[-50, 100]}
-              />
-              <Tooltip
-                content={({ active, payload, label }) =>
-                  active && payload?.length ? (
-                    <ChartTip>
-                      <p className="mb-1 font-medium">{label}</p>
-                      {payload.map((entry) => {
-                        const key = String(entry.dataKey ?? "");
-                        const val = Number(entry.value ?? 0);
-                        return key === "savingsRate" ? (
-                          <p key={key} style={{ color: chart.purple }}>
-                            储蓄率: {val.toFixed(1)}%
-                          </p>
-                        ) : (
-                          <p key={key} className="text-basalt-muted-foreground">
-                            {entry.name}: {formatCurrencyFull(val)}
-                          </p>
-                        );
-                      })}
-                      <p
-                        className="mt-1 border-t border-basalt-border/50 pt-1"
-                        style={{ color: chart.amber }}
-                      >
-                        目标储蓄率: {targetSavingsRate}%
-                      </p>
-                    </ChartTip>
-                  ) : null
-                }
-              />
-              <Legend
-                formatter={(v: string) =>
-                  ({ income: "收入", expense: "支出", savingsRate: "储蓄率" })[v] ?? v
-                }
-              />
-              <ReferenceLine
-                yAxisId="left"
-                y={avgIncome}
-                stroke="var(--color-income)"
-                strokeDasharray="5 5"
-                strokeWidth={1.5}
-                label={{
-                  value: `平均收入 ${formatCurrencyK(avgIncome)}`,
-                  fill: "var(--color-income)",
-                  fontSize: 11,
-                  position: "insideTopLeft",
-                }}
-              />
-              <ReferenceLine
-                yAxisId="left"
-                y={avgExpense}
-                stroke="var(--color-expense)"
-                strokeDasharray="5 5"
-                strokeWidth={1.5}
-                label={{
-                  value: `平均支出 ${formatCurrencyK(avgExpense)}`,
-                  fill: "var(--color-expense)",
-                  fontSize: 11,
-                  position: "insideBottomLeft",
-                }}
-              />
-              <ReferenceLine
-                yAxisId="right"
-                y={targetSavingsRate}
-                stroke={chart.amber}
-                strokeDasharray="5 5"
-                strokeWidth={2}
-                label={{
-                  value: `目标 ${targetSavingsRate}%`,
-                  fill: chart.amber,
-                  fontSize: 11,
-                  position: "insideTopRight",
-                }}
-              />
-              <Bar
-                yAxisId="left"
-                dataKey="income"
-                name="收入"
-                fill="var(--color-income)"
-                radius={[4, 4, 0, 0]}
-                isAnimationActive={false}
-              />
-              <Bar
-                yAxisId="left"
-                dataKey="expense"
-                name="支出"
-                fill="var(--color-expense)"
-                radius={[4, 4, 0, 0]}
-                isAnimationActive={false}
-              />
-              <Line
-                yAxisId="right"
-                type="monotone"
-                dataKey="savingsRate"
-                name="储蓄率"
-                stroke={chart.purple}
-                strokeWidth={2.5}
-                dot={{ fill: chart.purple, r: 3, strokeWidth: 0 }}
-                activeDot={{ r: 5, stroke: chart.purple, strokeWidth: 2 }}
-                isAnimationActive={false}
-              />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </div>
+        <SavingsComposedChart
+          data={displayData}
+          xKey="month"
+          height="h-[400px]"
+          targetSavingsRate={targetSavingsRate}
+        >
+          {(
+            [
+              [
+                avgIncome,
+                "var(--color-income)",
+                `平均收入 ${formatCurrencyK(avgIncome)}`,
+                "insideTopLeft",
+              ],
+              [
+                avgExpense,
+                "var(--color-expense)",
+                `平均支出 ${formatCurrencyK(avgExpense)}`,
+                "insideBottomLeft",
+              ],
+            ] as const
+          ).map(([y, stroke, value, position]) => (
+            <ReferenceLine
+              key={position}
+              yAxisId="left"
+              y={y}
+              stroke={stroke}
+              strokeDasharray="5 5"
+              strokeWidth={1.5}
+              label={{ value, fill: stroke, fontSize: 11, position }}
+            />
+          ))}
+          <Bar
+            yAxisId="left"
+            dataKey="income"
+            name="收入"
+            fill="var(--color-income)"
+            radius={[4, 4, 0, 0]}
+            isAnimationActive={false}
+          />
+          <Bar
+            yAxisId="left"
+            dataKey="expense"
+            name="支出"
+            fill="var(--color-expense)"
+            radius={[4, 4, 0, 0]}
+            isAnimationActive={false}
+          />
+          <Line
+            yAxisId="right"
+            type="monotone"
+            dataKey="savingsRate"
+            name="储蓄率"
+            stroke={chart.purple}
+            strokeWidth={2.5}
+            dot={{ fill: chart.purple, r: 3, strokeWidth: 0 }}
+            activeDot={{ r: 5, stroke: chart.purple, strokeWidth: 2 }}
+            isAnimationActive={false}
+          />
+        </SavingsComposedChart>
       </SectionCard>
 
       {recent.length === 0 ? (
@@ -252,62 +167,23 @@ export default function OverviewPage() {
           </LayerCard.Body>
         </LayerCard>
       ) : (
-        <SectionCard
-          title={
-            <>
-              <List className="size-4 text-basalt-primary" />
-              最近交易记录
-            </>
-          }
-        >
-          <TableScroll>
-            <TableHeader>
-              <TableRow>
-                <TableHead>日期</TableHead>
-                <TableHead>一级分类</TableHead>
-                <TableHead>二级分类</TableHead>
-                <TableHead>三级分类</TableHead>
-                <TableHead className="hidden xl:table-cell">账户</TableHead>
-                <TableHead>备注</TableHead>
-                <TableHead className="text-right">金额</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {recent.map((t) => {
-                const isIncome = t.type === "income";
-                return (
-                  <TableRow key={t.id}>
-                    <TableCell className="text-basalt-sm tabular-nums">{t.date}</TableCell>
-                    <TableCell>
-                      <LabelBadge label={t.primaryCategory} />
-                    </TableCell>
-                    <TableCell>
-                      {t.secondaryCategory && <LabelBadge label={t.secondaryCategory} />}
-                    </TableCell>
-                    <TableCell>
-                      <LabelBadge label={t.tertiaryCategory} />
-                    </TableCell>
-                    <TableCell className="hidden text-basalt-muted-foreground xl:table-cell">
-                      {t.account}
-                    </TableCell>
-                    <TableCell className="max-w-[200px] truncate text-basalt-sm text-basalt-muted-foreground">
-                      {t.note ?? "-"}
-                    </TableCell>
-                    <TableCell
-                      className={cn(
-                        "text-right font-semibold tabular-nums",
-                        isIncome ? "text-income" : "text-expense",
-                      )}
-                    >
-                      {isIncome ? "+" : "-"}
-                      {formatCurrencyFull(t.amount)}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </TableScroll>
-        </SectionCard>
+        <TopTransactionsTable
+          title="最近交易记录"
+          icon={List}
+          showRank={false}
+          signed
+          transactions={recent.map((t) => ({
+            id: t.id,
+            date: t.date,
+            primaryCategory: t.primaryCategory,
+            secondaryCategory: t.secondaryCategory,
+            tertiaryCategory: t.tertiaryCategory,
+            account: t.account,
+            description: t.note,
+            amount: t.amount,
+            type: t.type,
+          }))}
+        />
       )}
     </div>
   );

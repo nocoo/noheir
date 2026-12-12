@@ -1,10 +1,10 @@
-import { Button, SegmentControl } from "@nocoo/basalt";
+import { Field, SegmentControl } from "@nocoo/basalt";
 import { Input } from "@nocoo/basalt/components/input";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
 import * as React from "react";
 import { createRecurringExpense, updateRecurringExpense } from "@/app/actions";
-import { Field, SelectField } from "@/components/shared/ui-primitives";
+import { FormActions, SelectField } from "@/components/shared/ui-primitives";
 import { RECURRENCE_FREQUENCIES, type RecurrenceFrequency } from "@/lib/recurring-expense";
 
 export interface RecurringExpenseFormInitial {
@@ -135,24 +135,18 @@ export function RecurringExpenseForm({
       aria-label={isEdit ? "编辑周期支出" : "新建周期支出"}
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="名称" htmlFor="rx-name" error={errors.name} errorId="rx-name-error">
+        <Field label="名称" htmlFor="rx-name" error={errors.name ?? null}>
           <Input
             id="rx-name"
             maxLength={200}
             value={form.name}
             disabled={isPending}
-            aria-invalid={errors.name ? true : undefined}
             onChange={(e) => set("name", e.target.value)}
             placeholder="例如：Netflix"
             autoFocus
           />
         </Field>
-        <Field
-          label="金额 (元)"
-          htmlFor="rx-amount"
-          error={errors.amount}
-          errorId="rx-amount-error"
-        >
+        <Field label="金额 (元)" htmlFor="rx-amount" error={errors.amount ?? null}>
           <Input
             id="rx-amount"
             type="number"
@@ -161,7 +155,6 @@ export function RecurringExpenseForm({
             inputMode="decimal"
             value={form.amountText}
             disabled={isPending}
-            aria-invalid={errors.amount ? true : undefined}
             onChange={(e) => set("amountText", e.target.value)}
             placeholder="0.00"
           />
@@ -205,7 +198,7 @@ export function RecurringExpenseForm({
           }}
         />
         <div className="flex flex-wrap items-start gap-4">
-          <Field label="每隔" htmlFor="rx-freq-interval" error={errors.interval}>
+          <Field label="每隔" htmlFor="rx-freq-interval" error={errors.interval ?? null}>
             <div className="flex items-center gap-2">
               <Input
                 id="rx-freq-interval"
@@ -232,7 +225,7 @@ export function RecurringExpenseForm({
             </div>
           </Field>
           {form.frequency === "yearly" && (
-            <Field label="月份" htmlFor="rx-freq-month" error={errors.monthOfYear}>
+            <Field label="月份" htmlFor="rx-freq-month" error={errors.monthOfYear ?? null}>
               <Input
                 id="rx-freq-month"
                 type="number"
@@ -243,14 +236,13 @@ export function RecurringExpenseForm({
                 placeholder="1-12"
                 value={form.monthOfYear?.toString() ?? ""}
                 disabled={isPending}
-                aria-invalid={errors.monthOfYear ? true : undefined}
                 onChange={(e) => set("monthOfYear", parseIntInRange(e.target.value, 1, 12))}
                 className="w-24"
               />
             </Field>
           )}
           {(form.frequency === "monthly" || form.frequency === "yearly") && (
-            <Field label="日" htmlFor="rx-freq-day" error={errors.dayOfMonth}>
+            <Field label="日" htmlFor="rx-freq-day" error={errors.dayOfMonth ?? null}>
               <Input
                 id="rx-freq-day"
                 type="number"
@@ -261,7 +253,6 @@ export function RecurringExpenseForm({
                 placeholder="1-31"
                 value={form.dayOfMonth?.toString() ?? ""}
                 disabled={isPending}
-                aria-invalid={errors.dayOfMonth ? true : undefined}
                 onChange={(e) => set("dayOfMonth", parseIntInRange(e.target.value, 1, 31))}
                 className="w-24"
               />
@@ -289,17 +280,16 @@ export function RecurringExpenseForm({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {(
           [
-            ["startDate", "开始日期", "rx-start", "rx-start-error"],
-            ["endDate", "结束日期", "rx-end", "rx-end-error"],
+            ["startDate", "开始日期", "rx-start"],
+            ["endDate", "结束日期", "rx-end"],
           ] as const
-        ).map(([k, label, id, errorId]) => (
-          <Field key={k} label={label} htmlFor={id} error={errors[k]} errorId={errorId}>
+        ).map(([k, label, id]) => (
+          <Field key={k} label={label} htmlFor={id} error={errors[k] ?? null}>
             <Input
               id={id}
               type="date"
               value={form[k]}
               disabled={isPending}
-              aria-invalid={errors[k] ? true : undefined}
               onChange={(e) => set(k, e.target.value)}
             />
           </Field>
@@ -321,16 +311,12 @@ export function RecurringExpenseForm({
           {errors.form}
         </p>
       )}
-      <div className="flex items-center gap-2 pt-1">
-        <Button type="submit" disabled={isPending}>
-          {isPending ? "保存中..." : isEdit ? "保存" : "创建"}
-        </Button>
-        {onCancel && (
-          <Button type="button" variant="outline" disabled={isPending} onClick={onCancel}>
-            取消
-          </Button>
-        )}
-      </div>
+      <FormActions
+        align="start"
+        {...(onCancel ? { onCancel } : {})}
+        pending={isPending}
+        submitLabel={isEdit ? "保存" : "创建"}
+      />
     </form>
   );
 }

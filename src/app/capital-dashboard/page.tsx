@@ -3,9 +3,9 @@ import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { BarChart3, Clock, Percent, PiggyBank, X } from "@nocoo/basalt/icons";
 import { useMemo, useState } from "react";
 import { useLoaderData } from "react-router";
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { StatRow } from "@/components/shared/stat-card";
-import { ChartTip, PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
+import { DonutChart } from "@/components/shared/transaction-charts";
+import { PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
 import {
   buildAvailabilityDistribution,
   buildCurrencyDistribution,
@@ -211,48 +211,7 @@ function DistributionPie({
       headerClassName="pb-2"
       bodyClassName="space-y-2 pb-3"
     >
-      <div className="h-[180px]">
-        {data.length > 0 ? (
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie
-                data={data}
-                dataKey="value"
-                nameKey="name"
-                cx="50%"
-                cy="50%"
-                outerRadius={70}
-                innerRadius={38}
-                paddingAngle={2}
-                isAnimationActive={false}
-              >
-                {data.map((entry, i) => (
-                  <Cell key={entry.name} fill={PIE_COLORS[i % PIE_COLORS.length] ?? chart.steel} />
-                ))}
-              </Pie>
-              <Tooltip
-                content={({ active, payload }) => {
-                  const d = active
-                    ? (payload?.[0]?.payload as DistributionItem | undefined)
-                    : undefined;
-                  return d ? (
-                    <ChartTip>
-                      <p className="font-medium">{d.name}</p>
-                      <p className="text-basalt-muted-foreground">
-                        {formatCurrencyFull(d.value)} ({d.percentage.toFixed(1)}%)
-                      </p>
-                    </ChartTip>
-                  ) : null;
-                }}
-              />
-            </PieChart>
-          </ResponsiveContainer>
-        ) : (
-          <div className="flex h-full items-center justify-center text-basalt-sm text-basalt-muted-foreground">
-            暂无数据
-          </div>
-        )}
-      </div>
+      <DonutChart data={data} />
       <div className="flex flex-wrap gap-x-3 gap-y-1">
         {data.map((item, i) => (
           <div key={item.name} className="flex items-center gap-1.5 text-basalt-xs">

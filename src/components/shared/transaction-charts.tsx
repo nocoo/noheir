@@ -1,12 +1,6 @@
 import { Button } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
-import {
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@nocoo/basalt/components/table";
+import { TableBody, TableCell, TableRow } from "@nocoo/basalt/components/table";
 import {
   ChevronDown,
   ChevronRight,
@@ -23,6 +17,10 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  ComposedChart,
+  Legend,
+  Pie,
+  PieChart,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -30,10 +28,16 @@ import {
   YAxis,
 } from "recharts";
 import { LabelBadge } from "@/components/shared/colored-badge";
-import { ChartTip, SectionCard, SelectField, TableScroll } from "@/components/shared/ui-primitives";
+import {
+  ChartTip,
+  SectionCard,
+  SelectField,
+  TableHeads,
+  TableScroll,
+} from "@/components/shared/ui-primitives";
 import type { MonthlyData } from "@/domain/types";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
-import { chart } from "@/lib/palette";
+import { CHART_COLORS, chart, withAlpha } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 
 type RankedItem = { name: string; value: number; percentage?: number };
@@ -480,69 +484,245 @@ export function CategoryDetailList({
 }
 
 const RANK_TONES = ["warning", "info", "neutral"] as const;
+const DONUT_COLORS = [...CHART_COLORS.slice(0, 5), chart.steel];
+const SAVINGS_B_COLOR = withAlpha("chart-13", 0.55);
+
+export function DonutChart({
+  data,
+  height = "h-[180px]",
+  outerRadius = 70,
+  innerRadius = 38,
+  showLabels,
+}: {
+  data: Array<{ name: string; value: number; percentage: number }>;
+  height?: string;
+  outerRadius?: number;
+  innerRadius?: number;
+  showLabels?: boolean;
+}) {
+  return (
+    <div className={height}>
+      {data.length > 0 ? (
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie
+              data={data}
+              dataKey="value"
+              nameKey="name"
+              cx="50%"
+              cy="50%"
+              outerRadius={outerRadius}
+              innerRadius={innerRadius}
+              paddingAngle={2}
+              isAnimationActive={false}
+              {...(showLabels
+                ? {
+                    label: ({ name, percent }: { name?: string | number; percent?: number }) =>
+                      `${String(name ?? "")} ${((percent ?? 0) * 100).toFixed(1)}%`,
+                  }
+                : {})}
+            >
+              {data.map((entry, i) => (
+                <Cell
+                  key={entry.name}
+                  fill={DONUT_COLORS[i % DONUT_COLORS.length] ?? chart.steel}
+                />
+              ))}
+            </Pie>
+            <Tooltip
+              content={({ active, payload }) => {
+                const d = active
+                  ? (payload?.[0]?.payload as
+                      | { name: string; value: number; percentage: number }
+                      | undefined)
+                  : undefined;
+                return d ? (
+                  <ChartTip>
+                    <p className="font-medium">{d.name}</p>
+                    <p className="text-basalt-muted-foreground">
+                      {formatCurrencyFull(d.value)} ({d.percentage.toFixed(1)}%)
+                    </p>
+                  </ChartTip>
+                ) : null;
+              }}
+            />
+          </PieChart>
+        </ResponsiveContainer>
+      ) : (
+        <div className="flex h-full items-center justify-center text-basalt-sm text-basalt-muted-foreground">
+          暂无数据
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function SavingsComposedChart({
+  data,
+  xKey,
+  height,
+  barCategoryGap,
+  targetSavingsRate,
+  yearA,
+  yearB,
+  children,
+}: {
+  data: object[];
+  xKey: string;
+  height: string;
+  barCategoryGap?: string;
+  targetSavingsRate: number;
+  yearA?: number;
+  yearB?: number;
+  children: ReactNode;
+}) {
+  return (
+    <div className={height}>
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart
+          data={data}
+          margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
+          {...(barCategoryGap ? { barCategoryGap } : {})}
+        >
+          <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
+          <XAxis dataKey={xKey} {...AXIS} />
+          <YAxis yAxisId="left" {...AXIS} tickFormatter={formatCurrencyK} />
+          <YAxis
+            yAxisId="right"
+            orientation="right"
+            width={50}
+            {...AXIS}
+            tickFormatter={(v: number) => `${v}%`}
+            domain={[-50, 100]}
+          />
+          <Tooltip
+            content={({ active, payload, label }) =>
+              active && payload?.length ? (
+                <ChartTip>
+                  <p className="mb-1 font-medium">{label}</p>
+                  {payload.map((entry) => {
+                    const key = String(entry.dataKey ?? "");
+                    const val = Number(entry.value ?? 0);
+                    const isRate = key.startsWith("savingsRate");
+                    const color = isRate
+                      ? key === "savingsRateB"
+                        ? SAVINGS_B_COLOR
+                        : chart.purple
+                      : String(entry.color ?? "");
+                    return (
+                      <p key={key} style={{ color }}>
+                        {isRate
+                          ? `${key === "savingsRateA" && yearA ? `${yearA} ` : key === "savingsRateB" && yearB ? `${yearB} ` : ""}储蓄率: ${val.toFixed(1)}%`
+                          : `${entry.name}: ${formatCurrencyFull(val)}`}
+                      </p>
+                    );
+                  })}
+                  <p
+                    className="mt-1 border-t border-basalt-border/50 pt-1"
+                    style={{ color: chart.amber }}
+                  >
+                    目标储蓄率: {targetSavingsRate}%
+                  </p>
+                </ChartTip>
+              ) : null
+            }
+          />
+          <Legend />
+          <ReferenceLine
+            yAxisId="right"
+            y={targetSavingsRate}
+            stroke={chart.amber}
+            strokeDasharray="5 5"
+            strokeWidth={2}
+            label={{
+              value: `目标 ${targetSavingsRate}%`,
+              fill: chart.amber,
+              fontSize: 11,
+              position: "insideTopRight",
+            }}
+          />
+          {children}
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
 
 export function TopTransactionsTable({
   title,
   transactions,
   colorClass,
+  icon: Icon = Trophy,
+  showRank = true,
+  signed,
 }: {
   title: string;
-  transactions: TopTx[];
-  colorClass: string;
+  transactions: Array<TopTx & { type?: "income" | "expense" }>;
+  colorClass?: string;
+  icon?: ElementType;
+  showRank?: boolean;
+  signed?: boolean;
 }) {
   return (
     <SectionCard
       title={
         <>
-          <Trophy className="size-4 text-basalt-primary" />
+          <Icon className="size-4 text-basalt-primary" />
           {title}
         </>
       }
     >
       <TableScroll>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="w-16">排名</TableHead>
-            <TableHead>日期</TableHead>
-            <TableHead>一级分类</TableHead>
-            <TableHead>二级分类</TableHead>
-            <TableHead>三级分类</TableHead>
-            <TableHead className="hidden xl:table-cell">账户</TableHead>
-            <TableHead>备注</TableHead>
-            <TableHead className="text-right">金额</TableHead>
-          </TableRow>
-        </TableHeader>
+        <TableHeads
+          cols={[
+            ...(showRank ? ([["排名", "w-16"]] as const) : []),
+            "日期",
+            "一级分类",
+            "二级分类",
+            "三级分类",
+            ["账户", "hidden xl:table-cell"],
+            "备注",
+            ["金额", "text-right"],
+          ]}
+        />
         <TableBody>
-          {transactions.map((t, i) => (
-            <TableRow key={t.id}>
-              <TableCell className="font-medium tabular-nums">
-                {i < 3 ? (
-                  <Badge tone={RANK_TONES[i] ?? "neutral"}>#{i + 1}</Badge>
-                ) : (
-                  <span className="text-basalt-muted-foreground">#{i + 1}</span>
+          {transactions.map((t, i) => {
+            const inc = t.type === "income";
+            const amtClass = signed ? (inc ? "text-income" : "text-expense") : colorClass;
+            return (
+              <TableRow key={t.id}>
+                {showRank && (
+                  <TableCell className="font-medium tabular-nums">
+                    {i < 3 ? (
+                      <Badge tone={RANK_TONES[i] ?? "neutral"}>#{i + 1}</Badge>
+                    ) : (
+                      <span className="text-basalt-muted-foreground">#{i + 1}</span>
+                    )}
+                  </TableCell>
                 )}
-              </TableCell>
-              <TableCell className="text-basalt-sm tabular-nums">{t.date}</TableCell>
-              <TableCell>
-                <LabelBadge label={t.primaryCategory} />
-              </TableCell>
-              <TableCell>
-                {t.secondaryCategory && <LabelBadge label={t.secondaryCategory} />}
-              </TableCell>
-              <TableCell>
-                <LabelBadge label={t.tertiaryCategory} />
-              </TableCell>
-              <TableCell className="hidden text-basalt-muted-foreground xl:table-cell">
-                {t.account}
-              </TableCell>
-              <TableCell className="text-basalt-sm text-basalt-muted-foreground">
-                {t.description ?? "-"}
-              </TableCell>
-              <TableCell className={cn("text-right font-semibold tabular-nums", colorClass)}>
-                {formatCurrencyFull(t.amount)}
-              </TableCell>
-            </TableRow>
-          ))}
+                <TableCell className="text-basalt-sm tabular-nums">{t.date}</TableCell>
+                <TableCell>
+                  <LabelBadge label={t.primaryCategory} />
+                </TableCell>
+                <TableCell>
+                  {t.secondaryCategory && <LabelBadge label={t.secondaryCategory} />}
+                </TableCell>
+                <TableCell>
+                  <LabelBadge label={t.tertiaryCategory} />
+                </TableCell>
+                <TableCell className="hidden text-basalt-muted-foreground xl:table-cell">
+                  {t.account}
+                </TableCell>
+                <TableCell className="max-w-[200px] truncate text-basalt-sm text-basalt-muted-foreground">
+                  {t.description ?? "-"}
+                </TableCell>
+                <TableCell className={cn("text-right font-semibold tabular-nums", amtClass)}>
+                  {signed ? (inc ? "+" : "-") : ""}
+                  {formatCurrencyFull(t.amount)}
+                </TableCell>
+              </TableRow>
+            );
+          })}
         </TableBody>
       </TableScroll>
     </SectionCard>

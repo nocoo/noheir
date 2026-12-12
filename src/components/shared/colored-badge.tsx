@@ -97,3 +97,37 @@ export const ProductBadge = ({
     className={className}
   />
 );
+
+export function AvailabilityText({
+  date,
+  days,
+  isAvailable,
+  dateOnly,
+}: {
+  date?: string | null | undefined;
+  days: number | null | undefined;
+  isAvailable?: boolean | undefined;
+  dateOnly?: boolean;
+}) {
+  const ready = isAvailable ?? (days != null && days <= 0);
+  const cls = ready
+    ? "text-basalt-success"
+    : days != null && days <= 30
+      ? "text-basalt-warning"
+      : days != null
+        ? "text-basalt-destructive"
+        : "text-basalt-muted-foreground";
+  const tag = ready ? "可用" : days != null && days <= 30 ? `${days}天` : "锁定中";
+  if (dateOnly)
+    return (
+      <span className={cn("text-basalt-sm font-medium", cls)}>
+        {ready ? "已可用" : `${days}天`}
+      </span>
+    );
+  return (
+    <span className={cn("text-basalt-sm font-medium", cls)}>
+      {date ?? "—"}
+      {days != null && <span className="ml-1 text-basalt-xs">({tag})</span>}
+    </span>
+  );
+}

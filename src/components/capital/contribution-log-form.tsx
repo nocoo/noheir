@@ -1,4 +1,3 @@
-import { Button } from "@nocoo/basalt";
 import {
   Dialog,
   DialogContent,
@@ -11,7 +10,13 @@ import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
 import { useState, useTransition } from "react";
 import { createContributionLog, updateContributionLog } from "@/app/actions";
-import { Field, ModalClose, SearchPicker, SelectField } from "@/components/shared/ui-primitives";
+import {
+  Field,
+  FormActions,
+  ModalClose,
+  SearchPicker,
+  SelectField,
+} from "@/components/shared/ui-primitives";
 import type {
   ContributionOperationType,
   DomainContributionLog,
@@ -212,14 +217,12 @@ function LogFormInner({
           />
         </Field>
       </div>
-      <div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={() => onOpenChange(false)}>
-          取消
-        </Button>
-        <Button onClick={handleSubmit} disabled={isPending}>
-          {isPending ? "保存中..." : isEditing ? "更新" : "创建"}
-        </Button>
-      </div>
+      <FormActions
+        onCancel={() => onOpenChange(false)}
+        onSubmit={handleSubmit}
+        pending={isPending}
+        submitLabel={isEditing ? "更新" : "创建"}
+      />
     </>
   );
 }

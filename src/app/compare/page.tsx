@@ -3,23 +3,13 @@ import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nocoo/basalt/components/tabs";
 import { GitCompare } from "@nocoo/basalt/icons";
-import { type ReactNode, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useLoaderData } from "react-router";
-import {
-  Bar,
-  CartesianGrid,
-  ComposedChart,
-  Legend,
-  Line,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { ChartTip, PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
+import { Bar, Line, ReferenceLine } from "recharts";
+import { SavingsComposedChart } from "@/components/shared/transaction-charts";
+import { PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
 import { buildMonthVsMonthData, buildYearVsYearData } from "@/domain/dashboard/metrics";
-import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
+import { formatCurrencyK } from "@/lib/chart-config";
 import { MONTH_NAMES } from "@/lib/constants";
 import { financeApi } from "@/lib/finance-api";
 import { chart, withAlpha } from "@/lib/palette";
@@ -48,7 +38,6 @@ export async function compareLoader() {
 
 const SAVINGS_COLOR = chart.purple;
 const SAVINGS_B_COLOR = withAlpha("chart-13", 0.55);
-const TARGET_COLOR = chart.amber;
 
 export default function ComparePage() {
   const { yearlyMonthlyData, availableYears, targetSavingsRate } =
@@ -138,7 +127,7 @@ export default function ComparePage() {
               </div>
             }
           >
-            <ComparisonChart
+            <SavingsComposedChart
               data={yearCompData}
               xKey="month"
               height="h-[440px]"
@@ -210,7 +199,7 @@ export default function ComparePage() {
                   isAnimationActive={false}
                 />
               ))}
-            </ComparisonChart>
+            </SavingsComposedChart>
           </SectionCard>
         </TabsContent>
 
@@ -252,7 +241,7 @@ export default function ComparePage() {
               </div>
             }
           >
-            <ComparisonChart
+            <SavingsComposedChart
               data={monthCompData}
               xKey="label"
               height="h-[400px]"
@@ -285,101 +274,10 @@ export default function ComparePage() {
                 dot={{ fill: SAVINGS_COLOR, r: 5, strokeWidth: 0 }}
                 isAnimationActive={false}
               />
-            </ComparisonChart>
+            </SavingsComposedChart>
           </SectionCard>
         </TabsContent>
       </Tabs>
-    </div>
-  );
-}
-
-function ComparisonChart({
-  data,
-  xKey,
-  height,
-  barCategoryGap,
-  targetSavingsRate,
-  yearA,
-  yearB,
-  children,
-}: {
-  data: object[];
-  xKey: string;
-  height: string;
-  barCategoryGap?: string;
-  targetSavingsRate: number;
-  yearA?: number;
-  yearB?: number;
-  children: ReactNode;
-}) {
-  return (
-    <div className={height}>
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart
-          data={data}
-          margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
-          {...(barCategoryGap ? { barCategoryGap } : {})}
-        >
-          <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
-          <XAxis dataKey={xKey} tick={{ fontSize: 12 }} className="text-basalt-muted-foreground" />
-          <YAxis yAxisId="left" tick={{ fontSize: 12 }} tickFormatter={formatCurrencyK} />
-          <YAxis
-            yAxisId="right"
-            orientation="right"
-            width={50}
-            tick={{ fontSize: 12 }}
-            tickFormatter={(v: number) => `${v}%`}
-            domain={[-50, 100]}
-          />
-          <Tooltip
-            content={({ active, payload, label }) =>
-              active && payload?.length ? (
-                <ChartTip>
-                  <p className="mb-1 font-medium">{label}</p>
-                  {payload.map((entry) => {
-                    const key = String(entry.dataKey ?? "");
-                    const val = Number(entry.value ?? 0);
-                    const isRate = key.startsWith("savingsRate");
-                    const color = isRate
-                      ? key === "savingsRateB"
-                        ? SAVINGS_B_COLOR
-                        : SAVINGS_COLOR
-                      : String(entry.color ?? "");
-                    return (
-                      <p key={key} style={{ color }}>
-                        {isRate
-                          ? `${key === "savingsRateA" && yearA ? `${yearA} ` : key === "savingsRateB" && yearB ? `${yearB} ` : ""}储蓄率: ${val.toFixed(1)}%`
-                          : `${entry.name}: ${formatCurrencyFull(val)}`}
-                      </p>
-                    );
-                  })}
-                  <p
-                    className="mt-1 border-t border-basalt-border/50 pt-1"
-                    style={{ color: TARGET_COLOR }}
-                  >
-                    目标储蓄率: {targetSavingsRate}%
-                  </p>
-                </ChartTip>
-              ) : null
-            }
-          />
-          <Legend />
-          <ReferenceLine
-            yAxisId="right"
-            y={targetSavingsRate}
-            stroke={TARGET_COLOR}
-            strokeDasharray="5 5"
-            strokeWidth={2}
-            label={{
-              value: `目标 ${targetSavingsRate}%`,
-              fill: TARGET_COLOR,
-              fontSize: 11,
-              position: "insideTopRight",
-            }}
-          />
-          {children}
-        </ComposedChart>
-      </ResponsiveContainer>
     </div>
   );
 }

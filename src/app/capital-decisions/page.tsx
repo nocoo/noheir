@@ -12,7 +12,12 @@ import {
 import { AlertTriangle, CheckCircle, Clock, Lightbulb } from "@nocoo/basalt/icons";
 import { useMemo, useState } from "react";
 import { useLoaderData } from "react-router";
-import { CurrencyBadge, StrategyBadge, UnitCodeBadge } from "@/components/shared/colored-badge";
+import {
+  AvailabilityText,
+  CurrencyBadge,
+  StrategyBadge,
+  UnitCodeBadge,
+} from "@/components/shared/colored-badge";
 import { StatRow } from "@/components/shared/stat-card";
 import {
   PageTitle,
@@ -29,7 +34,6 @@ import {
 import { toUnitDisplayInfo } from "@/lib/capital-mappers";
 import { formatCurrencyFull } from "@/lib/chart-config";
 import { CAPITAL_TABLE_COLUMNS } from "@/lib/table-columns";
-import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";
 
 export async function capitalDecisionsLoader() {
@@ -232,27 +236,7 @@ export default function CapitalDecisionsPage() {
                       <CurrencyBadge currency={d.currency} className="ml-1 text-basalt-xs" />
                     </TableCell>
                     <TableCell className="tabular-nums">
-                      {d.availableDate ?? "—"}
-                      {d.daysUntilAvailable != null && (
-                        <span
-                          className={cn(
-                            "ml-1 text-basalt-xs",
-                            d.daysUntilAvailable <= 0
-                              ? "text-basalt-success"
-                              : d.daysUntilAvailable <= 30
-                                ? "text-basalt-warning"
-                                : "text-basalt-destructive",
-                          )}
-                        >
-                          (
-                          {d.daysUntilAvailable <= 0
-                            ? "可用"
-                            : d.daysUntilAvailable <= 30
-                              ? `${d.daysUntilAvailable}天`
-                              : "锁定中"}
-                          )
-                        </span>
-                      )}
+                      <AvailabilityText date={d.availableDate} days={d.daysUntilAvailable} />
                     </TableCell>
                     <TableCell className="text-basalt-sm text-basalt-muted-foreground">
                       {d.reason}

@@ -14,6 +14,7 @@ import { useLoaderData, useRevalidator } from "react-router";
 import { deleteUnit } from "@/app/actions";
 import { type SerializedUnit, UnitEditor } from "@/components/capital/unit-editor";
 import {
+  AvailabilityText,
   CurrencyBadge,
   StatusBadge,
   StrategyBadge,
@@ -35,7 +36,6 @@ import { sumCurrency } from "@/domain/currency-summary";
 import { STRATEGIES, TACTICS, UNIT_STATUSES } from "@/lib/capital-enums";
 import { formatCurrencyFull } from "@/lib/chart-config";
 import { CAPITAL_TABLE_COLUMNS } from "@/lib/table-columns";
-import { cn } from "@/lib/utils";
 import { loadUnitsAndProducts } from "../loader-helpers";
 
 export const fundsLoader = loadUnitsAndProducts;
@@ -225,31 +225,11 @@ export default function FundsPage() {
                     <StatusBadge status={unit.status} />
                   </TableCell>
                   <TableCell className="tabular-nums">
-                    <span
-                      className={cn(
-                        "text-basalt-sm font-medium",
-                        unit.isAvailable
-                          ? "text-basalt-success"
-                          : unit.daysUntilAvailable != null && unit.daysUntilAvailable <= 30
-                            ? "text-basalt-warning"
-                            : unit.daysUntilAvailable != null
-                              ? "text-basalt-destructive"
-                              : "text-basalt-muted-foreground",
-                      )}
-                    >
-                      {unit.availableDate ?? "—"}
-                      {unit.daysUntilAvailable != null && (
-                        <span className="ml-1 text-basalt-xs">
-                          (
-                          {unit.isAvailable
-                            ? "可用"
-                            : unit.daysUntilAvailable <= 30
-                              ? `${unit.daysUntilAvailable}天`
-                              : "锁定中"}
-                          )
-                        </span>
-                      )}
-                    </span>
+                    <AvailabilityText
+                      date={unit.availableDate}
+                      days={unit.daysUntilAvailable}
+                      isAvailable={unit.isAvailable}
+                    />
                   </TableCell>
                   <TableCell>
                     <div className="flex gap-1">

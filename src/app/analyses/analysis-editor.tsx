@@ -2,6 +2,7 @@ import { Button, Checkbox, Field, Input, LayerCard } from "@nocoo/basalt";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { useState } from "react";
 import { ReportMarkdown } from "@/components/report-markdown";
+import { FormActions } from "@/components/shared/ui-primitives";
 import { type AnalysisDraft, buildAnalysisInput, createAnalysisDraft } from "@/domain/analyses";
 import type { Analysis } from "@/domain/api-contract";
 import { financeApi } from "@/lib/finance-api";
@@ -208,14 +209,12 @@ export function AnalysisEditor({
               />
             </Field>
           </fieldset>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
-              取消
-            </Button>
-            <Button type="submit" disabled={busy}>
-              {busy ? "保存中…" : "保存报告"}
-            </Button>
-          </div>
+          <FormActions
+            onCancel={onCancel}
+            pending={busy}
+            submitLabel="保存报告"
+            pendingLabel="保存中…"
+          />
         </form>
       </LayerCard.Body>
     </LayerCard>

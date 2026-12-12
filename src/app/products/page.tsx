@@ -36,6 +36,7 @@ import { createProduct, deleteProduct, updateProduct } from "@/app/actions";
 import { CategoryBadge, ChannelBadge, CurrencyBadge } from "@/components/shared/colored-badge";
 import {
   Field,
+  FormActions,
   IconBtn,
   ModalClose,
   PageTitle,
@@ -529,14 +530,7 @@ function ProductForm({
           ))}
         </LayerCard.Well>
       )}
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
-          取消
-        </Button>
-        <Button type="submit" disabled={isPending}>
-          {isPending ? "保存中..." : product ? "保存" : "创建"}
-        </Button>
-      </div>
+      <FormActions onCancel={onClose} pending={isPending} submitLabel={product ? "保存" : "创建"} />
     </form>
   );
 }

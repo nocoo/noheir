@@ -6,13 +6,7 @@ import {
 } from "@nocoo/basalt/components/collapsible";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import {
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@nocoo/basalt/components/table";
+import { TableBody, TableCell, TableRow } from "@nocoo/basalt/components/table";
 import {
   BarChart3,
   Calendar,
@@ -35,13 +29,20 @@ import {
   YAxis,
 } from "recharts";
 import {
+  AvailabilityText,
   ProductBadge,
   StrategyBadge,
   TacticsBadge,
   UnitCodeBadge,
 } from "@/components/shared/colored-badge";
 import { StatRow } from "@/components/shared/stat-card";
-import { ChartTip, PageTitle, SectionCard, TableScroll } from "@/components/shared/ui-primitives";
+import {
+  ChartTip,
+  PageTitle,
+  SectionCard,
+  TableHeads,
+  TableScroll,
+} from "@/components/shared/ui-primitives";
 import {
   buildMonthlyAvailability,
   buildSeries,
@@ -227,25 +228,17 @@ export default function LiquidityPage() {
                   </CollapsibleTrigger>
                   <CollapsibleContent unstyled className="mt-2">
                     <TableScroll>
-                      <TableHeader>
-                        <TableRow>
-                          {(
-                            [
-                              [CAPITAL_TABLE_COLUMNS.unitCode, "编号"],
-                              [CAPITAL_TABLE_COLUMNS.strategy, "策略"],
-                              [CAPITAL_TABLE_COLUMNS.tactics, "战术"],
-                              [CAPITAL_TABLE_COLUMNS.product, "产品"],
-                              [CAPITAL_TABLE_COLUMNS.amount, "金额"],
-                              [CAPITAL_TABLE_COLUMNS.date, "解禁日"],
-                              [CAPITAL_TABLE_COLUMNS.countdown, "倒计时"],
-                            ] as const
-                          ).map(([cls, label]) => (
-                            <TableHead key={label} className={cls}>
-                              {label}
-                            </TableHead>
-                          ))}
-                        </TableRow>
-                      </TableHeader>
+                      <TableHeads
+                        cols={[
+                          ["编号", CAPITAL_TABLE_COLUMNS.unitCode],
+                          ["策略", CAPITAL_TABLE_COLUMNS.strategy],
+                          ["战术", CAPITAL_TABLE_COLUMNS.tactics],
+                          ["产品", CAPITAL_TABLE_COLUMNS.product],
+                          ["金额", CAPITAL_TABLE_COLUMNS.amount],
+                          ["解禁日", CAPITAL_TABLE_COLUMNS.date],
+                          ["倒计时", CAPITAL_TABLE_COLUMNS.countdown],
+                        ]}
+                      />
                       <TableBody>
                         {monthData.units.map((unit) => (
                           <TableRow key={unit.id}>
@@ -279,20 +272,7 @@ export default function LiquidityPage() {
                               {unit.availableDate}
                             </TableCell>
                             <TableCell className="text-right tabular-nums">
-                              <span
-                                className={cn(
-                                  "text-basalt-sm font-medium",
-                                  unit.daysUntilAvailable <= 0
-                                    ? "text-basalt-success"
-                                    : unit.daysUntilAvailable <= 30
-                                      ? "text-basalt-warning"
-                                      : "text-basalt-muted-foreground",
-                                )}
-                              >
-                                {unit.daysUntilAvailable <= 0
-                                  ? "已可用"
-                                  : `${unit.daysUntilAvailable}天`}
-                              </span>
+                              <AvailabilityText days={unit.daysUntilAvailable} dateOnly />
                             </TableCell>
                           </TableRow>
                         ))}

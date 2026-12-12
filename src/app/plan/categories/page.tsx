@@ -15,7 +15,13 @@ import { Check, Pencil, Plus, Trash2 } from "@nocoo/basalt/icons";
 import * as React from "react";
 import { data, useLoaderData, useRevalidator } from "react-router";
 import { createExpenseCategory, deleteExpenseCategory, updateExpenseCategory } from "@/app/actions";
-import { chartTokenColor, Field, IconBtn, ModalClose } from "@/components/shared/ui-primitives";
+import {
+  chartTokenColor,
+  Field,
+  FormActions,
+  IconBtn,
+  ModalClose,
+} from "@/components/shared/ui-primitives";
 import { FEATURE_PLAN_CALENDAR } from "@/lib/navigation";
 import { CHART_TOKENS } from "@/lib/palette";
 import { cn } from "@/lib/utils";
@@ -123,14 +129,13 @@ function CategoryForm({
       className="space-y-4"
       aria-label={isEdit ? "编辑分类" : "新建分类"}
     >
-      <Field label="分类名" htmlFor="category-name" error={error ?? undefined}>
+      <Field label="分类名" htmlFor="category-name" error={error}>
         <Input
           id="category-name"
           name="name"
           maxLength={50}
           value={name}
           disabled={isPending}
-          aria-invalid={error ? true : undefined}
           onChange={(e) => setName(e.target.value)}
           placeholder="例如：房贷"
           autoFocus
@@ -198,14 +203,12 @@ function CategoryForm({
           className="w-24"
         />
       </Field>
-      <div className="flex items-center gap-2 pt-1">
-        <Button type="submit" disabled={isPending}>
-          {isPending ? "保存中..." : isEdit ? "保存" : "创建"}
-        </Button>
-        <Button type="button" variant="outline" disabled={isPending} onClick={onCancel}>
-          取消
-        </Button>
-      </div>
+      <FormActions
+        align="start"
+        onCancel={onCancel}
+        pending={isPending}
+        submitLabel={isEdit ? "保存" : "创建"}
+      />
     </form>
   );
 }

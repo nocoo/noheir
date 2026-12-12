@@ -177,6 +177,11 @@ export default function ApiKeysPage() {
     }
   }
 
+  const onFilter = (patch: Partial<typeof filter>) => {
+    const next = { ...filter, ...patch };
+    setFilter(next);
+    void refreshAudit(next);
+  };
   const env = currentEnvironment();
   const locked = busy || !!secret;
   const destructive = scopes.some((s) => s.endsWith(":delete") || s === "data:replace");
@@ -509,11 +514,7 @@ export default function ApiKeysPage() {
                 { value: "human", label: "人工浏览器" },
               ]}
               triggerClassName="w-[120px]"
-              onChange={(actor) => {
-                const next = { ...filter, actor };
-                setFilter(next);
-                void refreshAudit(next);
-              }}
+              onChange={(actor) => onFilter({ actor })}
             />
             {keys.length > 0 && (
               <SelectField
@@ -522,11 +523,7 @@ export default function ApiKeysPage() {
                 allOption={{ label: "全部密钥" }}
                 options={keys.map((k) => ({ value: k.id, label: k.label }))}
                 triggerClassName="w-[140px]"
-                onChange={(keyId) => {
-                  const next = { ...filter, keyId };
-                  setFilter(next);
-                  void refreshAudit(next);
-                }}
+                onChange={(keyId) => onFilter({ keyId })}
               />
             )}
             <Button variant="outline" size="sm" onClick={() => void refreshAudit()}>

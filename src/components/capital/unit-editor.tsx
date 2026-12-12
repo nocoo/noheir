@@ -15,7 +15,13 @@ import { useMemo, useState, useTransition } from "react";
 import { Link } from "react-router";
 import { createProduct, createUnit } from "@/app/actions";
 import { UnitCommitDialog } from "@/components/capital/unit-commit-dialog";
-import { Field, ModalClose, SearchPicker, SelectField } from "@/components/shared/ui-primitives";
+import {
+  Field,
+  FormActions,
+  ModalClose,
+  SearchPicker,
+  SelectField,
+} from "@/components/shared/ui-primitives";
 import type { DomainProduct, SerializedUnit } from "@/domain/types";
 import {
   CHANNELS,
@@ -338,19 +344,12 @@ function CreateUnitForm({
             />
           </Field>
         </div>
-        <div className="flex justify-end gap-2 pt-1">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={isPending}
-          >
-            取消
-          </Button>
-          <Button type="submit" disabled={isPending}>
-            {isPending ? "创建中..." : "创建"}
-          </Button>
-        </div>
+        <FormActions
+          onCancel={() => onOpenChange(false)}
+          pending={isPending}
+          submitLabel="创建"
+          pendingLabel="创建中..."
+        />
       </form>
     </>
   );

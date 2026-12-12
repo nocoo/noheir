@@ -1,4 +1,3 @@
-import { Button } from "@nocoo/basalt";
 import { DialogDescription, DialogHeader, DialogTitle } from "@nocoo/basalt/components/dialog";
 import { Input } from "@nocoo/basalt/components/input";
 import { Separator } from "@nocoo/basalt/components/separator";
@@ -9,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import { commitUnit, listUnitContributionLogs } from "@/app/actions";
 import { UnitLogTimeline } from "@/components/capital/unit-log-timeline";
 import { UnitOperationsPanel } from "@/components/capital/unit-operations-panel";
-import { Field, SectionTitle, SelectField } from "@/components/shared/ui-primitives";
+import { Field, FormActions, SectionTitle, SelectField } from "@/components/shared/ui-primitives";
 import type {
   DomainContributionLog,
   DomainProduct,
@@ -417,19 +416,12 @@ export function UnitCommitDialog({
           </div>
         </fieldset>
 
-        <div className="flex justify-end gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={isPending}
-          >
-            取消
-          </Button>
-          <Button type="submit" disabled={isPending || !snapshot.expected || loading}>
-            {isPending ? "保存中..." : "保存"}
-          </Button>
-        </div>
+        <FormActions
+          onCancel={() => onOpenChange(false)}
+          pending={isPending}
+          disabled={!snapshot.expected || loading}
+          submitLabel="保存"
+        />
       </form>
     </>
   );

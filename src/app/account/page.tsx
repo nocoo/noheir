@@ -6,13 +6,7 @@ import {
   CollapsibleTrigger,
 } from "@nocoo/basalt/components/collapsible";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import {
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@nocoo/basalt/components/table";
+import { TableBody, TableCell, TableRow } from "@nocoo/basalt/components/table";
 import {
   Archive,
   ChevronDown,
@@ -27,17 +21,21 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
   Legend,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
 import { StatRow } from "@/components/shared/stat-card";
-import { ChartTip, PageTitle, SectionCard, TableScroll } from "@/components/shared/ui-primitives";
+import { DonutChart } from "@/components/shared/transaction-charts";
+import {
+  ChartTip,
+  PageTitle,
+  SectionCard,
+  TableHeads,
+  TableScroll,
+} from "@/components/shared/ui-primitives";
 import {
   type AccountSummary,
   buildAccountGroups,
@@ -47,7 +45,7 @@ import {
 import { formatCents, formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";
 import { getLocalDateString } from "@/lib/local-date";
-import { CHART_COLORS, chart } from "@/lib/palette";
+import { chart } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";
 import { resolveSelectedYear } from "../loader-helpers";
@@ -116,8 +114,6 @@ export async function accountLoader({ request }: { request: Request }) {
     asOf,
   };
 }
-
-const PIE_COLORS = [...CHART_COLORS.slice(0, 5), chart.steel];
 
 export default function AccountPage() {
   const {
@@ -321,50 +317,13 @@ export default function AccountPage() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <SectionCard title="交易量分布" description="各账户交易金额占比">
-          <div className="h-[300px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={pieData}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={100}
-                  innerRadius={52}
-                  paddingAngle={2}
-                  isAnimationActive={false}
-                  label={({ name, percent }: { name?: string | number; percent?: number }) =>
-                    `${String(name ?? "")} ${((percent ?? 0) * 100).toFixed(1)}%`
-                  }
-                >
-                  {pieData.map((entry, idx) => (
-                    <Cell
-                      key={entry.name}
-                      fill={PIE_COLORS[idx % PIE_COLORS.length] ?? chart.steel}
-                    />
-                  ))}
-                </Pie>
-                <Tooltip
-                  content={({ active, payload }) => {
-                    const d = active
-                      ? (payload?.[0]?.payload as
-                          | { name: string; value: number; percentage: number }
-                          | undefined)
-                      : undefined;
-                    return d ? (
-                      <ChartTip>
-                        <p className="font-medium">{d.name}</p>
-                        <p className="text-basalt-muted-foreground">
-                          {formatCurrencyFull(d.value)} ({d.percentage.toFixed(1)}%)
-                        </p>
-                      </ChartTip>
-                    ) : null;
-                  }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
+          <DonutChart
+            data={pieData}
+            height="h-[300px]"
+            outerRadius={100}
+            innerRadius={52}
+            showLabels
+          />
         </SectionCard>
 
         <SectionCard title="账户分组" description="按前缀分组的账户概览" bodyClassName="space-y-4">
@@ -401,15 +360,15 @@ export default function AccountPage() {
 
       <SectionCard title="账户明细表">
         <TableScroll>
-          <TableHeader>
-            <TableRow>
-              <TableHead>账户</TableHead>
-              <TableHead className="text-right">收入</TableHead>
-              <TableHead className="text-right">支出</TableHead>
-              <TableHead className="text-right">结余</TableHead>
-              <TableHead className="text-right">笔数</TableHead>
-            </TableRow>
-          </TableHeader>
+          <TableHeads
+            cols={[
+              "账户",
+              ["收入", "text-right"],
+              ["支出", "text-right"],
+              ["结余", "text-right"],
+              ["笔数", "text-right"],
+            ]}
+          />
           <TableBody>
             {accounts.map((acc) => (
               <TableRow key={acc.name}>

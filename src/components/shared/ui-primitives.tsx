@@ -22,12 +22,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@nocoo/basalt/components/select";
-import { Table, TableHead, TableSortableHeader } from "@nocoo/basalt/components/table";
+import {
+  Table,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableSortableHeader,
+} from "@nocoo/basalt/components/table";
 import { toast } from "@nocoo/basalt/components/toast";
 import { Check, ChevronsUpDown, Filter, Plus, Search, XIcon } from "@nocoo/basalt/icons";
 import { type ComponentType, type ReactNode, useState, useTransition } from "react";
 import { CHART_TOKENS } from "@/lib/palette";
 import { cn } from "@/lib/utils";
+
+export { Field } from "@nocoo/basalt";
 
 export function useSort<T extends string>(col: T, dir: "asc" | "desc" = "asc") {
   const [sort, setSort] = useState<{ col: T; dir: "asc" | "desc" }>({ col, dir });
@@ -171,36 +179,58 @@ export function ModalClose() {
   );
 }
 
-export function Field({
-  label,
-  htmlFor,
-  required,
-  hint,
-  error,
-  errorId,
-  className,
-  children,
+export function TableHeads({ cols }: { cols: readonly (string | readonly [string, string])[] }) {
+  return (
+    <TableHeader>
+      <TableRow>
+        {cols.map((c) => {
+          const [label, cls] = typeof c === "string" ? [c, undefined] : c;
+          return (
+            <TableHead key={label} {...(cls ? { className: cls } : {})}>
+              {label}
+            </TableHead>
+          );
+        })}
+      </TableRow>
+    </TableHeader>
+  );
+}
+
+export function FormActions({
+  onCancel,
+  onSubmit,
+  pending,
+  submitLabel,
+  pendingLabel = "保存中...",
+  disabled,
+  align = "end",
 }: {
-  label: ReactNode;
-  htmlFor?: string;
-  required?: boolean;
-  hint?: ReactNode;
-  error?: string | undefined;
-  errorId?: string;
-  className?: string;
-  children: ReactNode;
+  onCancel?: () => void;
+  onSubmit?: () => void;
+  pending?: boolean;
+  submitLabel: string;
+  pendingLabel?: string;
+  disabled?: boolean;
+  align?: "start" | "end";
 }) {
   return (
-    <div className={cn("space-y-1.5", className)}>
-      <Label {...(htmlFor ? { htmlFor } : {})} className="text-basalt-xs">
-        {label} {required && <span className="text-basalt-destructive">*</span>}
-      </Label>
-      {children}
-      {hint && <p className="text-basalt-xs text-basalt-muted-foreground">{hint}</p>}
-      {error && (
-        <p id={errorId} role="alert" className="text-basalt-xs text-basalt-destructive">
-          {error}
-        </p>
+    <div className={cn("flex gap-2", align === "end" ? "justify-end" : "items-center pt-1")}>
+      {align === "end" && onCancel && (
+        <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
+          取消
+        </Button>
+      )}
+      <Button
+        type={onSubmit ? "button" : "submit"}
+        {...(onSubmit ? { onClick: onSubmit } : {})}
+        disabled={pending || disabled}
+      >
+        {pending ? pendingLabel : submitLabel}
+      </Button>
+      {align === "start" && onCancel && (
+        <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
+          取消
+        </Button>
       )}
     </div>
   );

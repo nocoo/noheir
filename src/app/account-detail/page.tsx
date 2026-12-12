@@ -1,13 +1,7 @@
 import { Badge } from "@nocoo/basalt/components/badge";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import {
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@nocoo/basalt/components/table";
+import { TableBody, TableCell, TableRow } from "@nocoo/basalt/components/table";
 import { CreditCard } from "@nocoo/basalt/icons";
 import { useLoaderData, useNavigate, useSearchParams } from "react-router";
 import {
@@ -25,6 +19,7 @@ import {
   PageTitle,
   SectionCard,
   SelectField,
+  TableHeads,
   TableScroll,
 } from "@/components/shared/ui-primitives";
 import {
@@ -244,15 +239,9 @@ export default function AccountDetailPage() {
         description={<span className="tabular-nums">{displayEntries.length} 条记录</span>}
       >
         <TableScroll>
-          <TableHeader>
-            <TableRow>
-              <TableHead>日期</TableHead>
-              <TableHead>类别</TableHead>
-              <TableHead>类型</TableHead>
-              <TableHead className="text-right">金额</TableHead>
-              <TableHead className="text-right">余额</TableHead>
-            </TableRow>
-          </TableHeader>
+          <TableHeads
+            cols={["日期", "类别", "类型", ["金额", "text-right"], ["余额", "text-right"]]}
+          />
           <TableBody>
             {displayEntries.map((entry) => {
               const info = TYPE_META[entry.type] ?? {
