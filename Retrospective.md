@@ -2,6 +2,12 @@
 
 Accident narratives and original lessons. Historical instructions below describe their time; the current handbook and its local-isolation contract take precedence.
 
+## 2026-12-12 — Audit event ordering must use append sequence, not `created_at` + random UUID
+
+Ordering `api_audit` by `created_at DESC, id DESC` caused non-deterministic ordering whenever two audit writes fell in the same millisecond (`Date.now()`) or mixed `Date.now()` key-admin writes with 1-second-granularity `unixepoch()*1000` SQLite triggers, breaking ties by random UUID `id`. Caught by the pre-commit worker suite on `api-keys.revoke` vs `api-keys.create`.
+
+Because `api_audit` is strictly append-only without `WITHOUT ROWID`, ordering and cursoring by SQLite's monotonic `rowid DESC` (`{ binding, revision, id, seq }`) guarantees deterministic newest-first order regardless of clock resolution or mixed timestamp writers.
+
 ## 2026-11-14 — Sidebar acceptance selectors were not verified against rendered DOM
 
 The Basalt 3.3.4 upgrade added an avatar locator using `data-slot="avatar"`,

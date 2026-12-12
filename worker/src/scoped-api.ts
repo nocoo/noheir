@@ -570,14 +570,14 @@ const decodeCursor = (value: string) =>
   );
 
 function parseCursor(raw: string, binding: string, mismatchCode = "invalid_cursor") {
-  let data: { binding: string; revision: number; id: string; createdAt?: number | undefined };
+  let data: { binding: string; revision: number; id: string; seq?: number | undefined };
   try {
     data = z
       .strictObject({
         binding: z.string(),
         revision: z.number().int().nonnegative(),
         id: z.string().min(1).max(200),
-        createdAt: z.number().int().nonnegative().optional(),
+        seq: z.number().int().positive().optional(),
       })
       .parse(JSON.parse(decodeCursor(raw)));
   } catch {
@@ -663,26 +663,35 @@ function paginate(
   revision: number,
   dataRev: number,
   extra: Row = {},
-  includeCreatedAt = false,
+  includeSeq = false,
 ) {
   const rows = all.slice(0, limit);
   const hasMore = all.length > limit;
   const last = rows.at(-1);
-  return revResult(c, rows.map(wire), dataRev, {
-    returned: rows.length,
-    hasMore,
-    nextCursor: hasMore
-      ? encodeCursor(
-          JSON.stringify({
-            binding,
-            revision,
-            id: last?.id,
-            ...(includeCreatedAt ? { createdAt: Number(last?.created_at) } : {}),
-          }),
-        )
-      : null,
-    ...extra,
-  });
+  return revResult(
+    c,
+    rows.map((r) => {
+      if (!includeSeq) return wire(r);
+      const { _seq: _, ...rest } = r;
+      return wire(rest);
+    }),
+    dataRev,
+    {
+      returned: rows.length,
+      hasMore,
+      nextCursor: hasMore
+        ? encodeCursor(
+            JSON.stringify({
+              binding,
+              revision,
+              id: last?.id,
+              ...(includeSeq ? { seq: Number(last?._seq) } : {}),
+            }),
+          )
+        : null,
+      ...extra,
+    },
+  );
 }
 
 async function list(
@@ -1613,7 +1622,7 @@ async function auditEventsHandler(c: C) {
     order: "created_at:desc,id:desc",
   });
   const cursor = rawCursor ? parseCursor(rawCursor, binding, "cursor_query_mismatch") : undefined;
-  if (cursor && cursor.createdAt === undefined) throw new ApiError(400, "invalid_cursor");
+  if (cursor && cursor.seq === undefined) throw new ApiError(400, "invalid_cursor");
   const conds = ["owner_id=?"];
   const params: unknown[] = [p.owner];
   for (const [col, val] of [
@@ -1627,13 +1636,13 @@ async function auditEventsHandler(c: C) {
     }
   }
   if (cursor) {
-    conds.push("(created_at<? OR (created_at=? AND id<?))");
-    params.push(cursor.createdAt, cursor.createdAt, cursor.id);
+    conds.push("rowid<?");
+    params.push(cursor.seq);
   }
   const read = await checkedRead(db(c), p.owner, [
     { sql: "SELECT count(*) audit_revision FROM api_audit WHERE owner_id=?", params: [p.owner] },
     {
-      sql: `SELECT id,actor_kind,key_id,request_id,operation,resource,resource_id,from_version,to_version,affected,created_at FROM api_audit WHERE ${conds.join(" AND ")} ORDER BY created_at DESC,id DESC LIMIT ?`,
+      sql: `SELECT rowid AS _seq,id,actor_kind,key_id,request_id,operation,resource,resource_id,from_version,to_version,affected,created_at FROM api_audit WHERE ${conds.join(" AND ")} ORDER BY rowid DESC LIMIT ?`,
       params: [...params, q.limit + 1],
     },
   ]);
