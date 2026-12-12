@@ -2,7 +2,6 @@ import { Button, LayerCard } from "@nocoo/basalt";
 import { Badge, type BadgeTone } from "@nocoo/basalt/components/badge";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import {
   TableBody,
   TableCell,
@@ -14,7 +13,7 @@ import { AlertTriangle, CheckCircle, Clock, Lightbulb } from "@nocoo/basalt/icon
 import { useMemo, useState } from "react";
 import { useLoaderData } from "react-router";
 import { CurrencyBadge, StrategyBadge, UnitCodeBadge } from "@/components/shared/colored-badge";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatRow } from "@/components/shared/stat-card";
 import {
   PageTitle,
   SectionCard,
@@ -138,36 +137,38 @@ export default function CapitalDecisionsPage() {
         }
       />
 
-      <StatGrid columns={4}>
-        <StatCard
-          title="需决策项目"
-          value={String(stats.totalDecisions)}
-          subtitle={`涉及 ${formatCurrencyFull(stats.totalAmount)}`}
-          icon={Lightbulb}
-          variant="primary"
-        />
-        <StatCard
-          title="紧急"
-          value={String(stats.urgentCount)}
-          subtitle={formatCurrencyFull(stats.urgentAmount)}
-          icon={AlertTriangle}
-          variant="expense"
-        />
-        <StatCard
-          title="即将到期"
-          value={String(stats.soonCount)}
-          subtitle={formatCurrencyFull(stats.soonAmount)}
-          icon={Clock}
-          variant="warning"
-        />
-        <StatCard
-          title="正常"
-          value={String(stats.normalCount)}
-          subtitle={formatCurrencyFull(stats.normalAmount)}
-          icon={CheckCircle}
-          variant="income"
-        />
-      </StatGrid>
+      <StatRow
+        items={[
+          {
+            title: "需决策项目",
+            value: String(stats.totalDecisions),
+            subtitle: `涉及 ${formatCurrencyFull(stats.totalAmount)}`,
+            icon: Lightbulb,
+            variant: "primary",
+          },
+          {
+            title: "紧急",
+            value: String(stats.urgentCount),
+            subtitle: formatCurrencyFull(stats.urgentAmount),
+            icon: AlertTriangle,
+            variant: "expense",
+          },
+          {
+            title: "即将到期",
+            value: String(stats.soonCount),
+            subtitle: formatCurrencyFull(stats.soonAmount),
+            icon: Clock,
+            variant: "warning",
+          },
+          {
+            title: "正常",
+            value: String(stats.normalCount),
+            subtitle: formatCurrencyFull(stats.normalAmount),
+            icon: CheckCircle,
+            variant: "income",
+          },
+        ]}
+      />
 
       <SectionCard title="行动清单" description={`${rows.length} 条待处理项`}>
         {rows.length === 0 ? (

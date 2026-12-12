@@ -146,87 +146,70 @@ export default function ComparePage() {
               yearA={yearA}
               yearB={yearB}
             >
-              <ReferenceLine
-                yAxisId="left"
-                y={avgIncomeA}
-                stroke="var(--color-income)"
-                strokeDasharray="5 5"
-                strokeWidth={1.5}
-                label={{
-                  value: `${yearA} 平均收入 ${formatCurrencyK(avgIncomeA)}`,
-                  fill: "var(--color-income)",
-                  fontSize: 10,
-                  position: "insideTopLeft",
-                }}
-              />
-              <ReferenceLine
-                yAxisId="left"
-                y={avgExpenseA}
-                stroke="var(--color-expense)"
-                strokeDasharray="5 5"
-                strokeWidth={1.5}
-                label={{
-                  value: `${yearA} 平均支出 ${formatCurrencyK(avgExpenseA)}`,
-                  fill: "var(--color-expense)",
-                  fontSize: 10,
-                  position: "insideBottomLeft",
-                }}
-              />
-              <Bar
-                yAxisId="left"
-                dataKey="incomeA"
-                name={`${yearA} 收入`}
-                fill="var(--color-income)"
-                radius={[4, 4, 0, 0]}
-                isAnimationActive={false}
-              />
-              <Bar
-                yAxisId="left"
-                dataKey="expenseA"
-                name={`${yearA} 支出`}
-                fill="var(--color-expense)"
-                radius={[4, 4, 0, 0]}
-                isAnimationActive={false}
-              />
-              <Bar
-                yAxisId="left"
-                dataKey="incomeB"
-                name={`${yearB} 收入`}
-                fill="var(--color-income)"
-                fillOpacity={0.5}
-                radius={[4, 4, 0, 0]}
-                isAnimationActive={false}
-              />
-              <Bar
-                yAxisId="left"
-                dataKey="expenseB"
-                name={`${yearB} 支出`}
-                fill="var(--color-expense)"
-                fillOpacity={0.5}
-                radius={[4, 4, 0, 0]}
-                isAnimationActive={false}
-              />
-              <Line
-                yAxisId="right"
-                type="monotone"
-                dataKey="savingsRateA"
-                name={`${yearA} 储蓄率`}
-                stroke={SAVINGS_COLOR}
-                strokeWidth={2.5}
-                dot={{ fill: SAVINGS_COLOR, r: 3, strokeWidth: 0 }}
-                isAnimationActive={false}
-              />
-              <Line
-                yAxisId="right"
-                type="monotone"
-                dataKey="savingsRateB"
-                name={`${yearB} 储蓄率`}
-                stroke={SAVINGS_B_COLOR}
-                strokeWidth={2.5}
-                strokeDasharray="5 5"
-                dot={{ fill: SAVINGS_B_COLOR, r: 3, strokeWidth: 0 }}
-                isAnimationActive={false}
-              />
+              {(
+                [
+                  [
+                    avgIncomeA,
+                    "var(--color-income)",
+                    `${yearA} 平均收入 ${formatCurrencyK(avgIncomeA)}`,
+                    "insideTopLeft",
+                  ],
+                  [
+                    avgExpenseA,
+                    "var(--color-expense)",
+                    `${yearA} 平均支出 ${formatCurrencyK(avgExpenseA)}`,
+                    "insideBottomLeft",
+                  ],
+                ] as const
+              ).map(([y, stroke, value, position]) => (
+                <ReferenceLine
+                  key={position}
+                  yAxisId="left"
+                  y={y}
+                  stroke={stroke}
+                  strokeDasharray="5 5"
+                  strokeWidth={1.5}
+                  label={{ value, fill: stroke, fontSize: 10, position }}
+                />
+              ))}
+              {(
+                [
+                  ["incomeA", `${yearA} 收入`, "var(--color-income)", 1],
+                  ["expenseA", `${yearA} 支出`, "var(--color-expense)", 1],
+                  ["incomeB", `${yearB} 收入`, "var(--color-income)", 0.5],
+                  ["expenseB", `${yearB} 支出`, "var(--color-expense)", 0.5],
+                ] as const
+              ).map(([dataKey, name, fill, fillOpacity]) => (
+                <Bar
+                  key={dataKey}
+                  yAxisId="left"
+                  dataKey={dataKey}
+                  name={name}
+                  fill={fill}
+                  fillOpacity={fillOpacity}
+                  radius={[4, 4, 0, 0]}
+                  isAnimationActive={false}
+                />
+              ))}
+              {(
+                [
+                  ["savingsRateA", `${yearA} 储蓄率`, SAVINGS_COLOR, undefined],
+                  ["savingsRateB", `${yearB} 储蓄率`, SAVINGS_B_COLOR, "5 5"],
+                ] as const
+              ).map(([dataKey, name, stroke, dash]) => (
+                <Line
+                  key={dataKey}
+                  yAxisId="right"
+                  type="monotone"
+                  dataKey={dataKey}
+                  name={name}
+                  stroke={stroke}
+                  strokeWidth={2.5}
+                  {...(dash ? { strokeDasharray: dash } : {})}
+                  dot={{ fill: stroke, r: 3, strokeWidth: 0 }}
+                  isAnimationActive={false}
+                />
+              ))}
             </ComparisonChart>
           </SectionCard>
         </TabsContent>

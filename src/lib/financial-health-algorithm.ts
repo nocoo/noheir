@@ -1,12 +1,22 @@
-import type { DomainTransaction, MonthlyData } from "@/domain/types";
+// Isomorphic (used by both browser and Cloudflare Worker); keep zero @/ or DOM imports.
+export interface HealthTransaction {
+  type: "income" | "expense";
+  amount: number;
+  primaryCategory: string;
+  tertiaryCategory: string;
+}
+export interface HealthMonth {
+  income: number;
+  expense: number;
+}
 
 function linearRegression(data: number[]): { slope: number; intercept: number } {
   const n = data.length;
   if (n < 2) return { slope: 0, intercept: 0 };
-  let sumX = 0;
-  let sumY = 0;
-  let sumXY = 0;
-  let sumXX = 0;
+  let sumX = 0,
+    sumY = 0,
+    sumXY = 0,
+    sumXX = 0;
   for (let i = 0; i < n; i++) {
     const y = data[i] ?? 0;
     sumX += i;
@@ -22,8 +32,7 @@ function coefficientOfVariation(data: number[]): number {
   if (data.length < 2) return 0;
   const mean = data.reduce((a, b) => a + b, 0) / data.length;
   if (mean === 0) return 0;
-  const variance = data.reduce((s, v) => s + (v - mean) ** 2, 0) / data.length;
-  return Math.sqrt(variance) / mean;
+  return Math.sqrt(data.reduce((s, v) => s + (v - mean) ** 2, 0) / data.length) / mean;
 }
 
 function calculateHHI(incomeBySource: Map<string, number>, totalIncome: number): number {
@@ -33,8 +42,8 @@ function calculateHHI(incomeBySource: Map<string, number>, totalIncome: number):
   return hhi;
 }
 
-function calculateGrowthScore(monthlyData: Pick<MonthlyData, "income" | "expense">[]) {
-  if (monthlyData.length < 6) {
+function calculateGrowthScore(monthlyData: HealthMonth[]) {
+  if (monthlyData.length < 6)
     return {
       score: 10,
       maxScore: 20 as const,
@@ -45,17 +54,16 @@ function calculateGrowthScore(monthlyData: Pick<MonthlyData, "income" | "expense
         interpretation: "数据不足（需至少6个月）",
       },
     };
-  }
   const last12 = monthlyData.slice(-12);
   const incomeSlope = linearRegression(last12.map((d) => d.income)).slope;
   const expenseSlope = linearRegression(last12.map((d) => d.expense)).slope;
-  const trendDiff = incomeSlope - expenseSlope;
+  const trendDifference = incomeSlope - expenseSlope;
   const score =
-    trendDiff > 0
+    trendDifference > 0
       ? 20
-      : trendDiff > -expenseSlope * 0.1
+      : trendDifference > -expenseSlope * 0.1
         ? 15
-        : trendDiff > -expenseSlope * 0.3
+        : trendDifference > -expenseSlope * 0.3
           ? 10
           : 5;
   return {
@@ -64,52 +72,49 @@ function calculateGrowthScore(monthlyData: Pick<MonthlyData, "income" | "expense
     details: {
       incomeSlope,
       expenseSlope,
-      trendDifference: trendDiff,
-      interpretation: trendDiff > 0 ? "收入增长跑赢支出" : "支出增长快于收入",
+      trendDifference,
+      interpretation: trendDifference > 0 ? "收入增长跑赢支出" : "支出增长快于收入",
     },
   };
 }
 
 function calculateRigidityScore(
-  transactions: DomainTransaction[] | undefined,
+  transactions: HealthTransaction[] | undefined,
   totalIncome: number,
   fixedExpenseCategories: string[] = [],
 ) {
   const fixedSet = new Set(fixedExpenseCategories);
-  let fixedExpenses = 0;
-  for (const t of transactions ?? []) {
-    if (t.type === "expense" && fixedSet.has(t.tertiaryCategory)) fixedExpenses += t.amount;
-  }
-  const ratio = totalIncome > 0 ? fixedExpenses / totalIncome : 0;
+  let fixedExpenseAmount = 0;
+  for (const t of transactions ?? [])
+    if (t.type === "expense" && fixedSet.has(t.tertiaryCategory)) fixedExpenseAmount += t.amount;
+  const ratio = totalIncome > 0 ? fixedExpenseAmount / totalIncome : 0;
   const score = ratio <= 0.3 ? 25 : ratio <= 0.4 ? 20 : ratio <= 0.5 ? 15 : ratio <= 0.6 ? 10 : 5;
   return {
     score,
     maxScore: 25 as const,
     details: {
       fixedExpenseRatio: ratio,
-      fixedExpenseAmount: fixedExpenses,
+      fixedExpenseAmount,
       totalIncome,
       interpretation: ratio <= 0.3 ? "财务结构健康" : "刚性支出偏高",
     },
   };
 }
 
-function calculateQualityScore(transactions: DomainTransaction[] | undefined) {
+function calculateQualityScore(transactions: HealthTransaction[] | undefined) {
   const bySource = new Map<string, number>();
   let totalIncome = 0;
-  for (const t of transactions ?? []) {
+  for (const t of transactions ?? [])
     if (t.type === "income") {
       bySource.set(t.primaryCategory, (bySource.get(t.primaryCategory) ?? 0) + t.amount);
       totalIncome += t.amount;
     }
-  }
-  if (bySource.size === 0) {
+  if (!bySource.size)
     return {
       score: 0,
       maxScore: 15 as const,
       details: { hhi: 1, incomeSourceCount: 0, interpretation: "暂无收入数据" },
     };
-  }
   const hhi = calculateHHI(bySource, totalIncome);
   const score = hhi <= 0.3 ? 15 : hhi <= 0.5 ? 12 : hhi <= 0.7 ? 9 : hhi <= 0.85 ? 6 : 3;
   return {
@@ -123,8 +128,8 @@ function calculateQualityScore(transactions: DomainTransaction[] | undefined) {
   };
 }
 
-function calculateResilienceScore(monthlyData: Pick<MonthlyData, "income" | "expense">[]) {
-  if (monthlyData.length < 3) {
+function calculateResilienceScore(monthlyData: HealthMonth[]) {
+  if (monthlyData.length < 3)
     return {
       score: 10,
       maxScore: 20 as const,
@@ -135,17 +140,16 @@ function calculateResilienceScore(monthlyData: Pick<MonthlyData, "income" | "exp
         interpretation: "数据不足",
       },
     };
-  }
   const cashflows = monthlyData.map((d) => d.income - d.expense);
-  const negativeMonths = cashflows.filter((cf) => cf < 0).length;
-  const cv = coefficientOfVariation(cashflows);
-  const negRatio = negativeMonths / monthlyData.length;
+  const negativeCashflowMonths = cashflows.filter((cf) => cf < 0).length;
+  const cashflowCV = coefficientOfVariation(cashflows);
+  const negRatio = negativeCashflowMonths / monthlyData.length;
   const score =
-    negRatio === 0 && cv < 0.3
+    negRatio === 0 && cashflowCV < 0.3
       ? 20
-      : negRatio <= 0.1 && cv < 0.5
+      : negRatio <= 0.1 && cashflowCV < 0.5
         ? 16
-        : negRatio <= 0.2 && cv < 0.7
+        : negRatio <= 0.2 && cashflowCV < 0.7
           ? 12
           : negRatio <= 0.3
             ? 8
@@ -154,22 +158,21 @@ function calculateResilienceScore(monthlyData: Pick<MonthlyData, "income" | "exp
     score,
     maxScore: 20 as const,
     details: {
-      negativeCashflowMonths: negativeMonths,
+      negativeCashflowMonths,
       totalMonths: monthlyData.length,
-      cashflowCV: cv,
+      cashflowCV,
       interpretation: negRatio === 0 ? "现金流稳定" : "存在现金流风险",
     },
   };
 }
 
-function calculateSavingsScore(monthlyData: Pick<MonthlyData, "income" | "expense">[]) {
-  if (monthlyData.length === 0) {
+function calculateSavingsScore(monthlyData: HealthMonth[]) {
+  if (!monthlyData.length)
     return {
       score: 0,
       maxScore: 20 as const,
       details: { weightedSavingsRate: 0, interpretation: "无数据" },
     };
-  }
   const totalIncome = monthlyData.reduce((s, d) => s + d.income, 0);
   const totalExpense = monthlyData.reduce((s, d) => s + d.expense, 0);
   const rate = totalIncome > 0 ? (totalIncome - totalExpense) / totalIncome : 0;
@@ -184,29 +187,12 @@ function calculateSavingsScore(monthlyData: Pick<MonthlyData, "income" | "expens
   };
 }
 
-export interface FinancialHealthResult {
-  totalScore: number;
-  maxScore: 100;
-  grade: "A+" | "A" | "B" | "C" | "D";
-  dimensions: {
-    growth: ReturnType<typeof calculateGrowthScore>;
-    rigidity: ReturnType<typeof calculateRigidityScore>;
-    quality: ReturnType<typeof calculateQualityScore>;
-    resilience: ReturnType<typeof calculateResilienceScore>;
-    savings: ReturnType<typeof calculateSavingsScore>;
-  };
-  monthlyRegression: {
-    incomeTrend: { slope: number; intercept: number };
-    expenseTrend: { slope: number; intercept: number };
-  };
-}
-
 export function calculateFinancialHealth(
-  transactions: DomainTransaction[] | undefined,
-  monthlyData: Pick<MonthlyData, "income" | "expense">[],
+  transactions: HealthTransaction[] | undefined,
+  monthlyData: HealthMonth[],
   totalIncome: number,
   fixedExpenseCategories: string[] = [],
-): FinancialHealthResult {
+) {
   const safeMonthly = Array.isArray(monthlyData) ? monthlyData : [];
   const safeIncome = Number.isFinite(totalIncome) ? totalIncome : 0;
   const growth = calculateGrowthScore(safeMonthly);
@@ -217,11 +203,11 @@ export function calculateFinancialHealth(
   const totalScore =
     growth.score + rigidity.score + quality.score + resilience.score + savings.score;
   const pct = totalScore / 100;
-  const grade: FinancialHealthResult["grade"] =
+  const grade: "A+" | "A" | "B" | "C" | "D" =
     pct >= 0.9 ? "A+" : pct >= 0.8 ? "A" : pct >= 0.7 ? "B" : pct >= 0.6 ? "C" : "D";
   return {
     totalScore,
-    maxScore: 100,
+    maxScore: 100 as const,
     grade,
     dimensions: { growth, rigidity, quality, resilience, savings },
     monthlyRegression: {

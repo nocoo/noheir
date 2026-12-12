@@ -1,7 +1,6 @@
 import { Badge } from "@nocoo/basalt/components/badge";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import {
   TableBody,
   TableCell,
@@ -20,7 +19,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatRow } from "@/components/shared/stat-card";
 import {
   ChartTip,
   PageTitle,
@@ -163,32 +162,34 @@ export default function AccountDetailPage() {
         }
       />
 
-      <StatGrid columns={4}>
-        <StatCard
-          title="期初余额"
-          value={formatCurrencyFull(summary.initialBalance)}
-          icon={CreditCard}
-          variant="warning"
-        />
-        <StatCard
-          title="期末余额"
-          value={formatCurrencyFull(summary.finalBalance)}
-          icon={CreditCard}
-          variant="warning"
-        />
-        <StatCard
-          title="总收入"
-          value={formatCurrencyFull(summary.totalIncome)}
-          icon={CreditCard}
-          variant="income"
-        />
-        <StatCard
-          title="总支出"
-          value={formatCurrencyFull(summary.totalExpense)}
-          icon={CreditCard}
-          variant="expense"
-        />
-      </StatGrid>
+      <StatRow
+        items={[
+          {
+            title: "期初余额",
+            value: formatCurrencyFull(summary.initialBalance),
+            icon: CreditCard,
+            variant: "warning",
+          },
+          {
+            title: "期末余额",
+            value: formatCurrencyFull(summary.finalBalance),
+            icon: CreditCard,
+            variant: "warning",
+          },
+          {
+            title: "总收入",
+            value: formatCurrencyFull(summary.totalIncome),
+            icon: CreditCard,
+            variant: "income",
+          },
+          {
+            title: "总支出",
+            value: formatCurrencyFull(summary.totalExpense),
+            icon: CreditCard,
+            variant: "expense",
+          },
+        ]}
+      />
 
       <SectionCard title="余额变化" description={`${selectedAccount} 的日均余额趋势`}>
         <div className="h-[350px]">

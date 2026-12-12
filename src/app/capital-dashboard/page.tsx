@@ -1,11 +1,10 @@
 import { Button, LayerCard } from "@nocoo/basalt";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import { BarChart3, Clock, Percent, PiggyBank, X } from "@nocoo/basalt/icons";
 import { useMemo, useState } from "react";
 import { useLoaderData } from "react-router";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatRow } from "@/components/shared/stat-card";
 import { ChartTip, PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
 import {
   buildAvailabilityDistribution,
@@ -137,27 +136,34 @@ export default function CapitalDashboardPage() {
         }
       />
 
-      <StatGrid columns={4}>
-        <StatCard
-          title="CNY 总资产"
-          value={formatCurrencyFull(totalAll)}
-          icon={BarChart3}
-          variant="primary"
-        />
-        <StatCard
-          title="配置率"
-          value={`${deploymentRate.toFixed(1)}%`}
-          icon={Percent}
-          variant="income"
-        />
-        <StatCard
-          title="CNY 闲置资金"
-          value={formatCurrencyFull(idleFunds)}
-          icon={PiggyBank}
-          variant="expense"
-        />
-        <StatCard title="闲置单位" value={`${idleUnits.length}个`} icon={Clock} variant="warning" />
-      </StatGrid>
+      <StatRow
+        items={[
+          {
+            title: "CNY 总资产",
+            value: formatCurrencyFull(totalAll),
+            icon: BarChart3,
+            variant: "primary",
+          },
+          {
+            title: "配置率",
+            value: `${deploymentRate.toFixed(1)}%`,
+            icon: Percent,
+            variant: "income",
+          },
+          {
+            title: "CNY 闲置资金",
+            value: formatCurrencyFull(idleFunds),
+            icon: PiggyBank,
+            variant: "expense",
+          },
+          {
+            title: "闲置单位",
+            value: `${idleUnits.length}个`,
+            icon: Clock,
+            variant: "warning",
+          },
+        ]}
+      />
 
       {Object.keys(totalsByCurrency).length > 0 && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

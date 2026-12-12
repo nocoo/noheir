@@ -6,7 +6,6 @@ import {
   CollapsibleTrigger,
 } from "@nocoo/basalt/components/collapsible";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import {
   TableBody,
   TableCell,
@@ -37,7 +36,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatRow } from "@/components/shared/stat-card";
 import { ChartTip, PageTitle, SectionCard, TableScroll } from "@/components/shared/ui-primitives";
 import {
   type AccountSummary,
@@ -239,32 +238,34 @@ export default function AccountPage() {
         </Collapsible>
       )}
 
-      <StatGrid columns={4}>
-        <StatCard
-          title="账户数量"
-          value={String(summaryStats.accountCount)}
-          icon={CreditCard}
-          variant="primary"
-        />
-        <StatCard
-          title="总流水"
-          value={formatCurrencyFull(summaryStats.totalFlow)}
-          icon={Wallet}
-          variant="warning"
-        />
-        <StatCard
-          title="净流入"
-          value={formatCurrencyFull(summaryStats.totalIncome)}
-          icon={TrendingUp}
-          variant="income"
-        />
-        <StatCard
-          title="净流出"
-          value={formatCurrencyFull(summaryStats.totalExpense)}
-          icon={TrendingDown}
-          variant="expense"
-        />
-      </StatGrid>
+      <StatRow
+        items={[
+          {
+            title: "账户数量",
+            value: String(summaryStats.accountCount),
+            icon: CreditCard,
+            variant: "primary",
+          },
+          {
+            title: "总流水",
+            value: formatCurrencyFull(summaryStats.totalFlow),
+            icon: Wallet,
+            variant: "warning",
+          },
+          {
+            title: "净流入",
+            value: formatCurrencyFull(summaryStats.totalIncome),
+            icon: TrendingUp,
+            variant: "income",
+          },
+          {
+            title: "净流出",
+            value: formatCurrencyFull(summaryStats.totalExpense),
+            icon: TrendingDown,
+            variant: "expense",
+          },
+        ]}
+      />
 
       <SectionCard title="账户收支对比">
         <div className="h-[380px]">
@@ -297,27 +298,22 @@ export default function AccountPage() {
                 }
               />
               <Legend />
-              <Bar
-                dataKey="income"
-                name="收入"
-                fill="var(--color-income)"
-                radius={[4, 4, 0, 0]}
-                isAnimationActive={false}
-              />
-              <Bar
-                dataKey="expense"
-                name="支出"
-                fill="var(--color-expense)"
-                radius={[4, 4, 0, 0]}
-                isAnimationActive={false}
-              />
-              <Bar
-                dataKey="balance"
-                name="结余"
-                fill={chart.sky}
-                radius={[4, 4, 0, 0]}
-                isAnimationActive={false}
-              />
+              {(
+                [
+                  ["income", "收入", "var(--color-income)"],
+                  ["expense", "支出", "var(--color-expense)"],
+                  ["balance", "结余", chart.sky],
+                ] as const
+              ).map(([dataKey, name, fill]) => (
+                <Bar
+                  key={dataKey}
+                  dataKey={dataKey}
+                  name={name}
+                  fill={fill}
+                  radius={[4, 4, 0, 0]}
+                  isAnimationActive={false}
+                />
+              ))}
             </BarChart>
           </ResponsiveContainer>
         </div>

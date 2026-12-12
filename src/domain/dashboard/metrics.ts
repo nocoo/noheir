@@ -2,11 +2,8 @@ import { MONTH_NAMES } from "@/lib/constants";
 import { calculateFinancialHealth } from "@/lib/financial-health-algorithm";
 import type { DomainTransaction, MonthlyData } from "../types";
 
-// ── Overview & Financial Health ──
-
 export const buildSavingsRate = (totalIncome: number, totalExpense: number) =>
   totalIncome > 0 ? ((totalIncome - totalExpense) / totalIncome) * 100 : 0;
-
 export const buildSafeMonthlyData = (monthlyData: MonthlyData[]): MonthlyData[] =>
   Array.isArray(monthlyData) ? monthlyData : [];
 export const buildSafeTotalIncome = (totalIncome: number): number =>
@@ -18,22 +15,7 @@ export const buildFinancialHealthResult = (
   fixedExpenseCategories: string[],
 ) => calculateFinancialHealth(transactions, monthlyData, totalIncome, fixedExpenseCategories);
 
-// ── Transaction Analysis ──
-
-export type TransactionType = "income" | "expense";
-export interface TransactionAnalysisLabels {
-  total: string;
-  monthly: string;
-  count: string;
-  trend: string;
-  category: string;
-  categoryDesc: string;
-  account: string;
-  accountDesc: string;
-  detail: string;
-  detailDesc: string;
-  top: string;
-}
+type TransactionType = "income" | "expense";
 
 export const buildFilteredTransactions = (txs: DomainTransaction[], type: TransactionType) =>
   txs.filter((t) => t.type === type);
@@ -47,42 +29,26 @@ export const buildAverageMonthly = (data: MonthlyData[], type: TransactionType) 
     ? data.reduce((s, d) => s + (type === "income" ? d.income : d.expense), 0) / data.length
     : 0;
 
-export const buildTransactionLabels = (type: TransactionType): TransactionAnalysisLabels => {
+export const buildTransactionLabels = (type: TransactionType) => {
   const inc = type === "income";
+  const w = inc ? "收入" : "支出";
   return {
-    total: inc ? "总收入" : "总支出",
-    monthly: inc ? "月均收入" : "月均支出",
-    count: inc ? "收入笔数" : "支出笔数",
-    trend: inc ? "月度收入趋势" : "月度支出趋势",
-    category: inc ? "收入类别分布" : "支出类别分布",
+    total: `总${w}`,
+    monthly: `月均${w}`,
+    count: `${w}笔数`,
+    trend: `月度${w}趋势`,
+    category: `${w}类别分布`,
     categoryDesc: "横向条形图，配合筛选器查看不同层级",
     account: inc ? "收款账户分布" : "支付账户分布",
     accountDesc: "Top 10 账户分布",
-    detail: inc ? "收入明细" : "支出明细",
+    detail: `${w}明细`,
     detailDesc: inc ? "各类别收入详情（点击展开/折叠）" : "各类别支出详情",
-    top: inc ? "单次收入 Top 50" : "单次支出 Top 50",
+    top: `单次${w} Top 50`,
   };
 };
 
-// ── Savings Rate ──
-
-export interface SavingsRateChartPoint extends MonthlyData {
-  savingsRate: number;
-  savings: number;
-}
-export interface SavingsRateSummary {
-  totalIncome: number;
-  totalExpense: number;
-  totalSavings: number;
-  annualSavingsRate: number;
-  savingsRateDiff: number;
-  savingsGap: number;
-  bestMonth: SavingsRateChartPoint | null;
-  worstMonth: SavingsRateChartPoint | null;
-}
-
 export const buildSavingsRateChartData = (data: MonthlyData[]) => {
-  const chartData: SavingsRateChartPoint[] = data.map((item) => ({
+  const chartData = data.map((item) => ({
     ...item,
     savingsRate: buildSavingsRate(item.income, item.expense),
     savings: item.income - item.expense,
@@ -114,34 +80,13 @@ export const buildSavingsRateChartData = (data: MonthlyData[]) => {
 export const buildSavingsRateSummary = (
   totals: ReturnType<typeof buildSavingsRateChartData>["totals"],
   targetSavingsRate: number,
-): SavingsRateSummary => ({
+) => ({
   ...totals,
   savingsRateDiff: totals.annualSavingsRate - targetSavingsRate,
   savingsGap: totals.totalSavings - (totals.totalIncome * targetSavingsRate) / 100,
 });
 
-// ── Year / Month Comparison ──
-
-export interface YearMonthComparisonPoint {
-  month: string;
-  incomeA: number;
-  expenseA: number;
-  savingsRateA: number;
-  incomeB: number;
-  expenseB: number;
-  savingsRateB: number;
-}
-export interface MonthComparisonPoint {
-  label: string;
-  income: number;
-  expense: number;
-  savingsRate: number;
-}
-
-export const buildYearVsYearData = (
-  yearA: MonthlyData[],
-  yearB: MonthlyData[],
-): YearMonthComparisonPoint[] =>
+export const buildYearVsYearData = (yearA: MonthlyData[], yearB: MonthlyData[]) =>
   MONTH_NAMES.map((month) => {
     const a = yearA.find((m) => m.month === month) ?? { income: 0, expense: 0 };
     const b = yearB.find((m) => m.month === month) ?? { income: 0, expense: 0 };
@@ -161,7 +106,7 @@ export const buildMonthVsMonthData = (
   monthA: MonthlyData | undefined,
   labelB: string,
   monthB: MonthlyData | undefined,
-): MonthComparisonPoint[] =>
+) =>
   (
     [
       [labelA, monthA],
@@ -172,35 +117,10 @@ export const buildMonthVsMonthData = (
     return { label, income, expense, savingsRate: buildSavingsRate(income, expense) };
   });
 
-// ── Financial Freedom ──
-
-export interface IncomeBreakdownResult {
-  totalIncome: number;
-  activeIncome: number;
-  passiveIncome: number;
-  activeByCategory: Map<string, number>;
-  passiveByCategory: Map<string, number>;
-}
-export interface ScenarioResult {
-  targetValue: number;
-  currentValue: number;
-  gap: number;
-  percentage: number;
-  isAchieved: boolean;
-}
-export interface FinancialFreedomSummary {
-  totalExpense: number;
-  isFree: boolean;
-  freedomGap: number;
-  freedomRatio: number;
-  requiredExpenseReduction: number;
-  requiredPassiveIncrease: number;
-}
-
 export const buildIncomeBreakdown = (
   transactions: DomainTransaction[],
   activeIncomeCategories: string[],
-): IncomeBreakdownResult => {
+) => {
   let totalIncome = 0;
   let activeIncome = 0;
   let passiveIncome = 0;
@@ -210,21 +130,16 @@ export const buildIncomeBreakdown = (
     if (t.type !== "income") continue;
     totalIncome += t.amount;
     const key = t.secondaryCategory ?? t.tertiaryCategory;
-    if (activeIncomeCategories.includes(t.tertiaryCategory)) {
-      activeIncome += t.amount;
-      activeByCategory.set(key, (activeByCategory.get(key) ?? 0) + t.amount);
-    } else {
-      passiveIncome += t.amount;
-      passiveByCategory.set(key, (passiveByCategory.get(key) ?? 0) + t.amount);
-    }
+    const active = activeIncomeCategories.includes(t.tertiaryCategory);
+    if (active) activeIncome += t.amount;
+    else passiveIncome += t.amount;
+    const bucket = active ? activeByCategory : passiveByCategory;
+    bucket.set(key, (bucket.get(key) ?? 0) + t.amount);
   }
   return { totalIncome, activeIncome, passiveIncome, activeByCategory, passiveByCategory };
 };
 
-export const buildFreedomSummary = (
-  totalExpense: number,
-  passiveIncome: number,
-): FinancialFreedomSummary => ({
+export const buildFreedomSummary = (totalExpense: number, passiveIncome: number) => ({
   totalExpense,
   isFree: passiveIncome >= totalExpense,
   freedomGap: totalExpense - passiveIncome,
@@ -239,7 +154,7 @@ export const buildReduceExpenseScenario = (
   totalExpense: number,
   passiveIncome: number,
   reductionPct: number,
-): ScenarioResult => {
+) => {
   const currentValue = totalExpense * (1 - reductionPct / 100);
   return {
     targetValue: passiveIncome,
@@ -254,7 +169,7 @@ export const buildIncreaseIncomeScenario = (
   totalExpense: number,
   passiveIncome: number,
   increasePct: number,
-): ScenarioResult => {
+) => {
   const targetValue = passiveIncome * (1 + increasePct / 100);
   return {
     targetValue,

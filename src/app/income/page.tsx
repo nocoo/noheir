@@ -1,10 +1,9 @@
 import { LayerCard } from "@nocoo/basalt";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import { Calendar, TrendingDown, TrendingUp, Wallet } from "@nocoo/basalt/icons";
 import { useLoaderData } from "react-router";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatRow } from "@/components/shared/stat-card";
 import {
   AccountDistributionChart,
   CategoryDetailList,
@@ -72,26 +71,19 @@ export function TransactionAnalysisView({
         description={isIncome ? "收入来源与趋势分析" : "支出结构与趋势分析"}
       />
 
-      <StatGrid columns={3}>
-        <StatCard
-          title={labels.total}
-          value={formatCurrencyFull(totalAmount)}
-          icon={icon}
-          variant={variant}
-        />
-        <StatCard
-          title={labels.monthly}
-          value={formatCurrencyFull(Math.round(avgMonthly))}
-          icon={Calendar}
-          variant={variant}
-        />
-        <StatCard
-          title={labels.count}
-          value={String(filtered.length)}
-          icon={Wallet}
-          variant={variant}
-        />
-      </StatGrid>
+      <StatRow
+        columns={3}
+        items={[
+          { title: labels.total, value: formatCurrencyFull(totalAmount), icon, variant },
+          {
+            title: labels.monthly,
+            value: formatCurrencyFull(Math.round(avgMonthly)),
+            icon: Calendar,
+            variant,
+          },
+          { title: labels.count, value: String(filtered.length), icon: Wallet, variant },
+        ]}
+      />
 
       <MonthlyTrendChart
         title={labels.trend}

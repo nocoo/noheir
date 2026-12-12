@@ -2,7 +2,6 @@ import { Button } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import {
   TableBody,
   TableCell,
@@ -27,8 +26,9 @@ import { useLoaderData, useRevalidator } from "react-router";
 import { deleteContributionLog, restoreContributionLog } from "@/app/actions";
 import { ContributionLogForm } from "@/components/capital/contribution-log-form";
 import { ProductBadge, UnitCodeBadge } from "@/components/shared/colored-badge";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatRow } from "@/components/shared/stat-card";
 import {
+  IconBtn,
   PageTitle,
   SectionCard,
   SelectField,
@@ -210,32 +210,34 @@ export default function CapitalLogsPage() {
         }
       />
 
-      <StatGrid columns={4}>
-        <StatCard
-          title="累计投入"
-          value={formatCurrencyFull(stats.totalInvested)}
-          icon={ArrowDownLeft}
-          variant="income"
-        />
-        <StatCard
-          title="累计取出"
-          value={formatCurrencyFull(stats.totalWithdrawn)}
-          icon={ArrowUpRight}
-          variant="expense"
-        />
-        <StatCard
-          title="净投入"
-          value={formatCurrencyFull(stats.netAmount)}
-          icon={History}
-          variant="primary"
-        />
-        <StatCard
-          title="累计收益"
-          value={formatCurrencyFull(stats.totalPnl)}
-          icon={TrendingUp}
-          variant={stats.totalPnl >= 0 ? "income" : "expense"}
-        />
-      </StatGrid>
+      <StatRow
+        items={[
+          {
+            title: "累计投入",
+            value: formatCurrencyFull(stats.totalInvested),
+            icon: ArrowDownLeft,
+            variant: "income",
+          },
+          {
+            title: "累计取出",
+            value: formatCurrencyFull(stats.totalWithdrawn),
+            icon: ArrowUpRight,
+            variant: "expense",
+          },
+          {
+            title: "净投入",
+            value: formatCurrencyFull(stats.netAmount),
+            icon: History,
+            variant: "primary",
+          },
+          {
+            title: "累计收益",
+            value: formatCurrencyFull(stats.totalPnl),
+            icon: TrendingUp,
+            variant: stats.totalPnl >= 0 ? "income" : "expense",
+          },
+        ]}
+      />
 
       <SectionCard title="投入记录" description="按操作日期倒序排列">
         {filteredLogs.length === 0 ? (
@@ -317,39 +319,30 @@ export default function CapitalLogsPage() {
                     <TableCell>
                       <div className="flex items-center gap-1">
                         {log.isDeleted ? (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label="恢复记录"
+                          <IconBtn
+                            icon={RotateCcw}
+                            label="恢复记录"
                             onClick={() => runLogAction(restoreContributionLog, log.id, "已恢复")}
                             disabled={isPending}
-                          >
-                            <RotateCcw className="size-3.5" />
-                          </Button>
+                          />
                         ) : (
                           <>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label="编辑记录"
+                            <IconBtn
+                              icon={Pencil}
+                              label="编辑记录"
                               onClick={() => {
                                 setEditingLog(log);
                                 setFormOpen(true);
                               }}
                               disabled={isPending}
-                            >
-                              <Pencil className="size-3.5" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="text-basalt-destructive"
-                              aria-label="删除记录"
+                            />
+                            <IconBtn
+                              icon={Trash2}
+                              label="删除记录"
+                              destructive
                               onClick={() => runLogAction(deleteContributionLog, log.id, "已删除")}
                               disabled={isPending}
-                            >
-                              <Trash2 className="size-3.5" />
-                            </Button>
+                            />
                           </>
                         )}
                       </div>

@@ -19,7 +19,7 @@ export interface DisplayEntry {
   note?: string | undefined;
   isAnchor?: boolean | undefined;
 }
-export interface BalanceEntry {
+type BalanceEntry = {
   id: string;
   date: string;
   year: number;
@@ -32,7 +32,7 @@ export interface BalanceEntry {
   secondaryCategory?: string | undefined;
   tertiaryCategory?: string | undefined;
   description?: string | undefined;
-}
+};
 
 export const buildBalanceEntries = (
   transactions: DomainTransaction[],

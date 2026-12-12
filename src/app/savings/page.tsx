@@ -1,5 +1,4 @@
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import { PiggyBank, Target, TrendingDown, TrendingUp, Wallet } from "@nocoo/basalt/icons";
 import { useLoaderData } from "react-router";
 import {
@@ -14,7 +13,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatRow } from "@/components/shared/stat-card";
 import { ChartTip, PageTitle, SectionCard } from "@/components/shared/ui-primitives";
 import { buildSavingsRateChartData, buildSavingsRateSummary } from "@/domain/dashboard/metrics";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
@@ -52,36 +51,38 @@ export default function SavingsPage() {
         description="月度储蓄率趋势和累计储蓄"
       />
 
-      <StatGrid columns={4}>
-        <StatCard
-          title="年度储蓄率"
-          value={`${summary.annualSavingsRate.toFixed(1)}%`}
-          subtitle={`目标 ${targetSavingsRate}% · ${summary.savingsRateDiff >= 0 ? "+" : ""}${summary.savingsRateDiff.toFixed(1)}%`}
-          icon={Target}
-          variant={rateVariant}
-        />
-        <StatCard
-          title="累计储蓄"
-          value={formatCurrencyFull(summary.totalSavings)}
-          subtitle={`${summary.savingsGap >= 0 ? "超额" : "还差"} ${formatCurrencyFull(Math.abs(summary.savingsGap))}`}
-          icon={Wallet}
-          variant={summary.savingsGap >= 0 ? "primary" : "expense"}
-        />
-        <StatCard
-          title="最佳月份"
-          value={summary.bestMonth?.month ?? "—"}
-          subtitle={`${summary.bestMonth?.savingsRate.toFixed(1) ?? "0.0"}%`}
-          icon={TrendingUp}
-          variant="income"
-        />
-        <StatCard
-          title="待改善月份"
-          value={summary.worstMonth?.month ?? "—"}
-          subtitle={`${summary.worstMonth?.savingsRate.toFixed(1) ?? "0.0"}%`}
-          icon={TrendingDown}
-          variant="expense"
-        />
-      </StatGrid>
+      <StatRow
+        items={[
+          {
+            title: "年度储蓄率",
+            value: `${summary.annualSavingsRate.toFixed(1)}%`,
+            subtitle: `目标 ${targetSavingsRate}% · ${summary.savingsRateDiff >= 0 ? "+" : ""}${summary.savingsRateDiff.toFixed(1)}%`,
+            icon: Target,
+            variant: rateVariant,
+          },
+          {
+            title: "累计储蓄",
+            value: formatCurrencyFull(summary.totalSavings),
+            subtitle: `${summary.savingsGap >= 0 ? "超额" : "还差"} ${formatCurrencyFull(Math.abs(summary.savingsGap))}`,
+            icon: Wallet,
+            variant: summary.savingsGap >= 0 ? "primary" : "expense",
+          },
+          {
+            title: "最佳月份",
+            value: summary.bestMonth?.month ?? "—",
+            subtitle: `${summary.bestMonth?.savingsRate.toFixed(1) ?? "0.0"}%`,
+            icon: TrendingUp,
+            variant: "income",
+          },
+          {
+            title: "待改善月份",
+            value: summary.worstMonth?.month ?? "—",
+            subtitle: `${summary.worstMonth?.savingsRate.toFixed(1) ?? "0.0"}%`,
+            icon: TrendingDown,
+            variant: "expense",
+          },
+        ]}
+      />
 
       <SectionCard title="月度储蓄率趋势" description="柱状图为储蓄额，折线为储蓄率">
         <div className="h-[350px]">

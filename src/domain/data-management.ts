@@ -7,57 +7,11 @@ export const formatCurrency = (cents: number): string =>
     minimumFractionDigits: 2,
   }).format(cents / 100);
 
-export interface YearlyStats {
-  year: number;
-  transactionCount: number;
-  transferCount: number;
-  incomeCount: number;
-  expenseCount: number;
-  totalIncome: number;
-  totalExpense: number;
-  netAmount: number;
-  accountCount: number;
-  categoryCount: number;
-  accounts: string[];
-  categories: string[];
-  dateRange: { start: string; end: string } | null;
-  monthsCovered: number[];
-}
-
-export interface DataHealthMetrics {
-  totalRecords: number;
-  dateCompleteness: number;
-  categoryCompleteness: number;
-  amountCompleteness: number;
-  accountCompleteness: number;
-  missingDates: number;
-  futureDates: number;
-  zeroAmounts: number;
-  negativeAmounts: number;
-  missingSecondaryMappings: number;
-  unmappedTertiaryCategories: string[];
-  dateRange: { start: string; end: string } | null;
-  accounts: string[];
-  primaryCategories: string[];
-}
-
-export interface DataSummary {
-  totalTransactions: number;
-  totalTransfers: number;
-  years: number[];
-  yearlyStats: YearlyStats[];
-  totalIncome: number;
-  totalExpense: number;
-  totalNetAmount: number;
-  totalAccounts: string[];
-  totalCategories: string[];
-}
-
 export function buildYearlyStats(
   transactions: DomainTransaction[],
   transfers: DomainTransfer[],
   year: number,
-): YearlyStats {
+) {
   const yearTxs = transactions.filter((t) => t.year === year);
   const yearTransfers = transfers.filter((t) => t.year === year);
   const income = yearTxs.filter((t) => t.type === "income");
@@ -77,7 +31,6 @@ export function buildYearlyStats(
     if (!minDate || tx.date < minDate) minDate = tx.date;
     if (!maxDate || tx.date > maxDate) maxDate = tx.date;
   }
-
   const totalIncome = sumCny(income);
   const totalExpense = sumCny(expense);
   return {
@@ -91,16 +44,16 @@ export function buildYearlyStats(
     netAmount: totalIncome - totalExpense,
     accountCount: accounts.size,
     categoryCount: categories.size,
-    accounts: Array.from(accounts).sort(),
-    categories: Array.from(categories).sort(),
+    accounts: [...accounts].sort(),
+    categories: [...categories].sort(),
     dateRange: minDate && maxDate ? { start: minDate, end: maxDate } : null,
-    monthsCovered: Array.from(months).sort((a, b) => a - b),
+    monthsCovered: [...months].sort((a, b) => a - b),
   };
 }
 
-export function buildDataHealthMetrics(transactions: DomainTransaction[]): DataHealthMetrics {
+export function buildDataHealthMetrics(transactions: DomainTransaction[]) {
   const total = transactions.length;
-  if (total === 0) {
+  if (total === 0)
     return {
       totalRecords: 0,
       dateCompleteness: 100,
@@ -112,23 +65,22 @@ export function buildDataHealthMetrics(transactions: DomainTransaction[]): DataH
       zeroAmounts: 0,
       negativeAmounts: 0,
       missingSecondaryMappings: 0,
-      unmappedTertiaryCategories: [],
-      dateRange: null,
-      accounts: [],
-      primaryCategories: [],
+      unmappedTertiaryCategories: [] as string[],
+      dateRange: null as { start: string; end: string } | null,
+      accounts: [] as string[],
+      primaryCategories: [] as string[],
     };
-  }
 
   const today = new Date().toISOString().slice(0, 10);
-  let missingDates = 0;
-  let futureDates = 0;
-  let zeroAmounts = 0;
-  let negativeAmounts = 0;
-  let missingSecondaryMappings = 0;
-  let validDates = 0;
-  let validCategories = 0;
-  let validAmounts = 0;
-  let validAccounts = 0;
+  let missingDates = 0,
+    futureDates = 0,
+    zeroAmounts = 0,
+    negativeAmounts = 0,
+    missingSecondaryMappings = 0;
+  let validDates = 0,
+    validCategories = 0,
+    validAmounts = 0,
+    validAccounts = 0;
   const unmapped = new Set<string>();
   const accounts = new Set<string>();
   const primaryCategories = new Set<string>();
@@ -159,7 +111,6 @@ export function buildDataHealthMetrics(transactions: DomainTransaction[]): DataH
       accounts.add(tx.account);
     }
   }
-
   return {
     totalRecords: total,
     dateCompleteness: (validDates / total) * 100,
@@ -171,20 +122,17 @@ export function buildDataHealthMetrics(transactions: DomainTransaction[]): DataH
     zeroAmounts,
     negativeAmounts,
     missingSecondaryMappings,
-    unmappedTertiaryCategories: Array.from(unmapped).sort(),
+    unmappedTertiaryCategories: [...unmapped].sort(),
     dateRange: minDate && maxDate ? { start: minDate, end: maxDate } : null,
-    accounts: Array.from(accounts).sort(),
-    primaryCategories: Array.from(primaryCategories).sort(),
+    accounts: [...accounts].sort(),
+    primaryCategories: [...primaryCategories].sort(),
   };
 }
 
-export function buildDataSummary(
-  transactions: DomainTransaction[],
-  transfers: DomainTransfer[],
-): DataSummary {
-  const years = Array.from(
-    new Set([...transactions.map((t) => t.year), ...transfers.map((t) => t.year)]),
-  ).sort((a, b) => b - a);
+export function buildDataSummary(transactions: DomainTransaction[], transfers: DomainTransfer[]) {
+  const years = [
+    ...new Set([...transactions.map((t) => t.year), ...transfers.map((t) => t.year)]),
+  ].sort((a, b) => b - a);
   const yearlyStats = years.map((y) => buildYearlyStats(transactions, transfers, y));
   const totalIncome = yearlyStats.reduce((s, r) => s + r.totalIncome, 0);
   const totalExpense = yearlyStats.reduce((s, r) => s + r.totalExpense, 0);
@@ -196,12 +144,12 @@ export function buildDataSummary(
     totalIncome,
     totalExpense,
     totalNetAmount: totalIncome - totalExpense,
-    totalAccounts: Array.from(new Set(yearlyStats.flatMap((r) => r.accounts))).sort(),
-    totalCategories: Array.from(new Set(yearlyStats.flatMap((r) => r.categories))).sort(),
+    totalAccounts: [...new Set(yearlyStats.flatMap((r) => r.accounts))].sort(),
+    totalCategories: [...new Set(yearlyStats.flatMap((r) => r.categories))].sort(),
   };
 }
 
-export function getHealthScore(m: DataHealthMetrics): number {
+export function getHealthScore(m: ReturnType<typeof buildDataHealthMetrics>): number {
   if (m.totalRecords === 0) return 100;
   const completeness =
     (m.dateCompleteness + m.categoryCompleteness + m.amountCompleteness + m.accountCompleteness) /
@@ -210,14 +158,11 @@ export function getHealthScore(m: DataHealthMetrics): number {
   return completeness * 0.6 + ((m.totalRecords - issues) / m.totalRecords) * 40;
 }
 
-export function getHealthLabel(score: number): string {
-  return score >= 90 ? "优秀" : score >= 70 ? "良好" : score >= 50 ? "一般" : "较差";
-}
-
-export function getHealthColorClass(score: number): string {
-  return score >= 90
+export const getHealthLabel = (score: number) =>
+  score >= 90 ? "优秀" : score >= 70 ? "良好" : score >= 50 ? "一般" : "较差";
+export const getHealthColorClass = (score: number) =>
+  score >= 90
     ? "text-basalt-success"
     : score >= 70
       ? "text-basalt-warning"
       : "text-basalt-destructive";
-}

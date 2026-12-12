@@ -1,7 +1,7 @@
-import { StatCard as BasaltStatCard } from "@nocoo/basalt/components/stat-card";
+import { StatCard as BasaltStatCard, StatGrid } from "@nocoo/basalt/components/stat-card";
 import { cn } from "@/lib/utils";
 
-interface StatCardProps {
+export interface StatCardProps {
   title: string;
   value: string;
   icon: React.ElementType;
@@ -37,5 +37,15 @@ export function StatCard({ title, value, icon: Icon, variant, subtitle }: StatCa
         </p>
       }
     />
+  );
+}
+
+export function StatRow({ items, columns = 4 }: { items: StatCardProps[]; columns?: 2 | 3 | 4 }) {
+  return (
+    <StatGrid columns={columns}>
+      {items.map((item) => (
+        <StatCard key={item.title} {...item} />
+      ))}
+    </StatGrid>
   );
 }

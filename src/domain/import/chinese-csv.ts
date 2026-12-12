@@ -55,65 +55,8 @@ export function findSecondaryCategory(
   return mappings[tertiaryCategory] ? tertiaryCategory : null;
 }
 
-export interface ParsedTransactionRow {
-  date: string;
-  year: number;
-  month: number;
-  day: number;
-  primaryCategory: string;
-  secondaryCategory: string;
-  tertiaryCategory: string;
-  amountCents: number;
-  type: string;
-  account: string;
-  currency: string;
-  tags: string;
-  note: string | null;
-  rawIndex: number;
-  hasSecondaryMapping: boolean;
-}
-
-export interface ParsedTransferRow {
-  date: string;
-  year: number;
-  month: number;
-  day: number;
-  primaryCategory: string | null;
-  secondaryCategory: string;
-  transactionType: string;
-  inflowAmountCents: number;
-  outflowAmountCents: number;
-  currency: string;
-  account: string;
-  tags: string;
-  note: string | null;
-  rawIndex: number;
-}
-
-export interface ParseError {
-  row: number;
-  message: string;
-  data?: string[];
-}
-
-export interface ParseWarning {
-  row: number;
-  message: string;
-}
-
-export interface ChineseCSVParseResult {
-  transactions: ParsedTransactionRow[];
-  errors: ParseError[];
-  warnings: ParseWarning[];
-  skippedRefunds: number;
-}
-
-export interface ChineseTransferCSVParseResult {
-  transfers: ParsedTransferRow[];
-  errors: ParseError[];
-  warnings: ParseWarning[];
-  filteredCount: number;
-}
+type ParseError = { row: number; message: string; data?: string[] };
+type ParseWarning = { row: number; message: string };
 
 const TX_HEADERS = [
   "日期",
@@ -198,8 +141,24 @@ function validateCsvHeader(content: string, expected: string[]) {
   return { lines, headers, error: null };
 }
 
-export function parseChineseCSV(content: string): ChineseCSVParseResult {
-  const transactions: ParsedTransactionRow[] = [];
+export function parseChineseCSV(content: string) {
+  const transactions: Array<{
+    date: string;
+    year: number;
+    month: number;
+    day: number;
+    primaryCategory: string;
+    secondaryCategory: string;
+    tertiaryCategory: string;
+    amountCents: number;
+    type: string;
+    account: string;
+    currency: string;
+    tags: string;
+    note: string | null;
+    rawIndex: number;
+    hasSecondaryMapping: boolean;
+  }> = [];
   const errors: ParseError[] = [];
   const warnings: ParseWarning[] = [];
   let skippedRefunds = 0;
@@ -290,8 +249,23 @@ export function parseChineseCSV(content: string): ChineseCSVParseResult {
   return { transactions, errors, warnings, skippedRefunds };
 }
 
-export function parseChineseTransferCSV(content: string): ChineseTransferCSVParseResult {
-  const transfers: ParsedTransferRow[] = [];
+export function parseChineseTransferCSV(content: string) {
+  const transfers: Array<{
+    date: string;
+    year: number;
+    month: number;
+    day: number;
+    primaryCategory: string | null;
+    secondaryCategory: string;
+    transactionType: string;
+    inflowAmountCents: number;
+    outflowAmountCents: number;
+    currency: string;
+    account: string;
+    tags: string;
+    note: string | null;
+    rawIndex: number;
+  }> = [];
   const errors: ParseError[] = [];
   const warnings: ParseWarning[] = [];
   let filteredCount = 0;

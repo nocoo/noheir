@@ -1,7 +1,6 @@
 import { LayerCard } from "@nocoo/basalt";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import {
   TableBody,
   TableCell,
@@ -24,7 +23,7 @@ import {
   YAxis,
 } from "recharts";
 import { LabelBadge } from "@/components/shared/colored-badge";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatRow } from "@/components/shared/stat-card";
 import { ChartTip, SectionCard, TableScroll } from "@/components/shared/ui-primitives";
 import { buildSavingsRate } from "@/domain/dashboard/metrics";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
@@ -80,32 +79,34 @@ export default function OverviewPage() {
     <div className="space-y-basalt-layout">
       <PageHeader title="财务概览" description="查看您的财务状况和趋势" />
 
-      <StatGrid columns={4}>
-        <StatCard
-          title="总收入"
-          value={formatCurrencyFull(totalIncome)}
-          icon={TrendingUp}
-          variant="income"
-        />
-        <StatCard
-          title="总支出"
-          value={formatCurrencyFull(totalExpense)}
-          icon={TrendingDown}
-          variant="expense"
-        />
-        <StatCard
-          title="结余"
-          value={formatCurrencyFull(balance)}
-          icon={PiggyBank}
-          variant={balance >= 0 ? "income" : "expense"}
-        />
-        <StatCard
-          title="储蓄率"
-          value={`${savingsRate.toFixed(1)}%`}
-          icon={Percent}
-          variant={savingsRate >= 30 ? "income" : savingsRate >= 10 ? "warning" : "expense"}
-        />
-      </StatGrid>
+      <StatRow
+        items={[
+          {
+            title: "总收入",
+            value: formatCurrencyFull(totalIncome),
+            icon: TrendingUp,
+            variant: "income",
+          },
+          {
+            title: "总支出",
+            value: formatCurrencyFull(totalExpense),
+            icon: TrendingDown,
+            variant: "expense",
+          },
+          {
+            title: "结余",
+            value: formatCurrencyFull(balance),
+            icon: PiggyBank,
+            variant: balance >= 0 ? "income" : "expense",
+          },
+          {
+            title: "储蓄率",
+            value: `${savingsRate.toFixed(1)}%`,
+            icon: Percent,
+            variant: savingsRate >= 30 ? "income" : savingsRate >= 10 ? "warning" : "expense",
+          },
+        ]}
+      />
 
       <SectionCard
         title={

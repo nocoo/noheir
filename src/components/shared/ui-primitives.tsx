@@ -75,6 +75,38 @@ export function TableScroll({ children }: { children: ReactNode }) {
   );
 }
 
+export function IconBtn({
+  icon: Icon,
+  label,
+  onClick,
+  disabled,
+  destructive,
+  iconClassName = "size-3.5",
+}: {
+  icon: ComponentType<{ className?: string }>;
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  destructive?: boolean;
+  iconClassName?: string;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      onClick={onClick}
+      {...(disabled ? { disabled } : {})}
+      {...(destructive
+        ? { className: "text-basalt-destructive hover:text-basalt-destructive" }
+        : {})}
+    >
+      <Icon className={iconClassName} />
+    </Button>
+  );
+}
+
 export function ModalClose() {
   return (
     <DialogClose asChild>

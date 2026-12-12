@@ -6,7 +6,6 @@ import {
 } from "@nocoo/basalt/components/collapsible";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import {
   TableBody,
   TableCell,
@@ -41,7 +40,7 @@ import {
   TacticsBadge,
   UnitCodeBadge,
 } from "@/components/shared/colored-badge";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatRow } from "@/components/shared/stat-card";
 import { ChartTip, PageTitle, SectionCard, TableScroll } from "@/components/shared/ui-primitives";
 import {
   buildMonthlyAvailability,
@@ -110,27 +109,29 @@ export default function LiquidityPage() {
         description="未来24个月到期资金分布"
       />
 
-      <StatGrid columns={4}>
-        <StatCard
-          title="12个月到期总额"
-          value={formatCurrencyFull(total12m)}
-          icon={TrendingUp}
-          variant="income"
-        />
-        <StatCard
-          title="月均到期"
-          value={formatCurrencyFull(avgMonth)}
-          icon={Calendar}
-          variant="warning"
-        />
-        <StatCard title="峰值月份" value={peakMonth || "—"} icon={BarChart3} variant="primary" />
-        <StatCard
-          title="峰值金额"
-          value={formatCurrencyFull(peakAmount)}
-          icon={Droplets}
-          variant="expense"
-        />
-      </StatGrid>
+      <StatRow
+        items={[
+          {
+            title: "12个月到期总额",
+            value: formatCurrencyFull(total12m),
+            icon: TrendingUp,
+            variant: "income",
+          },
+          {
+            title: "月均到期",
+            value: formatCurrencyFull(avgMonth),
+            icon: Calendar,
+            variant: "warning",
+          },
+          { title: "峰值月份", value: peakMonth || "—", icon: BarChart3, variant: "primary" },
+          {
+            title: "峰值金额",
+            value: formatCurrencyFull(peakAmount),
+            icon: Droplets,
+            variant: "expense",
+          },
+        ]}
+      />
 
       <SectionCard title="到期时间分布" description="按策略分组的月度到期金额堆叠图">
         <div className="h-[380px]">

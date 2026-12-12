@@ -1,6 +1,5 @@
-import { Button } from "@nocoo/basalt";
+import { Button, SegmentControl } from "@nocoo/basalt";
 import { Input } from "@nocoo/basalt/components/input";
-import { Label } from "@nocoo/basalt/components/label";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
 import * as React from "react";
@@ -33,85 +32,11 @@ const FREQ_META: Record<RecurrenceFrequency, { label: string; unit: string }> = 
 };
 const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-const arrowToIndex = (cur: number, key: string, count: number): number | null =>
-  key === "ArrowRight" || key === "ArrowDown"
-    ? (cur + 1) % count
-    : key === "ArrowLeft" || key === "ArrowUp"
-      ? (cur - 1 + count) % count
-      : key === "Home"
-        ? 0
-        : key === "End"
-          ? count - 1
-          : null;
-
 const parseIntInRange = (raw: string, min: number, max: number) => {
   if (!raw.trim()) return null;
   const n = Math.trunc(Number(raw));
   return Number.isFinite(n) && n >= min && n <= max ? n : null;
 };
-
-function RadioButtons({
-  id,
-  ariaLabel,
-  ariaLabelledBy,
-  items,
-  selectedIdx,
-  disabled,
-  onSelect,
-}: {
-  id?: string;
-  ariaLabel?: string;
-  ariaLabelledBy?: string;
-  items: { key: string; label: string; dataAttr: Record<string, string | number> }[];
-  selectedIdx: number;
-  disabled: boolean;
-  onSelect: (idx: number) => void;
-}) {
-  const refs = React.useRef<(HTMLButtonElement | null)[]>([]);
-  const tabIdx = Math.max(selectedIdx, 0);
-  return (
-    <div
-      id={id}
-      role="radiogroup"
-      aria-label={ariaLabel}
-      aria-labelledby={ariaLabelledBy}
-      aria-disabled={disabled || undefined}
-      className="flex flex-wrap gap-2"
-    >
-      {items.map((item, idx) => {
-        const selected = idx === selectedIdx;
-        return (
-          <Button
-            key={item.key}
-            ref={(el) => {
-              refs.current[idx] = el;
-            }}
-            type="button"
-            variant={selected ? "secondary" : "outline"}
-            role="radio"
-            aria-checked={selected}
-            data-state={selected ? "checked" : "unchecked"}
-            aria-label={item.label}
-            tabIndex={disabled ? -1 : idx === tabIdx ? 0 : -1}
-            disabled={disabled}
-            {...item.dataAttr}
-            onClick={() => !disabled && onSelect(idx)}
-            onKeyDown={(e) => {
-              const target = disabled ? null : arrowToIndex(idx, e.key, items.length);
-              if (target === null) return;
-              e.preventDefault();
-              refs.current[target]?.focus();
-              onSelect(target);
-            }}
-          >
-            {item.label}
-          </Button>
-        );
-      })}
-    </div>
-  );
-}
 
 export function RecurringExpenseForm({
   initial,
@@ -123,7 +48,7 @@ export function RecurringExpenseForm({
   categories: { id: string; name: string }[];
   onSuccess?: (result: { id?: string }) => void;
   onCancel?: () => void;
-}): React.ReactElement {
+}) {
   const isEdit = Boolean(initial?.id);
   const [form, setForm] = React.useState({
     name: initial?.name ?? "",
@@ -262,33 +187,23 @@ export function RecurringExpenseForm({
       </div>
 
       <div className="space-y-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="rx-freq-radiogroup" className="text-basalt-xs">
-            频率
-          </Label>
-          <RadioButtons
-            id="rx-freq-radiogroup"
-            ariaLabel="频率"
-            items={RECURRENCE_FREQUENCIES.map((f) => ({
-              key: f,
-              label: FREQ_META[f].label,
-              dataAttr: { "data-frequency": f },
-            }))}
-            selectedIdx={RECURRENCE_FREQUENCIES.indexOf(form.frequency)}
-            disabled={isPending}
-            onSelect={(idx) => {
-              const next = RECURRENCE_FREQUENCIES[idx];
-              if (next && next !== form.frequency)
-                setForm((f) => ({
-                  ...f,
-                  frequency: next,
-                  dayOfMonth: next === "monthly" || next === "yearly" ? f.dayOfMonth : null,
-                  monthOfYear: next === "yearly" ? f.monthOfYear : null,
-                  weekday: next === "weekly" ? f.weekday : null,
-                }));
-            }}
-          />
-        </div>
+        <SegmentControl
+          legend="频率"
+          value={form.frequency}
+          disabled={isPending}
+          options={RECURRENCE_FREQUENCIES.map((f) => ({ value: f, label: FREQ_META[f].label }))}
+          onValueChange={(next) => {
+            const freq = next as RecurrenceFrequency;
+            if (freq !== form.frequency)
+              setForm((f) => ({
+                ...f,
+                frequency: freq,
+                dayOfMonth: freq === "monthly" || freq === "yearly" ? f.dayOfMonth : null,
+                monthOfYear: freq === "yearly" ? f.monthOfYear : null,
+                weekday: freq === "weekly" ? f.weekday : null,
+              }));
+          }}
+        />
         <div className="flex flex-wrap items-start gap-4">
           <Field label="每隔" htmlFor="rx-freq-interval" error={errors.interval}>
             <div className="flex items-center gap-2">
@@ -355,19 +270,12 @@ export function RecurringExpenseForm({
         </div>
         {form.frequency === "weekly" && (
           <div className="space-y-1.5">
-            <Label id="rx-freq-weekday-label" className="text-basalt-xs">
-              周几
-            </Label>
-            <RadioButtons
-              ariaLabelledBy="rx-freq-weekday-label"
-              items={WEEKDAYS.map((label, w) => ({
-                key: label,
-                label,
-                dataAttr: { "data-weekday": w },
-              }))}
-              selectedIdx={form.weekday ?? -1}
+            <SegmentControl
+              legend="周几"
+              value={form.weekday != null ? String(form.weekday) : ""}
               disabled={isPending}
-              onSelect={(weekday) => set("weekday", weekday)}
+              options={WEEKDAYS.map((label, w) => ({ value: String(w), label }))}
+              onValueChange={(v) => set("weekday", Number(v))}
             />
             {errors.weekday && (
               <p role="alert" className="text-basalt-xs text-basalt-destructive">
@@ -379,33 +287,24 @@ export function RecurringExpenseForm({
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field
-          label="开始日期"
-          htmlFor="rx-start"
-          error={errors.startDate}
-          errorId="rx-start-error"
-        >
-          <Input
-            id="rx-start"
-            type="date"
-            value={form.startDate}
-            disabled={isPending}
-            aria-invalid={errors.startDate ? true : undefined}
-            onChange={(e) => set("startDate", e.target.value)}
-          />
-        </Field>
-        <Field label="结束日期" htmlFor="rx-end" error={errors.endDate} errorId="rx-end-error">
-          <Input
-            id="rx-end"
-            type="date"
-            value={form.endDate}
-            disabled={isPending}
-            aria-invalid={errors.endDate ? true : undefined}
-            onChange={(e) => set("endDate", e.target.value)}
-          />
-        </Field>
+        {(
+          [
+            ["startDate", "开始日期", "rx-start", "rx-start-error"],
+            ["endDate", "结束日期", "rx-end", "rx-end-error"],
+          ] as const
+        ).map(([k, label, id, errorId]) => (
+          <Field key={k} label={label} htmlFor={id} error={errors[k]} errorId={errorId}>
+            <Input
+              id={id}
+              type="date"
+              value={form[k]}
+              disabled={isPending}
+              aria-invalid={errors[k] ? true : undefined}
+              onChange={(e) => set(k, e.target.value)}
+            />
+          </Field>
+        ))}
       </div>
-
       <Field label="备注" htmlFor="rx-note">
         <Textarea
           id="rx-note"
@@ -417,7 +316,6 @@ export function RecurringExpenseForm({
           placeholder="可选"
         />
       </Field>
-
       {errors.form && (
         <p role="alert" className="text-basalt-sm text-basalt-destructive">
           {errors.form}
