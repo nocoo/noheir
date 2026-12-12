@@ -122,7 +122,7 @@ describe("E2E: Scoped /api/v1 boundary over live Worker", () => {
     expect(
       (await v1Write(key.token, `/transactions/${created.data.id}`, { note: "x" }, "PATCH", 9))
         .status,
-    ).toBe(409);
+    ).toBe(412);
     expect(
       (await v1Write(key.token, `/transactions/${created.data.id}`, { note: "ok" }, "PATCH", 1))
         .status,
@@ -152,8 +152,12 @@ describe("E2E: Scoped /api/v1 boundary over live Worker", () => {
 
     // Balance sheet + cash flow summary work end-to-end
     expect(
-      (await v1(key.token, "/summaries/cash-flow?from=2026-01-01&to=2026-12-31&currency=CNY"))
-        .status,
+      (
+        await v1(
+          key.token,
+          "/summaries/cash-flow?startDate=2026-01-01&endDate=2026-12-31&currency=CNY",
+        )
+      ).status,
     ).toBe(200);
     expect((await v1(key.token, "/summaries/balance-sheet?asOf=2026-10-31")).status).toBe(200);
   });

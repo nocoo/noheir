@@ -49,7 +49,7 @@ describe("E2E: Products, units, atomic commit, contribution logs & recurring pla
           body: { expected: snapshot.expected, metadata: { unitNote: "stale" } },
         })
       ).status,
-    ).toBe(409);
+    ).toBe(412);
 
     const committed = await api<{ unit: { version: number; productId: string } }>({
       method: "POST",

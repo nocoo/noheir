@@ -75,20 +75,19 @@ describe("E2E: Cross-user isolation", () => {
   });
 
   test("User B cannot read or mutate User A resources", async () => {
-    const { transaction } = await api<{ transaction: { id: string; version: number } }>({
-      method: "POST",
-      path: "/api/transactions",
-      userId: TEST_USER_A,
-      body: makeTransaction({ note: "A" }),
-    });
     await api({
       method: "POST",
-      path: "/api/transfers",
+      path: "/api/data/import",
       userId: TEST_USER_A,
-      body: makeTransfer(),
+      body: { transactions: [makeTransaction({ note: "A" })], transfers: [makeTransfer()] },
     });
     await api({ method: "POST", path: "/api/products", userId: TEST_USER_A, body: makeProduct() });
-    await api({ method: "POST", path: "/api/units", userId: TEST_USER_A, body: makeUnit() });
+    const { unit } = await api<{ unit: { id: string } }>({
+      method: "POST",
+      path: "/api/units",
+      userId: TEST_USER_A,
+      body: makeUnit(),
+    });
 
     expect(
       (
@@ -103,10 +102,8 @@ describe("E2E: Cross-user isolation", () => {
     expect(
       (
         await api<{ total_returned: number }>({
-          method: "POST",
-          path: "/api/transfers/search",
+          path: "/api/transfers/years/2025",
           userId: TEST_USER_B,
-          body: {},
         })
       ).total_returned,
     ).toBe(0);
@@ -127,7 +124,7 @@ describe("E2E: Cross-user isolation", () => {
       ).transaction_count,
     ).toBe(0);
     expect(
-      (await rawFetch({ path: `/api/transactions/${transaction.id}`, userId: TEST_USER_B })).status,
+      (await rawFetch({ path: `/api/units/${unit.id}/logs`, userId: TEST_USER_B })).status,
     ).toBe(404);
   });
 });
