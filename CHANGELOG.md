@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.3.0] - 2026-12-12
+
+### Features
+
+- **api** — add 8 full-site analytics summary endpoints (`/api/v1/summaries/{yearly,categories,accounts,flow,financial-health,liquidity,quality,contribution-logs}`), scoped `GET /api/v1/data/export` (`data:export`), and the `operator` key preset.
+- **api-keys** — add instant key kill switch (`POST /api/api-keys/:id/pause` & `/resume`), Access-only live audit log viewer (`GET /api/audit-events`), and D1 migration `0015_api_key_control.sql`.
+- **accounts** — add account status (`active`/`archived`), net-worth inclusion toggle, bidirectional balance anchor reconciliation (`POST /api/v1/accounts/reconcile`), and per-currency balance sheet (`GET /api/v1/summaries/balance-sheet`) across API and UI.
+
+### Refactoring
+
+- **cloudflare** — migrate from Wrangler to Cloudflare CLI `cf@1.0.0` (`cloudflare.config.ts`, Build Output v1) and `nocoo/base-ci` `v2026.26` unified `pipeline.yml`.
+- **worker** — replace Drizzle repositories with direct parameterized D1 SQL, remove dead routes, and expand Worker v8 unit coverage to include `worker/src/**/*.ts`.
+- **ui** — upgrade to `@nocoo/basalt@3.6.3`, consolidate shared UI/chart/form primitives, and cut codebase size by >50% while preserving full functionality.
+
+### Fixes
+
+- **worker** — order `/audit-events` newest-first by monotonic SQLite `rowid DESC` (`{ binding, revision, id, seq }`) to eliminate same-millisecond and mixed timestamp tie races.
+- **worker** — drain request bodies on bodyless `POST` routes (`pause`, `resume`, `restore`) to prevent HTTP/1.1 keep-alive resets in `workerd`.
+- **ui** — remove duplicate dialog and mobile drawer close buttons, prevent donut/reference-line label overlap, and format calendar/report timestamps cleanly.
+- **api** — align list filters, metadata facets, and ledger replacement limits.
+
+### Documentation
+
+- Align `AGENTS.md` (v3), bilingual `README.md` / `docs/README.en.md`, `docs/api.md`, `docs/04-run.md`, `docs/24-local-environments.md`, and `docs/26-l1-gate-evidence.md` with the current architecture and CI pipeline.
+
 ## [3.2.2] - 2026-11-18
 
 ### Fixed
