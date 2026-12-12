@@ -5,15 +5,14 @@ import {
   AppSkipLink,
   AppShell as BasaltAppShell,
 } from "@nocoo/basalt/components/app-shell";
+import { Badge } from "@nocoo/basalt/components/badge";
+import { SidebarDrawer } from "@nocoo/basalt/components/sidebar";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@nocoo/basalt/components/sheet";
-import { SidebarProvider } from "@nocoo/basalt/components/sidebar";
-import { TooltipProvider } from "@nocoo/basalt/components/tooltip";
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@nocoo/basalt/components/tooltip";
 import { Suspense, useEffect, useId, useMemo, useRef } from "react";
 import { Outlet, useLoaderData, useLocation } from "react-router";
 import { EnvironmentSwitch } from "@/components/environment-switch";
@@ -25,27 +24,35 @@ import { PersistedSidebarProvider, Sidebar } from "./sidebar";
 import { ThemeToggle } from "./theme-toggle";
 import { YearProvider } from "./year-context";
 
-/**
- * Build breadcrumbs from pathname using navigation config
- */
-function buildBreadcrumbsFromPath(pathname: string): { label: string; href?: string }[] {
+const CNY_SUMMARY_ROUTES = new Set([
+  "/",
+  "/income",
+  "/expense",
+  "/savings",
+  "/compare",
+  "/freedom",
+  "/financial-health",
+  "/account",
+  "/account-detail",
+  "/flow",
+  "/funds",
+  "/warehouse",
+  "/capital-logs",
+  "/capital-decisions",
+  "/liquidity",
+  "/strategy",
+  "/plan/calendar",
+  "/manage",
+]);
+
+function buildBreadcrumbs(pathname: string): { label: string; href?: string }[] {
   const navItem = ALL_NAV_ITEMS.find((item) => isNavItemActive(pathname, item.href));
-
-  if (!navItem || navItem.href === "/") {
-    return [];
-  }
-
+  if (!navItem || navItem.href === "/") return [];
   const group = NAV_GROUPS.find((g) => g.items.some((i) => i.href === navItem.href));
-
-  const crumbs: { label: string; href?: string }[] = [];
-
-  if (group && group.label !== navItem.label) {
-    crumbs.push({ label: group.label });
-  }
-
-  crumbs.push({ label: navItem.label });
-
-  return crumbs;
+  return [
+    ...(group && group.label !== navItem.label ? [{ label: group.label }] : []),
+    { label: navItem.label },
+  ];
 }
 
 function AppShellInner() {
@@ -53,10 +60,9 @@ function AppShellInner() {
   const { mobileOpen, setMobileOpen } = useMobileNav();
   const menuButton = useRef<HTMLButtonElement>(null);
   const drawerId = useId();
-  const location = useLocation();
-  const pathname = location.pathname;
+  const { pathname } = useLocation();
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: pathname triggers close on route change
+  // biome-ignore lint/correctness/useExhaustiveDependencies: close drawer on route change
   useEffect(() => {
     setMobileOpen(false);
   }, [pathname, setMobileOpen]);
@@ -65,13 +71,13 @@ function AppShellInner() {
     if (!isMobile) setMobileOpen(false);
   }, [isMobile, setMobileOpen]);
 
-  const breadcrumbsList = useMemo(
-    () => [{ label: "首页", href: "/" }, ...buildBreadcrumbsFromPath(pathname)],
+  const breadcrumbs = useMemo(
+    () => [{ label: "首页", href: "/" }, ...buildBreadcrumbs(pathname)],
     [pathname],
   );
 
   return (
-    <TooltipProvider delayDuration={0}>
+    <TooltipProvider delayDuration={150}>
       <BasaltAppShell layout="workspace">
         <AppSkipLink>跳到主要内容</AppSkipLink>
 
@@ -82,34 +88,21 @@ function AppShellInner() {
         )}
 
         {isMobile && (
-          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-            <SheetContent
-              id={drawerId}
-              data-slot="sidebar-drawer"
-              side="left"
-              showCloseButton={false}
-              className="basalt-sidebar-drawer max-h-dvh w-[var(--basalt-size-sidebar-width)] max-w-[var(--basalt-size-sidebar-width)] border-r-0 bg-basalt-background p-0 sm:p-0"
-              onCloseAutoFocus={(event) => {
-                if (menuButton.current) {
-                  event.preventDefault();
-                  menuButton.current.focus();
-                }
-              }}
-            >
-              <SheetHeader className="sr-only">
-                <SheetTitle>导航菜单</SheetTitle>
-                <SheetDescription>浏览 noheir 页面</SheetDescription>
-              </SheetHeader>
-              <SidebarProvider collapsed={false}>
-                <Sidebar
-                  ariaLabel="主导航抽屉"
-                  variant="mobile"
-                  onNavigate={() => setMobileOpen(false)}
-                  onDismiss={() => setMobileOpen(false)}
-                />
-              </SidebarProvider>
-            </SheetContent>
-          </Sheet>
+          <SidebarDrawer
+            id={drawerId}
+            open={mobileOpen}
+            onOpenChange={setMobileOpen}
+            returnFocusRef={menuButton}
+            title="导航菜单"
+            description="浏览 noheir 页面"
+          >
+            <Sidebar
+              ariaLabel="主导航抽屉"
+              variant="mobile"
+              onNavigate={() => setMobileOpen(false)}
+              onDismiss={() => setMobileOpen(false)}
+            />
+          </SidebarDrawer>
         )}
 
         <AppMain>
@@ -125,10 +118,22 @@ function AppShellInner() {
                 />
               ) : null
             }
-            breadcrumbs={breadcrumbsList}
+            breadcrumbs={breadcrumbs}
             breadcrumbsLabel="面包屑导航"
             actions={
               <>
+                {CNY_SUMMARY_ROUTES.has(pathname) && !isMobile && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Badge tone="neutral" className="cursor-help font-mono">
+                        CNY
+                      </Badge>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      金额汇总仅统计 CNY（人民币），不做跨币种汇率折算；多币种记录仍完整保留。
+                    </TooltipContent>
+                  </Tooltip>
+                )}
                 {!isMobile && <EnvironmentSwitch />}
                 <Suspense>
                   <GlobalYearSelector />
@@ -146,34 +151,12 @@ function AppShellInner() {
           />
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col px-basalt-space-lg pb-basalt-space-lg md:px-basalt-layout-sm md:pb-basalt-layout-sm">
-            <ContentIsland key={pathname}>
-              {[
-                "/",
-                "/income",
-                "/expense",
-                "/savings",
-                "/compare",
-                "/freedom",
-                "/financial-health",
-                "/account",
-                "/account-detail",
-                "/flow",
-                "/funds",
-                "/warehouse",
-                "/capital-logs",
-                "/capital-decisions",
-                "/liquidity",
-                "/strategy",
-                "/plan/calendar",
-                "/manage",
-              ].includes(pathname) && (
-                <p className="mb-3 text-sm text-basalt-muted-foreground">
-                  金额汇总币种：CNY（人民币）。不折算或合计其他币种；其他币种记录与编辑操作保留。
-                </p>
-              )}
-              <Suspense>
-                <Outlet />
-              </Suspense>
+            <ContentIsland>
+              <div key={pathname} className="animate-route-enter">
+                <Suspense>
+                  <Outlet />
+                </Suspense>
+              </div>
             </ContentIsland>
           </div>
         </AppMain>

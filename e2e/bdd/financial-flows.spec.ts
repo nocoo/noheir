@@ -67,7 +67,7 @@ test.beforeEach(async ({ page }) => {
 test("year navigation revalidates financial totals", async ({ page }) => {
   await page.goto("/?year=2025");
   await expect(page.getByRole("heading", { name: "财务概览" })).toBeVisible();
-  const income = page.getByText("总收入", { exact: true }).locator("..");
+  const income = page.locator('[data-slot="stat-card"]', { hasText: "总收入" });
   await expect(income).toContainText("500");
   await page.getByRole("button", { name: "上一年", exact: true }).click();
   await expect(page).toHaveURL(/year=2024/);

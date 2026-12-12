@@ -1,4 +1,4 @@
-import { LayerCard } from "@nocoo/basalt";
+import { StatCard as BasaltStatCard } from "@nocoo/basalt/components/stat-card";
 import { cn } from "@/lib/utils";
 
 interface StatCardProps {
@@ -6,46 +6,36 @@ interface StatCardProps {
   value: string;
   icon: React.ElementType;
   variant: "income" | "expense" | "warning" | "primary";
+  subtitle?: string;
 }
 
-const variantStyles: Record<
-  StatCardProps["variant"],
-  { border: string; text: string; iconText: string }
-> = {
-  income: {
-    border: "border-l-income",
-    text: "text-income",
-    iconText: "text-income",
-  },
-  expense: {
-    border: "border-l-expense",
-    text: "text-expense",
-    iconText: "text-expense",
-  },
-  warning: {
-    border: "border-l-amber-500",
-    text: "text-amber-600 dark:text-amber-400",
-    iconText: "text-amber-600 dark:text-amber-400",
-  },
-  primary: {
-    border: "border-l-basalt-primary",
-    text: "text-basalt-primary",
-    iconText: "text-basalt-primary",
-  },
+const VARIANT_STYLES: Record<StatCardProps["variant"], { value: string; icon: string }> = {
+  income: { value: "text-income", icon: "text-income" },
+  expense: { value: "text-expense", icon: "text-expense" },
+  warning: { value: "text-basalt-warning", icon: "text-basalt-warning" },
+  primary: { value: "text-basalt-foreground", icon: "text-basalt-primary" },
 };
 
-export function StatCard({ title, value, icon: Icon, variant }: StatCardProps) {
-  const styles = variantStyles[variant];
-
+export function StatCard({ title, value, icon: Icon, variant, subtitle }: StatCardProps) {
+  const styles = VARIANT_STYLES[variant];
   return (
-    <LayerCard className={cn("border-l-4", styles.border)}>
-      <LayerCard.Body className="min-h-0 flex-1 flex items-center justify-between">
-        <div className="min-w-0 flex-1">
-          <p className="text-basalt-muted-foreground truncate text-xs">{title}</p>
-          <p className={cn("truncate text-xl font-bold", styles.text)}>{value}</p>
-        </div>
-        <Icon className={cn("size-7 shrink-0 opacity-40", styles.iconText)} />
-      </LayerCard.Body>
-    </LayerCard>
+    <BasaltStatCard
+      title={title}
+      icon={<Icon />}
+      iconColor={styles.icon}
+      {...(subtitle ? { subtitle } : {})}
+      ariaLabel={`${title} ${value}`}
+      status={
+        <p
+          data-slot="stat-card-value"
+          className={cn(
+            "truncate font-display text-basalt-xl leading-tight font-semibold tabular-nums",
+            styles.value,
+          )}
+        >
+          {value}
+        </p>
+      }
+    />
   );
 }

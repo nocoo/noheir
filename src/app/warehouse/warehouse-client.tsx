@@ -1,17 +1,13 @@
-import { Badge, Button } from "@nocoo/basalt";
+import { Badge, Button, LayerCard } from "@nocoo/basalt";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@nocoo/basalt/components/collapsible";
+import { Empty } from "@nocoo/basalt/components/empty";
 import { Input } from "@nocoo/basalt/components/input";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@nocoo/basalt/components/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@nocoo/basalt/components/tooltip";
 import {
   Building2,
   ChevronDown,
@@ -27,7 +23,7 @@ import {
   X,
   Zap,
 } from "@nocoo/basalt/icons";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useRevalidator, useSearchParams } from "react-router";
 import { type SerializedUnit, UnitEditor } from "@/components/capital/unit-editor";
 import { UnitTooltip } from "@/components/capital/unit-tooltip";
@@ -40,6 +36,7 @@ import {
 } from "@/components/shared/colored-badge";
 import { sumCurrency } from "@/domain/currency-summary";
 import type { DomainProduct } from "@/domain/types";
+import { STRATEGIES, TACTICS, UNIT_STATUSES } from "@/lib/capital-enums";
 import { formatCurrencyFull } from "@/lib/chart-config";
 import {
   getAvailabilityToken,
@@ -47,100 +44,26 @@ import {
   getStatusToken,
   getStrategyToken,
   getTacticsToken,
-  hashToChartToken,
   withAlpha,
 } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 
-const STRATEGIES = [
-  "远期理财",
-  "美元资产",
-  "36存单",
-  "长期理财",
-  "短期理财",
-  "中期理财",
-  "进攻计划",
-  "麻麻理财",
-];
-const TACTICS = [
-  "养老年金",
-  "个人养老金",
-  "定期存款",
-  "理财产品",
-  "现金产品",
-  "债券基金",
-  "偏股基金",
-  "稳健理财",
-  "增额寿险",
-  "货币基金",
-  // Present in production data before the enum existed (B25/B26, E01).
-  "混债基金",
-  "现金管理",
-];
-const STATUSES = ["已成立", "计划中", "筹集中", "已归档"];
 const AVAILABILITY_OPTIONS = [
-  {
-    value: "available",
-    label: "已可用",
-    color: "text-green-600 dark:text-green-400 bg-green-100 dark:bg-green-900/30",
-  },
-  {
-    value: "soon",
-    label: "即将可用",
-    color: "text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30",
-  },
-  { value: "locked", label: "锁定中", color: "text-basalt-destructive bg-basalt-destructive/10" },
-] as const;
+  { value: "available", label: "已可用", tone: "success" as const },
+  { value: "soon", label: "即将可用", tone: "warning" as const },
+  { value: "locked", label: "锁定中", tone: "danger" as const },
+];
 type AvailabilityFilter = "all" | "available" | "soon" | "locked";
-
 type GroupByOption = "strategy" | "status" | "tactics";
+
 const GROUP_BY_OPTIONS: { value: GroupByOption; label: string }[] = [
   { value: "strategy", label: "按策略" },
   { value: "status", label: "按状态" },
   { value: "tactics", label: "按战术" },
 ];
 
-interface WarehouseClientProps {
-  units: SerializedUnit[];
-  products: DomainProduct[];
-}
-
-/** Extract series prefix from unitCode (e.g., "CU01-001" → "CU01") */
-function getSeriesPrefix(unitCode: string): string {
-  const match = unitCode.match(/^([A-Z]+\d+)/);
-  return match?.[1] ?? unitCode;
-}
-
-/** Get chart token for a group based on groupBy type */
-function getGroupToken(groupName: string, groupBy: GroupByOption): string {
-  switch (groupBy) {
-    case "strategy":
-      return getStrategyToken(groupName);
-    case "tactics":
-      return getTacticsToken(groupName);
-    case "status":
-      return getStatusToken(groupName);
-    default:
-      return hashToChartToken(groupName);
-  }
-}
-
-/** Get group key from unit based on groupBy option */
-function getGroupKey(unit: SerializedUnit, groupBy: GroupByOption): string {
-  switch (groupBy) {
-    case "strategy":
-      return unit.strategy;
-    case "status":
-      return unit.status;
-    case "tactics":
-      return unit.tactics;
-  }
-}
-
-/** Product category singled out on the cards — the most liquid holdings. */
 const FLAGGED_CATEGORY = "现金+";
-const FLAGGED_CATEGORY_TOKEN = getProductCategoryToken(FLAGGED_CATEGORY);
-
+const FLAGGED_TOKEN = getProductCategoryToken(FLAGGED_CATEGORY);
 const STORAGE_KEY = "warehouse-filters";
 
 interface FilterState {
@@ -165,701 +88,539 @@ const DEFAULT_FILTERS: FilterState = {
   filtersCollapsed: false,
 };
 
-// SSR-safe localStorage hook using useSyncExternalStore
-function useLocalStorageFilters() {
-  const subscribe = useCallback((callback: () => void) => {
-    window.addEventListener("storage", callback);
-    return () => window.removeEventListener("storage", callback);
-  }, []);
-
-  const getSnapshot = useCallback(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ?? null;
-    } catch {
-      return null;
-    }
-  }, []);
-
-  const getServerSnapshot = useCallback(() => null, []);
-
-  const stored = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-
-  if (!stored) return DEFAULT_FILTERS;
-
+function loadFilters(): FilterState {
   try {
-    const parsed = JSON.parse(stored) as Partial<FilterState>;
-    return { ...DEFAULT_FILTERS, ...parsed };
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null;
+    return raw
+      ? { ...DEFAULT_FILTERS, ...(JSON.parse(raw) as Partial<FilterState>) }
+      : DEFAULT_FILTERS;
   } catch {
     return DEFAULT_FILTERS;
   }
 }
 
-function saveFilters(filters: FilterState) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(filters));
-  } catch {
-    // ignore
-  }
-}
+const getSeriesPrefix = (code: string) => code.match(/^([A-Z]+\d+)/)?.[1] ?? code;
+const getGroupToken = (name: string, by: GroupByOption) =>
+  by === "strategy"
+    ? getStrategyToken(name)
+    : by === "tactics"
+      ? getTacticsToken(name)
+      : getStatusToken(name);
 
-export function WarehouseClient({ units, products }: WarehouseClientProps) {
+export function WarehouseClient({
+  units,
+  products,
+}: {
+  units: SerializedUnit[];
+  products: DomainProduct[];
+}) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Load initial filters from localStorage (SSR-safe)
-  const storedFilters = useLocalStorageFilters();
-
-  // Filter state - initialized from localStorage
-  const [filterStatus, setFilterStatus] = useState(storedFilters.status);
-  const [filterStrategy, setFilterStrategy] = useState(storedFilters.strategy);
-  const [filterTactics, setFilterTactics] = useState(storedFilters.tactics);
-  const [filterChannel, setFilterChannel] = useState(storedFilters.channel);
-  const [filterProduct, setFilterProduct] = useState(storedFilters.product);
-  const [filterAvailability, setFilterAvailability] = useState<AvailabilityFilter>(
-    storedFilters.availability,
-  );
-  const [groupBy, setGroupBy] = useState<GroupByOption>(storedFilters.groupBy);
-  const [filtersCollapsed, setFiltersCollapsed] = useState(storedFilters.filtersCollapsed);
-
-  // Derive unique channels and product names from data (for filter chips)
-  const { channels, productNames } = useMemo(() => {
-    const channelSet = new Set<string>();
-    const productSet = new Set<string>();
-    for (const u of units) {
-      if (u.productChannel) channelSet.add(u.productChannel);
-      if (u.productName) productSet.add(u.productName);
-    }
-    return {
-      channels: Array.from(channelSet).sort(),
-      productNames: Array.from(productSet).sort(),
-    };
-  }, [units]);
-
-  // Index products by id for O(1) tooltip lookup
-  const productById = useMemo(() => {
-    const map = new Map<string, DomainProduct>();
-    for (const p of products) map.set(p.id, p);
-    return map;
-  }, [products]);
-
-  // Save filters to localStorage when they change
-  useEffect(() => {
-    saveFilters({
-      groupBy,
-      status: filterStatus,
-      strategy: filterStrategy,
-      tactics: filterTactics,
-      channel: filterChannel,
-      product: filterProduct,
-      availability: filterAvailability,
-      filtersCollapsed,
-    });
-  }, [
-    groupBy,
-    filterStatus,
-    filterStrategy,
-    filterTactics,
-    filterChannel,
-    filterProduct,
-    filterAvailability,
-    filtersCollapsed,
-  ]);
-
-  // Initialize search from URL parameter
-  const initialSearch = searchParams.get("q") ?? "";
-  const [search, setSearch] = useState(initialSearch);
+  const [filters, setFilters] = useState<FilterState>(loadFilters);
+  const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
   const [selectedUnit, setSelectedUnit] = useState<SerializedUnit | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
 
-  // "/" to focus search (vim-style)
+  const patch = (next: Partial<FilterState>) =>
+    setFilters((prev) => {
+      const merged = { ...prev, ...next };
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+      } catch {
+        // ignore storage quota errors
+      }
+      return merged;
+    });
+
+  const toggle = <K extends "status" | "strategy" | "tactics" | "channel" | "product">(
+    key: K,
+    val: string,
+  ) => patch({ [key]: filters[key] === val ? "all" : val });
+
+  const { channels, productNames, productById, categoryByName } = useMemo(() => {
+    const ch = new Set<string>();
+    const pn = new Set<string>();
+    for (const u of units) {
+      if (u.productChannel) ch.add(u.productChannel);
+      if (u.productName) pn.add(u.productName);
+    }
+    return {
+      channels: [...ch].sort(),
+      productNames: [...pn].sort(),
+      productById: new Map(products.map((p) => [p.id, p])),
+      categoryByName: new Map(products.map((p) => [p.name, p.category])),
+    };
+  }, [units, products]);
+
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Only trigger if not already in an input/textarea
+    const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "/" && !["INPUT", "TEXTAREA"].includes((e.target as HTMLElement)?.tagName)) {
         e.preventDefault();
         searchInputRef.current?.focus();
-      }
-      if (e.key === "Escape" && document.activeElement === searchInputRef.current) {
+      } else if (e.key === "Escape" && document.activeElement === searchInputRef.current) {
         setSearch("");
         searchInputRef.current?.blur();
       }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  // Sync URL when search changes
-  // biome-ignore lint/correctness/useExhaustiveDependencies: intentionally sync only on search change; searchParams/router are stable Next.js hooks
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sync URL only when search text changes
   useEffect(() => {
-    const currentQ = searchParams.get("q") ?? "";
-    // Only update URL if the search value actually differs from URL
-    if (search === currentQ) return;
-
+    if (search === (searchParams.get("q") ?? "")) return;
     const params = new URLSearchParams(searchParams.toString());
-    if (search) {
-      params.set("q", search);
-    } else {
-      params.delete("q");
-    }
-    const newUrl = params.toString() ? `?${params.toString()}` : window.location.pathname;
-    navigate(newUrl, { replace: true, preventScrollReset: true });
+    if (search) params.set("q", search);
+    else params.delete("q");
+    navigate(params.toString() ? `?${params}` : window.location.pathname, {
+      replace: true,
+      preventScrollReset: true,
+    });
   }, [search]);
 
   const activeFilterCount = [
-    filterStatus,
-    filterStrategy,
-    filterTactics,
-    filterChannel,
-    filterProduct,
-    filterAvailability,
-  ].filter((f) => f !== "all").length;
-  const hasActiveFilters = activeFilterCount > 0 || search || groupBy !== "strategy";
+    filters.status,
+    filters.strategy,
+    filters.tactics,
+    filters.channel,
+    filters.product,
+    filters.availability,
+  ].filter((v) => v !== "all").length;
+  const hasActiveFilters =
+    activeFilterCount > 0 || Boolean(search) || filters.groupBy !== "strategy";
 
-  const resetAllFilters = () => {
-    setGroupBy(DEFAULT_FILTERS.groupBy);
-    setFilterStatus(DEFAULT_FILTERS.status);
-    setFilterStrategy(DEFAULT_FILTERS.strategy);
-    setFilterTactics(DEFAULT_FILTERS.tactics);
-    setFilterChannel(DEFAULT_FILTERS.channel);
-    setFilterProduct(DEFAULT_FILTERS.product);
-    setFilterAvailability(DEFAULT_FILTERS.availability);
-    setSearch("");
-  };
-
-  // Filter units
   const filtered = useMemo(() => {
+    const q = search.toLowerCase();
     return units.filter((u) => {
-      // Text search - support multiple fields
-      if (search) {
-        const q = search.toLowerCase();
-        const matches =
-          u.unitCode.toLowerCase().includes(q) ||
-          u.strategy.toLowerCase().includes(q) ||
-          u.tactics.toLowerCase().includes(q) ||
-          (u.productName ?? "").toLowerCase().includes(q) ||
-          (u.productChannel ?? "").toLowerCase().includes(q) ||
-          u.status.toLowerCase().includes(q) ||
-          u.currency.toLowerCase().includes(q);
-        if (!matches) return false;
-      }
-      // Status filter
-      if (filterStatus !== "all" && u.status !== filterStatus) return false;
-      // Strategy filter
-      if (filterStrategy !== "all" && u.strategy !== filterStrategy) return false;
-      // Tactics filter
-      if (filterTactics !== "all" && u.tactics !== filterTactics) return false;
-      // Channel filter
-      if (filterChannel !== "all" && u.productChannel !== filterChannel) return false;
-      // Product filter
-      if (filterProduct !== "all" && u.productName !== filterProduct) return false;
-      // Availability filter
-      if (filterAvailability !== "all") {
-        const days = u.daysUntilAvailable;
-        if (filterAvailability === "available") {
-          if (days == null || days > 0) return false;
-        } else if (filterAvailability === "soon") {
-          if (days == null || days <= 0 || days > 30) return false;
-        } else if (filterAvailability === "locked") {
-          if (days == null || days <= 30) return false;
-        }
+      if (
+        q &&
+        ![
+          u.unitCode,
+          u.strategy,
+          u.tactics,
+          u.productName,
+          u.productChannel,
+          u.status,
+          u.currency,
+        ].some((v) => (v ?? "").toLowerCase().includes(q))
+      )
+        return false;
+      if (filters.status !== "all" && u.status !== filters.status) return false;
+      if (filters.strategy !== "all" && u.strategy !== filters.strategy) return false;
+      if (filters.tactics !== "all" && u.tactics !== filters.tactics) return false;
+      if (filters.channel !== "all" && u.productChannel !== filters.channel) return false;
+      if (filters.product !== "all" && u.productName !== filters.product) return false;
+      if (filters.availability !== "all") {
+        const d = u.daysUntilAvailable;
+        if (filters.availability === "available" && (d == null || d > 0)) return false;
+        if (filters.availability === "soon" && (d == null || d <= 0 || d > 30)) return false;
+        if (filters.availability === "locked" && (d == null || d <= 30)) return false;
       }
       return true;
     });
-  }, [
-    units,
-    search,
-    filterStatus,
-    filterStrategy,
-    filterTactics,
-    filterChannel,
-    filterProduct,
-    filterAvailability,
-  ]);
+  }, [units, search, filters]);
 
-  // Group by selected option and sort
   const groupedUnits = useMemo(() => {
-    const groups = new Map<string, typeof filtered>();
-
-    // Sort units by unitCode first
-    const sorted = [...filtered].sort((a, b) => a.unitCode.localeCompare(b.unitCode));
-
-    // Group by selected option
-    for (const unit of sorted) {
-      const key = getGroupKey(unit, groupBy);
-      const existing = groups.get(key);
-      if (existing) {
-        existing.push(unit);
-      } else {
-        groups.set(key, [unit]);
-      }
+    const map = new Map<string, SerializedUnit[]>();
+    for (const u of [...filtered].sort((a, b) => a.unitCode.localeCompare(b.unitCode))) {
+      const key = u[filters.groupBy];
+      const bucket = map.get(key) ?? [];
+      bucket.push(u);
+      map.set(key, bucket);
     }
-
-    // Sort groups by key
-    return Array.from(groups.entries()).sort(([a], [b]) => a.localeCompare(b));
-  }, [filtered, groupBy]);
-
-  const totalAmount = sumCurrency(filtered);
-
-  // Toggle filter helper
-  const toggleFilter = (current: string, value: string, setter: (v: string) => void) => {
-    setter(current === value ? "all" : value);
-  };
+    return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [filtered, filters.groupBy]);
 
   return (
-    <TooltipProvider delayDuration={150} skipDelayDuration={100}>
-      <div className="space-y-3 sm:space-y-4">
-        <PageHeader
-          title={
-            <span className="flex items-center gap-2">
-              <Warehouse className="text-basalt-primary size-6" />
-              资本仓库
-            </span>
-          }
-          description={
-            <>
-              {groupedUnits.length}个分组 · {filtered.length}个单位 · CNY{" "}
-              {formatCurrencyFull(totalAmount)}
-            </>
-          }
-          actions={
-            <div className="relative shrink-0">
-              <Search className="text-basalt-muted-foreground absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2" />
-              <Input
-                ref={searchInputRef}
-                placeholder="筛选 /"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-[120px] pl-8 pr-10 sm:w-[160px]"
-              />
-              {search && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="清除搜索"
-                  className="absolute right-0 top-1/2 -translate-y-1/2"
-                  type="button"
-                  onClick={() => {
-                    setSearch("");
-                    searchInputRef.current?.focus();
-                  }}
-                >
-                  <X className="size-3.5" />
-                </Button>
-              )}
-            </div>
-          }
-        />
-
-        {/* Filter Rows */}
-        <Collapsible open={!filtersCollapsed} onOpenChange={(open) => setFiltersCollapsed(!open)}>
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <CollapsibleTrigger asChild>
-              <Button variant="ghost" size="sm">
-                <ChevronDown
-                  className={cn(
-                    "size-3 transition-transform sm:size-3.5",
-                    filtersCollapsed && "-rotate-90",
-                  )}
-                />
-                <span>筛选</span>
-                {activeFilterCount > 0 && (
-                  <span className="bg-basalt-primary text-basalt-primary-foreground rounded-full px-1.5 text-basalt-sm">
-                    {activeFilterCount}
-                  </span>
-                )}
-              </Button>
-            </CollapsibleTrigger>
-            {/* Reset All Button - always visible */}
-            {hasActiveFilters && (
+    <div className="space-y-4">
+      <PageHeader
+        title={
+          <span className="flex items-center gap-2">
+            <Warehouse className="size-5 text-basalt-primary" />
+            资本仓库
+          </span>
+        }
+        description={
+          <span className="tabular-nums">
+            {groupedUnits.length}个分组 · {filtered.length}个单位 · CNY{" "}
+            {formatCurrencyFull(sumCurrency(filtered))}
+          </span>
+        }
+        actions={
+          <div className="relative shrink-0">
+            <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-basalt-muted-foreground" />
+            <Input
+              ref={searchInputRef}
+              placeholder="筛选 /"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-[140px] pl-8 pr-8 sm:w-[180px]"
+            />
+            {search && (
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="重置所有筛选"
-                className="ml-auto"
+                aria-label="清除搜索"
+                className="absolute right-0 top-1/2 -translate-y-1/2"
                 type="button"
-                onClick={resetAllFilters}
-                title="重置所有筛选"
+                onClick={() => {
+                  setSearch("");
+                  searchInputRef.current?.focus();
+                }}
               >
-                <RotateCcw className="size-3" />
-                <span className="hidden sm:inline">重置</span>
+                <X className="size-3.5" />
               </Button>
             )}
           </div>
+        }
+      />
 
-          <CollapsibleContent unstyled className="space-y-1.5 pt-1.5 sm:space-y-2 sm:pt-2">
-            {/* Row 1: Group By */}
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <div className="text-basalt-muted-foreground flex w-12 shrink-0 items-center gap-1 text-basalt-sm sm:w-14 sm:text-xs">
-                <Layers className="size-3 sm:size-3.5" />
-                <span>分组</span>
-              </div>
+      <Collapsible
+        open={!filters.filtersCollapsed}
+        onOpenChange={(open) => patch({ filtersCollapsed: !open })}
+      >
+        <div className="flex items-center gap-2">
+          <CollapsibleTrigger asChild>
+            <Button variant="ghost" size="sm">
+              <ChevronDown
+                className={cn(
+                  "size-3.5 transition-transform duration-150",
+                  filters.filtersCollapsed && "-rotate-90",
+                )}
+              />
+              <span>筛选</span>
+              {activeFilterCount > 0 && <Badge tone="info">{activeFilterCount}</Badge>}
+            </Button>
+          </CollapsibleTrigger>
+          {hasActiveFilters && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="重置所有筛选"
+              className="ml-auto"
+              type="button"
+              onClick={() => {
+                patch({ ...DEFAULT_FILTERS, filtersCollapsed: filters.filtersCollapsed });
+                setSearch("");
+              }}
+            >
+              <RotateCcw className="mr-1 size-3.5" />
+              重置
+            </Button>
+          )}
+        </div>
+
+        <CollapsibleContent unstyled className="pt-2">
+          <LayerCard.Well className="space-y-2">
+            <FilterRow icon={<Layers className="size-3.5" />} label="分组">
               {GROUP_BY_OPTIONS.map((opt) => (
                 <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-pressed={groupBy === opt.value}
-                  type="button"
                   key={opt.value}
-                  onClick={() => setGroupBy(opt.value)}
+                  variant={filters.groupBy === opt.value ? "secondary" : "ghost"}
+                  size="sm"
+                  aria-pressed={filters.groupBy === opt.value}
+                  type="button"
+                  onClick={() => patch({ groupBy: opt.value })}
                 >
                   {opt.label}
                 </Button>
               ))}
-            </div>
-
-            {/* Row 2: Availability */}
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <div className="text-basalt-muted-foreground flex w-12 shrink-0 items-center gap-1 text-basalt-sm sm:w-14 sm:text-xs">
-                <Clock className="size-3 sm:size-3.5" />
-                <span>可用</span>
-              </div>
+            </FilterRow>
+            <FilterRow
+              icon={<Clock className="size-3.5" />}
+              label="可用"
+              clearable={filters.availability !== "all"}
+              onClear={() => patch({ availability: "all" })}
+            >
               {AVAILABILITY_OPTIONS.map((opt) => (
                 <Button
+                  key={opt.value}
                   variant="ghost"
                   size="sm"
-                  aria-pressed={filterAvailability === opt.value}
+                  aria-pressed={filters.availability === opt.value}
                   type="button"
-                  key={opt.value}
                   onClick={() =>
-                    setFilterAvailability(filterAvailability === opt.value ? "all" : opt.value)
+                    patch({
+                      availability:
+                        filters.availability === opt.value
+                          ? "all"
+                          : (opt.value as AvailabilityFilter),
+                    })
                   }
                 >
-                  <Badge variant="outline" className={opt.color}>
-                    {opt.label}
-                  </Badge>
+                  <Badge tone={opt.tone}>{opt.label}</Badge>
                 </Button>
               ))}
-              {filterAvailability !== "all" && (
+            </FilterRow>
+            <FilterRow
+              icon={<Flag className="size-3.5" />}
+              label="状态"
+              clearable={filters.status !== "all"}
+              onClear={() => patch({ status: "all" })}
+            >
+              {UNIT_STATUSES.map((s) => (
                 <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="清除可用性筛选"
-                  type="button"
-                  onClick={() => setFilterAvailability("all")}
-                >
-                  <X className="size-3" />
-                </Button>
-              )}
-            </div>
-
-            {/* Row 3: Status */}
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <div className="text-basalt-muted-foreground flex w-12 shrink-0 items-center gap-1 text-basalt-sm sm:w-14 sm:text-xs">
-                <Flag className="size-3 sm:size-3.5" />
-                <span>状态</span>
-              </div>
-              {STATUSES.map((s) => (
-                <Button
+                  key={s}
                   variant="ghost"
                   size="sm"
-                  aria-pressed={filterStatus === s}
+                  aria-pressed={filters.status === s}
                   type="button"
-                  key={s}
-                  onClick={() => toggleFilter(filterStatus, s, setFilterStatus)}
+                  onClick={() => toggle("status", s)}
                 >
                   <StatusBadge status={s} />
                 </Button>
               ))}
-              {filterStatus !== "all" && (
+            </FilterRow>
+            <FilterRow
+              icon={<Compass className="size-3.5" />}
+              label="策略"
+              clearable={filters.strategy !== "all"}
+              onClear={() => patch({ strategy: "all" })}
+            >
+              {STRATEGIES.map((s) => (
                 <Button
+                  key={s}
                   variant="ghost"
-                  size="icon"
-                  aria-label="清除状态筛选"
+                  size="sm"
+                  aria-pressed={filters.strategy === s}
                   type="button"
-                  onClick={() => setFilterStatus("all")}
+                  onClick={() => toggle("strategy", s)}
                 >
-                  <X className="size-3" />
+                  <StrategyBadge strategy={s} />
                 </Button>
-              )}
-            </div>
-
-            {/* Row 3: Strategy */}
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <div className="text-basalt-muted-foreground flex w-12 shrink-0 items-center gap-1 text-basalt-sm sm:w-14 sm:text-xs">
-                <Compass className="size-3 sm:size-3.5" />
-                <span>策略</span>
-              </div>
-              <div className="flex flex-wrap gap-1 sm:gap-1.5">
-                {STRATEGIES.map((s) => (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={filterStrategy === s}
-                    type="button"
-                    key={s}
-                    onClick={() => toggleFilter(filterStrategy, s, setFilterStrategy)}
-                  >
-                    <StrategyBadge strategy={s} />
-                  </Button>
-                ))}
-                {filterStrategy !== "all" && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="清除策略筛选"
-                    type="button"
-                    onClick={() => setFilterStrategy("all")}
-                  >
-                    <X className="size-3" />
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            {/* Row 5: Tactics */}
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <div className="text-basalt-muted-foreground flex w-12 shrink-0 items-center gap-1 text-basalt-sm sm:w-14 sm:text-xs">
-                <Target className="size-3 sm:size-3.5" />
-                <span>战术</span>
-              </div>
-              <div className="flex flex-wrap gap-1 sm:gap-1.5">
-                {TACTICS.map((t) => (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={filterTactics === t}
-                    type="button"
-                    key={t}
-                    onClick={() => toggleFilter(filterTactics, t, setFilterTactics)}
-                  >
-                    <TacticsBadge tactics={t} />
-                  </Button>
-                ))}
-                {filterTactics !== "all" && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="清除战术筛选"
-                    type="button"
-                    onClick={() => setFilterTactics("all")}
-                  >
-                    <X className="size-3" />
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            {/* Row 6: Channel (derived from data) */}
+              ))}
+            </FilterRow>
+            <FilterRow
+              icon={<Target className="size-3.5" />}
+              label="战术"
+              clearable={filters.tactics !== "all"}
+              onClear={() => patch({ tactics: "all" })}
+            >
+              {TACTICS.map((t) => (
+                <Button
+                  key={t}
+                  variant="ghost"
+                  size="sm"
+                  aria-pressed={filters.tactics === t}
+                  type="button"
+                  onClick={() => toggle("tactics", t)}
+                >
+                  <TacticsBadge tactics={t} />
+                </Button>
+              ))}
+            </FilterRow>
             {channels.length > 0 && (
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <div className="text-basalt-muted-foreground flex w-12 shrink-0 items-center gap-1 text-basalt-sm sm:w-14 sm:text-xs">
-                  <Building2 className="size-3 sm:size-3.5" />
-                  <span>渠道</span>
-                </div>
-                <div className="flex flex-wrap gap-1 sm:gap-1.5">
-                  {channels.map((c) => (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-pressed={filterChannel === c}
-                      type="button"
-                      key={c}
-                      onClick={() => toggleFilter(filterChannel, c, setFilterChannel)}
-                    >
-                      <ChannelBadge channel={c} />
-                    </Button>
-                  ))}
-                  {filterChannel !== "all" && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="清除渠道筛选"
-                      type="button"
-                      onClick={() => setFilterChannel("all")}
-                    >
-                      <X className="size-3" />
-                    </Button>
-                  )}
-                </div>
-              </div>
+              <FilterRow
+                icon={<Building2 className="size-3.5" />}
+                label="渠道"
+                clearable={filters.channel !== "all"}
+                onClear={() => patch({ channel: "all" })}
+              >
+                {channels.map((c) => (
+                  <Button
+                    key={c}
+                    variant="ghost"
+                    size="sm"
+                    aria-pressed={filters.channel === c}
+                    type="button"
+                    onClick={() => toggle("channel", c)}
+                  >
+                    <ChannelBadge channel={c} />
+                  </Button>
+                ))}
+              </FilterRow>
             )}
-
-            {/* Row 7: Product (derived from data) */}
             {productNames.length > 0 && (
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <div className="text-basalt-muted-foreground flex w-12 shrink-0 items-center gap-1 text-basalt-sm sm:w-14 sm:text-xs">
-                  <Package className="size-3 sm:size-3.5" />
-                  <span>产品</span>
-                </div>
-                <div className="flex flex-wrap gap-1 sm:gap-1.5">
-                  {productNames.map((p) => (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-pressed={filterProduct === p}
-                      type="button"
-                      key={p}
-                      onClick={() => toggleFilter(filterProduct, p, setFilterProduct)}
-                    >
-                      <ProductBadge
-                        productName={p}
-                        category={products.find((product) => product.name === p)?.category}
-                      />
-                    </Button>
-                  ))}
-                  {filterProduct !== "all" && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="清除产品筛选"
-                      type="button"
-                      onClick={() => setFilterProduct("all")}
-                    >
-                      <X className="size-3" />
-                    </Button>
-                  )}
-                </div>
-              </div>
+              <FilterRow
+                icon={<Package className="size-3.5" />}
+                label="产品"
+                clearable={filters.product !== "all"}
+                onClear={() => patch({ product: "all" })}
+              >
+                {productNames.map((p) => (
+                  <Button
+                    key={p}
+                    variant="ghost"
+                    size="sm"
+                    aria-pressed={filters.product === p}
+                    type="button"
+                    onClick={() => toggle("product", p)}
+                  >
+                    <ProductBadge productName={p} category={categoryByName.get(p)} />
+                  </Button>
+                ))}
+              </FilterRow>
             )}
-          </CollapsibleContent>
-        </Collapsible>
+          </LayerCard.Well>
+        </CollapsibleContent>
+      </Collapsible>
 
-        {/* Grouped Waffle Grid */}
-        {groupedUnits.map(([groupName, groupUnits]) => {
-          const colorToken = getGroupToken(groupName, groupBy);
-          const groupTotal = sumCurrency(groupUnits);
-
-          return (
-            <div key={groupName} className="space-y-2 sm:space-y-3">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <div
-                  className="size-2.5 rounded-sm sm:size-3"
-                  style={{ backgroundColor: withAlpha(colorToken, 1) }}
-                />
-                <h2 className="text-xs font-semibold sm:text-sm">{groupName}</h2>
-                <span className="text-basalt-muted-foreground text-basalt-sm sm:text-xs">
-                  {groupUnits.length}个 · CNY {formatCurrencyFull(groupTotal)}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-8 3xl:grid-cols-9 4xl:grid-cols-10">
-                {groupUnits.map((unit) => {
-                  const strategyToken = getStrategyToken(unit.strategy);
-                  const availabilityToken = getAvailabilityToken(
-                    unit.daysUntilAvailable,
-                    unit.status,
-                  );
-                  // Show different secondary info based on groupBy
-                  const secondaryInfo = groupBy === "tactics" ? unit.strategy : unit.tactics;
-                  const product = unit.productId ? (productById.get(unit.productId) ?? null) : null;
-                  const category = unit.productCategory ?? product?.category ?? null;
-                  const isFlagged = category === FLAGGED_CATEGORY;
-                  return (
-                    <Tooltip key={unit.id}>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label={`资金单元 ${unit.unitCode}${isFlagged ? ` · ${FLAGGED_CATEGORY}` : ""}`}
-                          className="flex w-full flex-col rounded-basalt-lg text-left text-basalt-foreground focus-visible:ring-basalt-ring relative cursor-pointer overflow-hidden border transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1"
-                          style={{
-                            backgroundColor: withAlpha(availabilityToken, 0.1),
-                            borderColor: withAlpha(availabilityToken, 0.2),
-                          }}
-                          onClick={() => {
-                            setSelectedUnit(unit);
-                            setEditorOpen(true);
-                          }}
-                        >
-                          <div
-                            className="absolute left-0 top-0 h-full w-0.5 sm:w-1"
-                            style={{ backgroundColor: withAlpha(strategyToken, 1) }}
-                          />
-                          {/* Clipped top-right corner flagging 现金+ holdings.
-                              Only 4 of 152 placed units sit in that category, so
-                              the mark reads as an exception worth scanning for
-                              rather than as decoration on every card. */}
-                          {isFlagged && (
-                            <div
-                              className="pointer-events-none absolute right-0 top-0 size-5 sm:size-6"
-                              style={{
-                                backgroundColor: withAlpha(FLAGGED_CATEGORY_TOKEN, 1),
-                                clipPath: "polygon(100% 0, 0 0, 100% 100%)",
-                              }}
-                              aria-hidden="true"
-                            >
-                              {/* Sits in the upper-right of the triangle, the
-                                  only part with enough width for a glyph. */}
-                              <Zap className="absolute right-1 top-1 size-2 fill-white/70 text-white/70 sm:size-2.5" />
-                            </div>
-                          )}
-                          {/* Unit code as large watermark - full height, right aligned */}
-                          <div className="pointer-events-none absolute inset-0 flex items-center justify-end overflow-hidden pr-1.5 sm:pr-3">
-                            <span
-                              className="text-xl font-black leading-none sm:text-3xl"
-                              style={{ color: withAlpha(strategyToken, 0.35) }}
-                            >
-                              {getSeriesPrefix(unit.unitCode)}
-                            </span>
-                          </div>
-                          <div className="min-h-0 flex-1 relative space-y-0.5 p-1.5 pl-2 sm:p-2 sm:pl-3">
-                            <p className="text-basalt-foreground text-basalt-sm font-bold sm:text-xs">
-                              {formatCurrencyFull(unit.amount)}
-                            </p>
-                            <p className="text-basalt-muted-foreground truncate text-basalt-sm sm:text-basalt-sm">
-                              {secondaryInfo}
-                            </p>
-                            {unit.daysUntilAvailable != null ? (
-                              <p
-                                className="text-basalt-sm font-medium sm:text-basalt-sm"
-                                style={{ color: withAlpha(availabilityToken, 1) }}
-                              >
-                                {unit.daysUntilAvailable <= 0
-                                  ? unit.daysUntilLocked != null
-                                    ? `已可用 · 剩${unit.daysUntilLocked}天`
-                                    : "已可用"
-                                  : unit.daysUntilAvailable <= 30
-                                    ? `${unit.daysUntilAvailable}天`
-                                    : "锁定中"}
-                              </p>
-                            ) : unit.status === "计划中" ? (
-                              <p
-                                className="text-basalt-sm font-medium sm:text-basalt-sm"
-                                style={{ color: withAlpha(availabilityToken, 1) }}
-                              >
-                                计划中
-                              </p>
-                            ) : null}
-                          </div>
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent
-                        side="top"
-                        align="start"
-                        sideOffset={6}
-                        collisionPadding={8}
-                        className="max-w-[calc(100vw-2rem)] p-0"
-                      >
-                        <UnitTooltip unit={unit} product={product} />
-                      </TooltipContent>
-                    </Tooltip>
-                  );
-                })}
-              </div>
+      {groupedUnits.map(([groupName, groupUnits]) => {
+        const colorToken = getGroupToken(groupName, filters.groupBy);
+        return (
+          <section key={groupName} className="space-y-2.5">
+            <div className="flex items-center gap-2">
+              <span
+                className="size-2.5 rounded-sm"
+                style={{ backgroundColor: withAlpha(colorToken, 1) }}
+              />
+              <h2 className="text-basalt-sm font-semibold text-basalt-foreground">{groupName}</h2>
+              <span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+                {groupUnits.length}个 · CNY {formatCurrencyFull(sumCurrency(groupUnits))}
+              </span>
             </div>
-          );
-        })}
+            <div className="grid grid-cols-2 gap-2 xs:grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-8 3xl:grid-cols-9 4xl:grid-cols-10">
+              {groupUnits.map((unit) => {
+                const strategyToken = getStrategyToken(unit.strategy);
+                const availToken = getAvailabilityToken(unit.daysUntilAvailable, unit.status);
+                const product = unit.productId ? (productById.get(unit.productId) ?? null) : null;
+                const isFlagged = (unit.productCategory ?? product?.category) === FLAGGED_CATEGORY;
+                const availText =
+                  unit.daysUntilAvailable != null
+                    ? unit.daysUntilAvailable <= 0
+                      ? unit.daysUntilLocked != null
+                        ? `已可用 · 剩${unit.daysUntilLocked}天`
+                        : "已可用"
+                      : unit.daysUntilAvailable <= 30
+                        ? `${unit.daysUntilAvailable}天`
+                        : "锁定中"
+                    : unit.status === "计划中"
+                      ? "计划中"
+                      : null;
 
-        {filtered.length === 0 && (
-          <div className="text-basalt-muted-foreground py-12 text-center">
-            {search || activeFilterCount > 0 ? "未找到匹配的单位" : "暂无资本单位"}
-          </div>
-        )}
+                return (
+                  <Tooltip key={unit.id}>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`资金单元 ${unit.unitCode}${isFlagged ? ` · ${FLAGGED_CATEGORY}` : ""}`}
+                        className="relative flex w-full cursor-pointer flex-col overflow-hidden rounded-basalt-lg border text-left text-basalt-foreground transition-[filter,transform] duration-150 hover:brightness-[0.97] active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-basalt-ring focus-visible:ring-offset-1 dark:hover:brightness-110"
+                        style={{
+                          backgroundColor: withAlpha(availToken, 0.1),
+                          borderColor: withAlpha(availToken, 0.22),
+                        }}
+                        onClick={() => {
+                          setSelectedUnit(unit);
+                          setEditorOpen(true);
+                        }}
+                      >
+                        <div
+                          className="absolute left-0 top-0 h-full w-1"
+                          style={{ backgroundColor: withAlpha(strategyToken, 1) }}
+                        />
+                        {isFlagged && (
+                          <div
+                            className="pointer-events-none absolute right-0 top-0 size-5 sm:size-6"
+                            style={{
+                              backgroundColor: withAlpha(FLAGGED_TOKEN, 1),
+                              clipPath: "polygon(100% 0, 0 0, 100% 100%)",
+                            }}
+                            aria-hidden="true"
+                          >
+                            <Zap className="absolute right-1 top-1 size-2.5 fill-white/80 text-white/80" />
+                          </div>
+                        )}
+                        <div className="pointer-events-none absolute inset-0 flex items-center justify-end overflow-hidden pr-2">
+                          <span
+                            className="font-display text-2xl font-black leading-none"
+                            style={{ color: withAlpha(strategyToken, 0.28) }}
+                          >
+                            {getSeriesPrefix(unit.unitCode)}
+                          </span>
+                        </div>
+                        <div className="relative min-h-0 flex-1 space-y-0.5 p-2 pl-3">
+                          <p className="text-basalt-xs font-bold text-basalt-foreground tabular-nums">
+                            {formatCurrencyFull(unit.amount)}
+                          </p>
+                          <p className="truncate text-basalt-xs text-basalt-muted-foreground">
+                            {filters.groupBy === "tactics" ? unit.strategy : unit.tactics}
+                          </p>
+                          {availText && (
+                            <p
+                              className="text-basalt-xs font-medium tabular-nums"
+                              style={{ color: withAlpha(availToken, 1) }}
+                            >
+                              {availText}
+                            </p>
+                          )}
+                        </div>
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent
+                      side="top"
+                      align="start"
+                      sideOffset={6}
+                      collisionPadding={8}
+                      className="max-w-[calc(100vw-2rem)] p-0"
+                    >
+                      <UnitTooltip unit={unit} product={product} />
+                    </TooltipContent>
+                  </Tooltip>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
 
-        {/* Unit Editor Dialog */}
-        <UnitEditor
-          unit={selectedUnit}
-          products={products}
-          units={units}
-          open={editorOpen}
-          onOpenChange={(open) => {
-            setEditorOpen(open);
-            if (!open) setSelectedUnit(null);
-          }}
-          onSuccess={() => revalidator.revalidate()}
+      {filtered.length === 0 && (
+        <Empty
+          title={search || activeFilterCount > 0 ? "未找到匹配的单位" : "暂无资本单位"}
+          description="尝试调整筛选条件或前往资金管理新增资本单位"
         />
+      )}
+
+      <UnitEditor
+        unit={selectedUnit}
+        products={products}
+        units={units}
+        open={editorOpen}
+        onOpenChange={(open) => {
+          setEditorOpen(open);
+          if (!open) setSelectedUnit(null);
+        }}
+        onSuccess={() => revalidator.revalidate()}
+      />
+    </div>
+  );
+}
+
+function FilterRow({
+  icon,
+  label,
+  clearable,
+  onClear,
+  children,
+}: {
+  icon: ReactNode;
+  label: string;
+  clearable?: boolean;
+  onClear?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex items-start gap-2">
+      <div className="flex w-14 shrink-0 items-center gap-1 pt-1.5 text-basalt-xs text-basalt-muted-foreground">
+        {icon}
+        <span>{label}</span>
       </div>
-    </TooltipProvider>
+      <div className="flex flex-wrap items-center gap-1">
+        {children}
+        {clearable && onClear && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`清除${label}筛选`}
+            type="button"
+            onClick={onClear}
+          >
+            <X className="size-3" />
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
