@@ -51,19 +51,14 @@ test("capital unit commit persists updated fields and writes contribution log", 
   await dialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
-  const unitRes = await request.get(`${ORIGIN}/api/units/${unitId}`, { headers });
-  expect(unitRes.ok()).toBe(true);
-  const unitData = (await unitRes.json()) as {
-    unit: { id: string; amountCents: number; note: string | null };
-  };
-  expect(unitData.unit.amountCents).toBe(1500000);
-  expect(unitData.unit.note).toBe("browser-unit-updated-note");
-
   const logsRes = await request.get(`${ORIGIN}/api/units/${unitId}/logs`, { headers });
   expect(logsRes.ok()).toBe(true);
   const logsData = (await logsRes.json()) as {
+    expected: { amountCents: number; note: string | null };
     logs: Array<{ operationType: string; note: string | null }>;
   };
+  expect(logsData.expected.amountCents).toBe(1500000);
+  expect(logsData.expected.note).toBe("browser-unit-updated-note");
   const commitLog = logsData.logs.find(
     (log) => log.note?.includes("browser-commit-test-note") && log.note?.includes("元数据修改"),
   );

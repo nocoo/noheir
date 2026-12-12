@@ -70,25 +70,6 @@ function whereBuilder(initSql: string, ...initParams: unknown[]) {
   };
 }
 
-function matchKeyword(
-  mapped: Row,
-  kw: string | undefined,
-  fields: readonly (readonly [string, readonly string[]])[],
-): string | null {
-  if (!kw) return null;
-  for (const [label, keys] of fields) {
-    if (
-      keys.some((k) =>
-        String(mapped[k] ?? "")
-          .toLowerCase()
-          .includes(kw),
-      )
-    )
-      return label;
-  }
-  return null;
-}
-
 // ── Users & Settings ──
 
 export async function findUsersByNormalizedEmail(
@@ -332,71 +313,6 @@ export async function getFlowSummary(
   };
 }
 
-export async function getMonthlyReport(
-  d1: D1Database,
-  userId: string,
-  year: number,
-  month: number,
-  currency = "CNY",
-) {
-  const txCond = currency
-    ? "user_id=? AND year=? AND month=? AND currency=?"
-    : "user_id=? AND year=? AND month=?";
-  const txParams = currency ? [userId, year, month, currency] : [userId, year, month];
-  const [totalsRes, trRes, expCats, incCats, curRes] = await d1.batch<Row>([
-    d1
-      .prepare(
-        `SELECT coalesce(sum(CASE WHEN type='income' THEN amount_cents ELSE 0 END),0) total_income,
-          coalesce(sum(CASE WHEN type='expense' THEN amount_cents ELSE 0 END),0) total_expense,
-          count(*) transaction_count FROM transactions WHERE ${txCond}`,
-      )
-      .bind(...txParams),
-    d1
-      .prepare(
-        `SELECT count(*) transfer_count, coalesce(sum(inflow_amount_cents),0) total_in,
-          coalesce(sum(outflow_amount_cents),0) total_out FROM transfers WHERE ${txCond}`,
-      )
-      .bind(...txParams),
-    d1
-      .prepare(
-        `SELECT primary_category category,sum(amount_cents) total,count(*) count FROM transactions WHERE ${txCond} AND type='expense' GROUP BY primary_category ORDER BY total DESC`,
-      )
-      .bind(...txParams),
-    d1
-      .prepare(
-        `SELECT primary_category category,sum(amount_cents) total,count(*) count FROM transactions WHERE ${txCond} AND type='income' GROUP BY primary_category ORDER BY total DESC`,
-      )
-      .bind(...txParams),
-    d1
-      .prepare(
-        "SELECT DISTINCT currency v FROM transactions WHERE user_id=? AND year=? AND month=? UNION SELECT DISTINCT currency v FROM transfers WHERE user_id=? AND year=? AND month=? ORDER BY v",
-      )
-      .bind(userId, year, month, userId, year, month),
-  ]);
-  const t = totalsRes?.results[0];
-  const tr = trRes?.results[0];
-  const totalIncome = Number(t?.total_income ?? 0);
-  const totalExpense = Number(t?.total_expense ?? 0);
-  const mapBreak = (rows: Row[] = []) =>
-    rows.map((r) => ({
-      category: String(r.category),
-      total: Number(r.total),
-      count: Number(r.count),
-    }));
-  return {
-    total_income: totalIncome,
-    total_expense: totalExpense,
-    net_amount: totalIncome - totalExpense,
-    transaction_count: Number(t?.transaction_count ?? 0),
-    transfer_count: Number(tr?.transfer_count ?? 0),
-    total_transfer_in: Number(tr?.total_in ?? 0),
-    total_transfer_out: Number(tr?.total_out ?? 0),
-    expense_by_category: mapBreak(expCats?.results),
-    income_by_category: mapBreak(incCats?.results),
-    currencies: (curRes?.results ?? []).map((r) => String(r.v)),
-  };
-}
-
 // ── Transactions & Transfers ──
 
 export interface TransactionSearchParams {
@@ -417,6 +333,14 @@ export interface TransactionSearchParams {
   month?: number;
   currency?: string;
 }
+
+const TX_MATCH_FIELDS = [
+  ["note", "note"],
+  ["category", "primaryCategory"],
+  ["secondary_category", "secondaryCategory"],
+  ["tertiary_category", "tertiaryCategory"],
+  ["account", "account"],
+] as const;
 
 export async function searchTransactions(
   d1: D1Database,
@@ -458,80 +382,16 @@ export async function searchTransactions(
   const kw = params.keyword?.toLowerCase();
   const rows = results.map((r) => {
     const mapped = mapRow(r);
-    return {
-      ...mapped,
-      matched_field: matchKeyword(mapped, kw, [
-        ["note", ["note"]],
-        ["category", ["primaryCategory"]],
-        ["secondary_category", ["secondaryCategory"]],
-        ["tertiary_category", ["tertiaryCategory"]],
-        ["account", ["account"]],
-      ]),
-    };
+    const matched = kw
+      ? (TX_MATCH_FIELDS.find(([, key]) =>
+          String(mapped[key] ?? "")
+            .toLowerCase()
+            .includes(kw),
+        )?.[0] ?? null)
+      : null;
+    return { ...mapped, matched_field: matched };
   });
   return { transactions: rows, total_returned: rows.length };
-}
-
-export interface TransferSearchParams {
-  keyword?: string;
-  accounts?: string[];
-  transaction_type?: string;
-  tags?: string[];
-  start_date?: string;
-  end_date?: string;
-  min_amount_cents?: number;
-  max_amount_cents?: number;
-  limit?: number;
-  offset?: number;
-  year?: number;
-  month?: number;
-  currency?: string;
-}
-
-export async function searchTransfers(
-  d1: D1Database,
-  userId: string,
-  params: TransferSearchParams = {},
-) {
-  const w = whereBuilder("user_id=?", userId);
-  if (params.keyword) {
-    const p = `%${params.keyword}%`;
-    w.raw(
-      "(note LIKE ? OR primary_category LIKE ? OR secondary_category LIKE ? OR account LIKE ?)",
-      p,
-      p,
-      p,
-      p,
-    );
-  }
-  w.inList("account", params.accounts);
-  w.eq("transaction_type", params.transaction_type);
-  w.tags(params.tags);
-  w.cmp("date", ">=", params.start_date);
-  w.cmp("date", "<=", params.end_date);
-  w.cmp("MAX(inflow_amount_cents,outflow_amount_cents)", ">=", params.min_amount_cents);
-  w.cmp("MAX(inflow_amount_cents,outflow_amount_cents)", "<=", params.max_amount_cents);
-  w.eq("year", params.year);
-  w.eq("month", params.month);
-  w.eq("currency", params.currency);
-
-  const { results } = await d1
-    .prepare(`SELECT * FROM transfers WHERE ${w.sql()} ORDER BY date DESC,id DESC LIMIT ? OFFSET ?`)
-    .bind(...w.binds(), clampLimit(params.limit), Math.max(params.offset ?? 0, 0))
-    .all<Row>();
-  const kw = params.keyword?.toLowerCase();
-  const rows = results.map((r) => {
-    const mapped = mapRow(r);
-    return {
-      ...mapped,
-      matched_field: matchKeyword(mapped, kw, [
-        ["note", ["note"]],
-        ["category", ["primaryCategory", "secondaryCategory"]],
-        ["account", ["account"]],
-      ]),
-    };
-  });
-  return { transfers: rows, total_returned: rows.length };
 }
 
 export async function listByYear(
@@ -560,38 +420,7 @@ export async function countByYear(
   return Number(row?.c ?? 0);
 }
 
-export async function deleteByYear(
-  d1: D1Database,
-  table: "transactions" | "transfers",
-  userId: string,
-  year: number,
-): Promise<number> {
-  const { results } = await d1
-    .prepare(`DELETE FROM ${table} WHERE user_id=? AND year=? RETURNING id`)
-    .bind(userId, year)
-    .all<Row>();
-  return results.length;
-}
-
-export async function findById(
-  d1: D1Database,
-  table:
-    | "transactions"
-    | "transfers"
-    | "financial_products"
-    | "capital_units"
-    | "contribution_logs",
-  userId: string,
-  id: string,
-) {
-  const row = await d1
-    .prepare(`SELECT * FROM ${table} WHERE user_id=? AND id=?`)
-    .bind(userId, id)
-    .first<Row>();
-  return row ? mapRow(row) : null;
-}
-
-// ── Products ──
+// ── Products & Units ──
 
 export async function listProducts(
   d1: D1Database,
@@ -614,16 +443,6 @@ export async function listProducts(
     .all<Row>();
   return results.map(mapRow);
 }
-
-export async function countArchivedProducts(d1: D1Database, userId: string): Promise<number> {
-  const row = await d1
-    .prepare("SELECT count(*) c FROM financial_products WHERE user_id=? AND is_archived=1")
-    .bind(userId)
-    .first<Row>();
-  return Number(row?.c ?? 0);
-}
-
-// ── Units & Availability ──
 
 const PRODUCT_JOIN_COLS =
   "p.id p__id, p.version p__version, p.user_id p__user_id, p.name p__name, p.code p__code, p.channel p__channel, p.category p__category, p.currency p__currency, p.lock_period_days p__lock_period_days, p.open_days p__open_days, p.cycle_days p__cycle_days, p.annual_return_rate p__annual_return_rate, p.is_archived p__is_archived, p.created_at p__created_at, p.updated_at p__updated_at";

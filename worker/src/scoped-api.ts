@@ -14,15 +14,7 @@ import {
 } from "../../src/domain/api-contract";
 import { computeOccurrences } from "../../src/lib/recurring-expense/occurrences";
 import type { RecurrenceRule } from "../../src/lib/recurring-expense/rule-types";
-import {
-  commitUnitSchema,
-  createTransactionSchema,
-  createTransferSchema,
-  expectedUnitSchema,
-  updateTransactionSchema,
-  updateTransferSchema,
-  updateUnitSchema,
-} from "../db/validation";
+import { commitUnitSchema, expectedUnitSchema, updateUnitSchema } from "../db/validation";
 import { computeAvailability } from "../lib/availability";
 import { isRecurringStatus, patchForTransition } from "../lib/recurring-state";
 import { buildCommitStatements, type SwapTarget } from "../lib/unit-commit";
@@ -2204,8 +2196,6 @@ export async function changeRecurringState(c: C): Promise<Response> {
 }
 
 const browserNames: Partial<Record<ApiResource, string>> = {
-  transactions: "transaction",
-  transfers: "transfer",
   products: "product",
   units: "unit",
   "contribution-logs": "log",
@@ -2215,27 +2205,6 @@ const browserNames: Partial<Record<ApiResource, string>> = {
 
 export async function browserSave(c: C, resource: ApiResource, update = false): Promise<Response> {
   let input = (await json(c)) as Row;
-  if (resource === "transactions" || resource === "transfers") {
-    const schema =
-      resource === "transactions"
-        ? update
-          ? updateTransactionSchema
-          : createTransactionSchema
-        : update
-          ? updateTransferSchema
-          : createTransferSchema;
-    const parsed = schema.safeParse(input);
-    if (!parsed.success) throw new ApiError(400, "invalid_input");
-    const fields = resources[resource].schema.shape;
-    input = Object.fromEntries(Object.entries(parsed.data).filter(([k]) => k in fields));
-    if (typeof input.tags === "string") {
-      try {
-        input.tags = JSON.parse(input.tags);
-      } catch {
-        throw new ApiError(400, "invalid_tags");
-      }
-    }
-  }
   if (resource === "contribution-logs") {
     const { source: _, productName: __, ...rest } = input;
     void _;

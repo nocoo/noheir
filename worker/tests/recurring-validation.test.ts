@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { createRecurringExpenseSchema, updateRecurringExpenseSchema } from "../db/validation";
+import { createRecurringExpenseSchema } from "../db/validation";
 
 const base = { name: "Rule", amountCents: 100, startDate: "2026-09-01" };
 
@@ -24,11 +24,5 @@ describe("recurring schedule validation", () => {
     { frequency: "daily", endDate: "2026-09-31" },
   ])("rejects an invalid schedule: %j", (schedule) => {
     expect(createRecurringExpenseSchema.safeParse({ ...base, ...schedule }).success).toBe(false);
-  });
-
-  test("partial updates preserve defaults and discard lifecycle authority", () => {
-    expect(
-      updateRecurringExpenseSchema.parse({ name: "Renamed", status: "ended", endedAt: null }),
-    ).toEqual({ name: "Renamed" });
   });
 });

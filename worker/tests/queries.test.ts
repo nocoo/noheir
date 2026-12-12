@@ -1,19 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
-  countArchivedProducts,
   countByYear,
-  deleteByYear,
   deleteSettings,
   enrichUnitsWithAvailability,
   exportUserData,
-  findById,
   findUsersByNormalizedEmail,
   getAccountSummary,
   getCategorySummary,
   getFlowSummary,
   getLatestInvestLogs,
   getMetadata,
-  getMonthlyReport,
   getSettings,
   getUnitWithProduct,
   getYearlySummary,
@@ -25,7 +21,6 @@ import {
   listUnits,
   searchContributionLogs,
   searchTransactions,
-  searchTransfers,
   summarizeContributionLogs,
   upsertSettings,
 } from "../src/queries";
@@ -51,6 +46,10 @@ describe("worker/src/queries (D1 SQL)", () => {
     expect(await upsertSettings(h.d1, "owner", { siteName: "Noheir 2" })).toMatchObject({
       siteName: "Noheir 2",
       settings: '{"a":1}',
+    });
+    expect(await upsertSettings(h.d1, "owner", {})).toMatchObject({ siteName: "Noheir 2" });
+    expect(await upsertSettings(h.d1, "owner", { settings: '{"a":2}' })).toMatchObject({
+      settings: '{"a":2}',
     });
     expect(await deleteSettings(h.d1, "owner")).toBe(true);
     expect(await deleteSettings(h.d1, "owner")).toBe(false);
@@ -165,7 +164,6 @@ describe("worker/src/queries (D1 SQL)", () => {
     expect(
       (await getFlowSummary(h.d1, "owner", 2026, "CNY")).account_to_category.length,
     ).toBeGreaterThan(0);
-    expect((await getMonthlyReport(h.d1, "owner", 2026, 3, "CNY")).total_income).toBe(500000);
 
     // Search filter branches including tags & unfiltered paths
     expect(
@@ -173,58 +171,48 @@ describe("worker/src/queries (D1 SQL)", () => {
         await searchTransactions(h.d1, "owner", {
           year: 2026,
           month: 3,
-          startDate: "2026-03-01",
-          endDate: "2026-03-31",
+          start_date: "2026-03-01",
+          end_date: "2026-03-31",
           type: "expense",
           currency: "CNY",
-          account: "招行",
+          accounts: ["招行"],
           categories: ["餐饮"],
           tags: ["food"],
           keyword: "面",
-          minAmountCents: 1000,
-          maxAmountCents: 5000,
+          min_amount_cents: 1000,
+          max_amount_cents: 5000,
           limit: 10,
           offset: 0,
         })
       ).total_returned,
     ).toBe(1);
     expect((await searchTransactions(h.d1, "owner", {})).total_returned).toBe(3);
-    expect((await searchTransactions(h.d1, "owner", { keyword: "招行" })).total_returned).toBe(3);
+    for (const [keyword, field] of [
+      ["面条", "note"],
+      ["餐饮", "category"],
+      ["日常", "secondary_category"],
+      ["午餐", "tertiary_category"],
+      ["招行", "account"],
+    ] as const) {
+      const res = await searchTransactions(h.d1, "owner", { keyword });
+      expect(res.transactions[0]?.matched_field).toBe(field);
+    }
     expect(
       (
-        await searchTransfers(h.d1, "owner", {
-          year: 2026,
-          month: 3,
-          startDate: "2026-03-01",
-          endDate: "2026-03-31",
-          currency: "CNY",
-          account: "招行",
-          transactionType: "转出",
-          tags: ["save"],
-          keyword: "储蓄",
-          minAmountCents: 1000,
-          maxAmountCents: 50000,
-          limit: 10,
-          offset: 0,
+        await searchTransactions(h.d1, "owner", {
+          secondary_categories: ["日常"],
+          tertiary_categories: ["午餐"],
         })
       ).total_returned,
     ).toBe(1);
-    expect((await searchTransfers(h.d1, "owner", {})).total_returned).toBe(1);
-    expect(await getMonthlyReport(h.d1, "owner", 2026, 3, "")).toMatchObject({
-      total_income: 500000,
-    });
     expect(await getCategorySummary(h.d1, "owner", 2026)).toBeDefined();
 
     expect(await countByYear(h.d1, "transactions", "owner", 2026)).toBe(3);
     expect(await listByYear(h.d1, "transactions", "owner", 2026)).toHaveLength(3);
-    expect(await findById(h.d1, "transactions", "owner", "t1")).not.toBeNull();
-    expect(await findById(h.d1, "transactions", "other", "t1")).toBeNull();
 
     const exported = await exportUserData(h.d1, "owner");
     expect(exported.transactions).toHaveLength(3);
     expect(exported.transfers).toHaveLength(1);
-    expect(await deleteByYear(h.d1, "transactions", "owner", 2026)).toBe(3);
-    expect(await deleteByYear(h.d1, "transfers", "owner", 2026)).toBe(1);
   });
 
   test("products, units, availability enrichment, contribution logs & recurring lists", async () => {
@@ -242,7 +230,6 @@ describe("worker/src/queries (D1 SQL)", () => {
       VALUES('re1','owner','房租','ec1',500000,'CNY','monthly',1,1,'2026-01-01','active');
     `);
 
-    expect(await countArchivedProducts(h.d1, "owner")).toBe(1);
     expect(
       await listProducts(h.d1, "owner", {
         channel: "招商银行",
@@ -252,6 +239,7 @@ describe("worker/src/queries (D1 SQL)", () => {
     ).toHaveLength(1);
     expect(await listProducts(h.d1, "owner", { includeArchived: true })).toHaveLength(2);
 
+    expect(await listUnits(h.d1, "owner", {}, false)).toHaveLength(1);
     const units = await listUnits(
       h.d1,
       "owner",
@@ -262,6 +250,9 @@ describe("worker/src/queries (D1 SQL)", () => {
     const latest = await getLatestInvestLogs(h.d1, "owner", ["cu1"]);
     const [enriched] = enrichUnitsWithAvailability(units, latest);
     expect(enriched?.latestInvestDate).toBe("2026-03-01");
+    expect(
+      enrichUnitsWithAvailability([{ id: "bare", product: null }], new Map())[0]?.availableDate,
+    ).toBeNull();
     expect(await getUnitWithProduct(h.d1, "owner", "cu1")).not.toBeNull();
     expect(await getUnitWithProduct(h.d1, "owner", "missing")).toBeNull();
     expect(await listLogsByUnit(h.d1, "owner", "cu1")).toHaveLength(2);

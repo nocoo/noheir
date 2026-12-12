@@ -10,6 +10,7 @@ import { SectionCard, SelectField } from "@/components/shared/ui-primitives";
 import {
   buildAvailabilityDistribution,
   buildCurrencyDistribution,
+  buildDeploymentRate,
   buildIdleUnits,
   buildStatusDistribution,
   buildTotalAssetsAll,
@@ -102,13 +103,7 @@ function DistributionPie({
   );
 }
 
-export function CapitalDashboardClient({
-  units,
-  deploymentRate,
-}: {
-  units: UnitDisplayInfo[];
-  deploymentRate: number;
-}) {
+export function CapitalDashboardClient({ units }: { units: UnitDisplayInfo[] }) {
   const [filters, setFilters] = useState({
     status: "all",
     strategy: "all",
@@ -165,6 +160,11 @@ export function CapitalDashboardClient({
   }, [units, filters]);
 
   const idleFunds = idleUnits.reduce((sum, u) => sum + u.amount, 0);
+  const deploymentRate = buildDeploymentRate({
+    total_assets: totalAll,
+    invested_amount: Math.max(0, totalAll - idleFunds),
+    upcoming_maturities: [],
+  });
 
   return (
     <div className="space-y-basalt-layout">

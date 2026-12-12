@@ -10,20 +10,16 @@ import {
 import type { ExistingUser } from "../lib/identity";
 import { parseTransactionImportRow, parseTransferImportRow } from "../lib/import-parse";
 import { liveHeaders, livePayload, liveStatus, resolveBuildSha } from "../lib/live";
-import { buildProductsSummary } from "../lib/products-summary";
 import { isApiPath, isPublicRoute, originOf } from "../lib/request-policy";
-import { buildUnitsSummary, type UnitSummaryInput } from "../lib/units-summary";
-import type {
-  NormalizedTransactionRow,
-  NormalizedTransferRow,
-  SqlStatement,
-} from "../lib/year-import";
 import {
   buildUserReplaceStatements,
   buildYearReplaceStatements,
   chunkJsonArrays,
   MAX_IMPORT_BODY_BYTES,
+  type NormalizedTransactionRow,
+  type NormalizedTransferRow,
   payloadExceedsBodyMax,
+  type SqlStatement,
   transactionJsonRow,
   transferJsonRow,
   validateImportEnvelope,
@@ -33,20 +29,16 @@ import { authenticateRequest } from "./access";
 import type { Env } from "./env";
 import { ApiError } from "./financial-service";
 import {
-  countArchivedProducts,
   countByYear,
-  deleteByYear,
   deleteSettings,
   enrichUnitsWithAvailability,
   exportUserData,
-  findById,
   findUsersByNormalizedEmail,
   getAccountSummary,
   getCategorySummary,
   getFlowSummary,
   getLatestInvestLogs,
   getMetadata,
-  getMonthlyReport,
   getSettings,
   getUnitWithProduct,
   getYearlySummary,
@@ -58,8 +50,6 @@ import {
   listUnits,
   searchContributionLogs,
   searchTransactions,
-  searchTransfers,
-  summarizeContributionLogs,
   upsertSettings,
 } from "./queries";
 import {
@@ -79,35 +69,19 @@ type Variables = { userId: string; user: ExistingUser; d1: D1Database };
 export type AppEnv = { Bindings: Env; Variables: Variables };
 type C = Context<AppEnv>;
 
-function stripUndefined<T extends Record<string, unknown>>(
-  obj: T,
-): { [K in keyof T]: Exclude<T[K], undefined> } {
-  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as {
+const stripUndefined = <T extends Record<string, unknown>>(obj: T) =>
+  Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as {
     [K in keyof T]: Exclude<T[K], undefined>;
   };
-}
-
-function slicePage<T>(items: T[], limit?: string, offset?: string): T[] {
-  const off = Math.max(parseInt(offset ?? "0", 10) || 0, 0);
-  const lim =
-    limit !== undefined ? Math.min(Math.max(parseInt(limit, 10) || 50, 1), 200) : undefined;
-  return lim !== undefined ? items.slice(off, off + lim) : items.slice(off);
-}
 
 async function execBatch(d1: D1Database, statements: SqlStatement[]) {
   if (statements.length) await d1.batch(statements.map((s) => d1.prepare(s.sql).bind(...s.params)));
 }
 
-function parseReportParams(c: C, requireMonth = false) {
+function parseReportParams(c: C) {
   const { year, month, type, currency = "CNY" } = c.req.query();
   if (!VALID_CURRENCIES.has(currency)) return { err: c.json({ error: "Invalid currency" }, 400) };
-  if (!year || (requireMonth && !month))
-    return {
-      err: c.json(
-        { error: requireMonth ? "year and month are required" : "year is required" },
-        400,
-      ),
-    };
+  if (!year) return { err: c.json({ error: "year is required" }, 400) };
   return {
     year: parseInt(year, 10),
     month: month ? parseInt(month, 10) : undefined,
@@ -204,14 +178,6 @@ app.route("/api", createHumanApi());
 
 for (const table of ["transactions", "transfers"] as const) {
   const isTx = table === "transactions";
-  const singular = isTx ? "transaction" : "transfer";
-  const toChunks = (rows: NormalizedTransactionRow[] | NormalizedTransferRow[]) =>
-    chunkJsonArrays(
-      isTx
-        ? (rows as NormalizedTransactionRow[]).map(transactionJsonRow)
-        : (rows as NormalizedTransferRow[]).map(transferJsonRow),
-    );
-
   app.post(`/api/${table}/import`, async (c) => {
     const body = yearImportBodySchema.safeParse(await c.req.json());
     if (!body.success) return c.json({ error: "Invalid import request" }, 400);
@@ -229,7 +195,11 @@ for (const table of ["transactions", "transfers"] as const) {
           (r) => r.year,
         );
     if (!parsed.ok) return c.json({ error: parsed.message }, 400);
-    const chunks = toChunks(parsed.rows);
+    const chunks = chunkJsonArrays(
+      isTx
+        ? (parsed.rows as NormalizedTransactionRow[]).map(transactionJsonRow)
+        : (parsed.rows as NormalizedTransferRow[]).map(transferJsonRow),
+    );
     if (!chunks.ok || payloadExceedsBodyMax(chunks.chunks))
       return c.json({ error: "Import too large" }, 413);
     await execBatch(
@@ -243,34 +213,6 @@ for (const table of ["transactions", "transfers"] as const) {
       }),
     );
     return c.json({ imported: parsed.rows.length });
-  });
-
-  app.post(`/api/${table}/search`, async (c) => {
-    const body = await c.req.json();
-    return c.json(
-      isTx
-        ? await searchTransactions(c.get("d1"), c.get("userId"), body)
-        : await searchTransfers(c.get("d1"), c.get("userId"), body),
-    );
-  });
-
-  app.post(`/api/${table}/bulk`, async (c) => {
-    const body = await c.req.json<{ rows?: unknown }>();
-    const parsed = isTx
-      ? validateRowList(body?.rows, parseTransactionImportRow)
-      : validateRowList(body?.rows, parseTransferImportRow);
-    if (!parsed.ok) return c.json({ error: parsed.message }, 400);
-    const chunks = toChunks(parsed.rows);
-    if (!chunks.ok || payloadExceedsBodyMax(chunks.chunks))
-      return c.json({ error: "Import too large" }, 413);
-    const stmts = buildUserReplaceStatements({
-      table,
-      userId: c.get("userId"),
-      chunks: chunks.chunks,
-      createdAt: Math.floor(Date.now() / 1000),
-    }).slice(1);
-    await execBatch(c.get("d1"), stmts);
-    return c.json({ inserted: parsed.rows.length }, 201);
   });
 
   app.get(`/api/${table}/years/:year/count`, async (c) =>
@@ -292,201 +234,44 @@ for (const table of ["transactions", "transfers"] as const) {
     );
     return c.json({ [table]: rows, total_returned: rows.length });
   });
-  app.delete(`/api/${table}/years/:year`, async (c) =>
-    c.json({
-      deleted: await deleteByYear(
-        c.get("d1"),
-        table,
-        c.get("userId"),
-        parseInt(c.req.param("year"), 10),
-      ),
-    }),
-  );
-  app.post(`/api/${table}`, (c) => browserSave(c, table));
-  app.get(`/api/${table}/:id`, async (c) => {
-    const row = await findById(c.get("d1"), table, c.get("userId"), c.req.param("id"));
-    return row ? c.json({ [singular]: row }) : c.json({ error: "Not found" }, 404);
-  });
-  app.put(`/api/${table}/:id`, (c) => browserSave(c, table, true));
-  app.delete(`/api/${table}/:id`, (c) => browserRemove(c, table));
 }
+
+app.post("/api/transactions/search", async (c) =>
+  c.json(await searchTransactions(c.get("d1"), c.get("userId"), await c.req.json())),
+);
 
 // ── Products & Units ──
 
-app.get("/api/products/summary", async (c) => {
-  const includeArchived = c.req.query("includeArchived") === "true";
-  const [products, archivedCount] = await Promise.all([
-    listProducts(c.get("d1"), c.get("userId"), { includeArchived }),
-    countArchivedProducts(c.get("d1"), c.get("userId")),
-  ]);
-  return c.json(buildProductsSummary(products, archivedCount));
-});
-
 app.get("/api/products", async (c) => {
-  const { channel, category, currency, includeArchived, fields, limit, offset } = c.req.query();
-  const all = await listProducts(c.get("d1"), c.get("userId"), {
+  const { channel, category, currency, includeArchived } = c.req.query();
+  const products = await listProducts(c.get("d1"), c.get("userId"), {
     ...stripUndefined({ channel, category, currency }),
     includeArchived: includeArchived === "true",
   });
-  const page = slicePage(all, limit, offset);
-  const products =
-    fields === "minimal"
-      ? page.map(({ id, version, name, channel: ch, category: cat, currency: cur }) => ({
-          id,
-          version,
-          name,
-          channel: ch,
-          category: cat,
-          currency: cur,
-        }))
-      : page;
-  return c.json({ products, total_returned: products.length, total_count: all.length });
-});
-
-app.get("/api/products/:id", async (c) => {
-  const row = await findById(c.get("d1"), "financial_products", c.get("userId"), c.req.param("id"));
-  return row ? c.json({ product: row }) : c.json({ error: "Not found" }, 404);
+  return c.json({ products, total_returned: products.length, total_count: products.length });
 });
 app.post("/api/products", (c) => browserSave(c, "products"));
 app.put("/api/products/:id", (c) => browserSave(c, "products", true));
 app.delete("/api/products/:id", (c) => browserRemove(c, "products"));
 
-app.get("/api/units/summary", async (c) => {
-  const currency = c.req.query("currency") ?? "CNY";
-  if (!VALID_CURRENCIES.has(currency)) return c.json({ error: "Invalid currency" }, 400);
-  const d1 = c.get("d1");
-  const userId = c.get("userId");
-  const units = await listUnits(d1, userId, {}, true);
-  const latest = await getLatestInvestLogs(
-    d1,
-    userId,
-    units.map((u) => String(u.id)),
-  );
-  const enriched = enrichUnitsWithAvailability(units, latest);
-  return c.json({
-    ...buildUnitsSummary(enriched as unknown as UnitSummaryInput[], currency),
-    currency,
-  });
-});
-
 app.get("/api/units", async (c) => {
   const d1 = c.get("d1");
   const userId = c.get("userId");
-  const {
-    status,
-    strategy,
-    tactics,
-    currency,
-    with_products,
-    fields,
-    limit,
-    offset,
-    available_within_days,
-  } = c.req.query();
+  const { status, strategy, tactics, currency, with_products } = c.req.query();
   const filters = stripUndefined({ status, strategy, tactics, currency });
-  const availDays =
-    available_within_days !== undefined ? parseInt(available_within_days, 10) : undefined;
-  const fieldLevel =
-    with_products === "true"
-      ? "full"
-      : fields === "standard" || fields === "full"
-        ? fields
-        : "minimal";
-  const needsAvail = availDays !== undefined && !Number.isNaN(availDays);
-
-  if (fieldLevel === "minimal" && !needsAvail) {
-    const all = await listUnits(d1, userId, filters, false);
-    const units = slicePage(all, limit, offset).map(
-      ({
-        id,
-        version,
-        unitCode,
-        amountCents,
-        status: st,
-        strategy: s,
-        tactics: t,
-        currency: cur,
-        productId,
-      }) => ({
-        id,
-        version,
-        unitCode,
-        amountCents,
-        status: st,
-        strategy: s,
-        tactics: t,
-        currency: cur,
-        productId,
-      }),
-    );
-    return c.json({ units, total_returned: units.length, total_count: all.length });
-  }
-  const all = await listUnits(d1, userId, filters, true);
-  const latest = await getLatestInvestLogs(
-    d1,
-    userId,
-    all.map((u) => String(u.id)),
-  );
-  let enriched = enrichUnitsWithAvailability(all, latest);
-  if (needsAvail)
-    enriched = enriched.filter(
-      (u) => u.daysUntilAvailable !== null && u.daysUntilAvailable <= availDays,
-    );
-  const page = slicePage(enriched, limit, offset);
-  const units =
-    fieldLevel === "full"
-      ? page
-      : page.map(
-          ({
-            id,
-            version,
-            unitCode,
-            amountCents,
-            status: st,
-            strategy: s,
-            tactics: t,
-            currency: cur,
-            productId,
-            availableDate,
-            isAvailable,
-            daysUntilAvailable,
-            daysUntilLocked,
-            latestInvestDate,
-          }) => ({
-            id,
-            version,
-            unitCode,
-            amountCents,
-            status: st,
-            strategy: s,
-            tactics: t,
-            currency: cur,
-            productId,
-            availableDate,
-            isAvailable,
-            daysUntilAvailable,
-            daysUntilLocked,
-            latestInvestDate,
-          }),
-        );
-  return c.json({ units, total_returned: units.length, total_count: enriched.length });
-});
-
-app.get("/api/units/:id", async (c) => {
-  const d1 = c.get("d1");
-  const userId = c.get("userId");
-  const id = c.req.param("id");
-  if (c.req.query("with_products") === "true") {
-    const unit = await getUnitWithProduct(d1, userId, id);
-    if (!unit) return c.json({ error: "Not found" }, 404);
-    const [enriched] = enrichUnitsWithAvailability(
-      [unit],
-      await getLatestInvestLogs(d1, userId, [id]),
-    );
-    return c.json({ unit: enriched });
-  }
-  const row = await findById(d1, "capital_units", userId, id);
-  return row ? c.json({ unit: row }) : c.json({ error: "Not found" }, 404);
+  const withProducts = with_products === "true";
+  const all = await listUnits(d1, userId, filters, withProducts);
+  const units = withProducts
+    ? enrichUnitsWithAvailability(
+        all,
+        await getLatestInvestLogs(
+          d1,
+          userId,
+          all.map((u) => String(u.id)),
+        ),
+      )
+    : all;
+  return c.json({ units, total_returned: units.length, total_count: units.length });
 });
 app.post("/api/units", (c) => browserSave(c, "units"));
 app.put("/api/units/:id", (c) => browserSave(c, "units", true));
@@ -537,29 +322,6 @@ app.post("/api/contribution-logs/search", async (c) => {
     await searchContributionLogs(c.get("d1"), c.get("userId"), stripUndefined(parsed.data)),
   );
 });
-
-app.get("/api/contribution-logs/summary/unit/:unitId", async (c) => {
-  const unitId = c.req.param("unitId");
-  if (!(await findById(c.get("d1"), "capital_units", c.get("userId"), unitId)))
-    return c.json({ error: "Unit not found" }, 404);
-  return c.json({
-    summary: await summarizeContributionLogs(c.get("d1"), c.get("userId"), { unitId }),
-  });
-});
-
-app.get("/api/contribution-logs/summary/product/:productId", async (c) => {
-  const productId = c.req.param("productId");
-  if (!(await findById(c.get("d1"), "financial_products", c.get("userId"), productId)))
-    return c.json({ error: "Product not found" }, 404);
-  return c.json({
-    summary: await summarizeContributionLogs(c.get("d1"), c.get("userId"), { productId }),
-  });
-});
-
-app.get("/api/contribution-logs/:id", async (c) => {
-  const row = await findById(c.get("d1"), "contribution_logs", c.get("userId"), c.req.param("id"));
-  return row ? c.json({ log: row }) : c.json({ error: "Not found" }, 404);
-});
 app.post("/api/contribution-logs", (c) => browserSave(c, "contribution-logs"));
 app.put("/api/contribution-logs/:id", (c) => browserSave(c, "contribution-logs", true));
 app.delete("/api/contribution-logs/:id", (c) => browserRemove(c, "contribution-logs"));
@@ -588,59 +350,39 @@ app.get("/api/reports/metadata", async (c) =>
   c.json(await getMetadata(c.get("d1"), c.get("userId"))),
 );
 
-app.get("/api/reports/yearly-summary", async (c) => {
-  const p = parseReportParams(c);
-  if ("err" in p) return p.err;
-  return c.json({
-    ...(await getYearlySummary(c.get("d1"), c.get("userId"), p.year, p.currency)),
-    currency: p.currency,
+const reportRoutes = [
+  [
+    "/api/reports/yearly-summary",
+    (d1: D1Database, u: string, p: { year: number; currency: string }) =>
+      getYearlySummary(d1, u, p.year, p.currency),
+  ],
+  [
+    "/api/reports/category-summary",
+    (
+      d1: D1Database,
+      u: string,
+      p: { year: number; month: number | undefined; type: string | undefined; currency: string },
+    ) => getCategorySummary(d1, u, p.year, p.month, p.type, p.currency),
+  ],
+  [
+    "/api/reports/account-summary",
+    (d1: D1Database, u: string, p: { year: number; currency: string }) =>
+      getAccountSummary(d1, u, p.year, p.currency),
+  ],
+  [
+    "/api/reports/flow-summary",
+    (d1: D1Database, u: string, p: { year: number; currency: string }) =>
+      getFlowSummary(d1, u, p.year, p.currency),
+  ],
+] as const;
+
+for (const [path, query] of reportRoutes) {
+  app.get(path, async (c) => {
+    const p = parseReportParams(c);
+    if ("err" in p) return p.err;
+    return c.json({ ...(await query(c.get("d1"), c.get("userId"), p)), currency: p.currency });
   });
-});
-app.get("/api/reports/category-summary", async (c) => {
-  const p = parseReportParams(c);
-  if ("err" in p) return p.err;
-  return c.json({
-    ...(await getCategorySummary(
-      c.get("d1"),
-      c.get("userId"),
-      p.year,
-      p.month,
-      p.type,
-      p.currency,
-    )),
-    currency: p.currency,
-  });
-});
-app.get("/api/reports/account-summary", async (c) => {
-  const p = parseReportParams(c);
-  if ("err" in p) return p.err;
-  return c.json({
-    ...(await getAccountSummary(c.get("d1"), c.get("userId"), p.year, p.currency)),
-    currency: p.currency,
-  });
-});
-app.get("/api/reports/flow-summary", async (c) => {
-  const p = parseReportParams(c);
-  if ("err" in p) return p.err;
-  return c.json({
-    ...(await getFlowSummary(c.get("d1"), c.get("userId"), p.year, p.currency)),
-    currency: p.currency,
-  });
-});
-app.get("/api/reports/monthly-summary", async (c) => {
-  const p = parseReportParams(c, true);
-  if ("err" in p) return p.err;
-  return c.json({
-    ...(await getMonthlyReport(
-      c.get("d1"),
-      c.get("userId"),
-      p.year,
-      p.month as number,
-      p.currency,
-    )),
-    currency: p.currency,
-  });
-});
+}
 
 app.get("/api/expense-categories", async (c) =>
   c.json({ categories: await listExpenseCategories(c.get("d1"), c.get("userId")) }),

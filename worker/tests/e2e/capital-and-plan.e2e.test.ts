@@ -22,26 +22,17 @@ describe("E2E: Products, units, atomic commit, contribution logs & recurring pla
       body: makeProduct({ name: "Prod 2", code: "P2" }),
     });
 
-    const pSum = await api<{ total_products: number }>({
-      path: "/api/products/summary",
-      userId: TEST_USER_A,
-    });
-    expect(pSum.total_products).toBe(2);
-
     const { unit } = await api<{ unit: { id: string; version: number; amountCents: number } }>({
       method: "POST",
       path: "/api/units",
       userId: TEST_USER_A,
       body: makeUnit({ productId: p1.id, amountCents: 100000 }),
     });
-    expect(
-      (
-        await api<{ total_units: number }>({
-          path: "/api/units/summary?currency=CNY",
-          userId: TEST_USER_A,
-        })
-      ).total_units,
-    ).toBe(1);
+    const list = await api<{ units: unknown[] }>({
+      path: "/api/units?with_products=true",
+      userId: TEST_USER_A,
+    });
+    expect(list.units).toHaveLength(1);
 
     // Atomic commit: switch product + set available date; stale If-Match rejected
     const snapshot = await api<{ version: number; expected: Record<string, unknown> }>({
@@ -77,18 +68,20 @@ describe("E2E: Products, units, atomic commit, contribution logs & recurring pla
     });
     expect(committed.unit.productId).toBe(p2.id);
 
-    // Contribution log create, summary, soft-delete, restore
+    // Contribution log create, search, soft-delete, restore
     const { log } = await api<{ log: { id: string; version: number } }>({
       method: "POST",
       path: "/api/contribution-logs",
       userId: TEST_USER_A,
       body: makeContributionLog({ unitId: unit.id, productId: p2.id }),
     });
-    const logSum = await api<{ summary: { totalInvested: number } }>({
-      path: `/api/contribution-logs/summary/unit/${unit.id}`,
+    const searched = await api<{ total: number }>({
+      method: "POST",
+      path: "/api/contribution-logs/search",
       userId: TEST_USER_A,
+      body: { unitId: unit.id },
     });
-    expect(logSum.summary.totalInvested).toBeGreaterThan(0);
+    expect(searched.total).toBeGreaterThan(0);
 
     await api({
       method: "DELETE",

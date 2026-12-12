@@ -8,147 +8,82 @@ beforeEach(async () => {
   await cleanupUser(TEST_USER_B);
 });
 
-describe("E2E: Ledger CRUD, atomic year import, backup & reports", () => {
+describe("E2E: Atomic year import, rollback, backup & reports", () => {
   test.each([
-    ["transactions", "transaction", makeTransaction],
-    ["transfers", "transfer", makeTransfer],
-  ] as const)(
-    "%s CRUD, If-Match, ownership immunity & atomic year replace/rollback",
-    async (kind, key, makeRow) => {
-      const created = (
-        await api<Record<string, { id: string; version: number; userId: string }>>({
-          method: "POST",
-          path: `/api/${kind}`,
-          userId: TEST_USER_A,
-          body: makeRow({ note: "survives-failure" }),
-        })
-      )[key]!;
-      expect(created.userId).toBe(TEST_USER_A);
-
-      // Stale If-Match rejected; valid update succeeds; ownership cannot be spoofed
-      expect(
-        (
-          await rawFetch({
-            method: "PUT",
-            path: `/api/${kind}/${created.id}`,
-            userId: TEST_USER_A,
-            version: 99,
-            body: { note: "stale" },
-          })
-        ).status,
-      ).toBe(409);
-      expect(
-        (
-          await rawFetch({
-            method: "PUT",
-            path: `/api/${kind}/${created.id}`,
-            userId: TEST_USER_A,
-            version: created.version,
-            body: { userId: TEST_USER_B, note: "spoof" },
-          })
-        ).status,
-      ).toBe(400);
-
-      // Other year + other user preserved on year replace
-      await api({
-        method: "POST",
-        path: `/api/${kind}`,
-        userId: TEST_USER_A,
-        body: makeRow({ year: 2024, date: "2024-06-15" }),
-      });
-      await api({ method: "POST", path: `/api/${kind}`, userId: TEST_USER_B, body: makeRow() });
-
-      // Validation fails before deleting existing rows
-      expect(
-        (
-          await rawFetch({
-            method: "POST",
-            path: `/api/${kind}/import`,
-            userId: TEST_USER_A,
-            body: { year: 2025, rows: [] },
-          })
-        ).status,
-      ).toBe(400);
-      expect(
-        (
-          await api<{ count: number }>({
-            path: `/api/${kind}/years/2025/count`,
-            userId: TEST_USER_A,
-          })
-        ).count,
-      ).toBe(1);
-
-      // Injected DB write failure rolls back entire chunked batch atomically
-      const failRows = Array.from({ length: 1200 }, (_, i) =>
-        makeRow({ id: `rb-${kind}-${i}`, note: "x".repeat(500) }),
-      );
-      failRows.push(makeRow({ note: "test-injected-write-failure" }));
-      expect(
-        (
-          await rawFetch({
-            method: "POST",
-            path: `/api/${kind}/import`,
-            userId: TEST_USER_A,
-            body: { year: 2025, rows: failRows },
-          })
-        ).status,
-      ).toBe(500);
-      expect(
-        (await rawFetch({ path: `/api/${kind}/${created.id}`, userId: TEST_USER_A })).status,
-      ).toBe(200);
-
-      // Valid atomic year replacement
-      const imported = await api<{ imported: number }>({
+    ["transactions", makeTransaction],
+    ["transfers", makeTransfer],
+  ] as const)("%s atomic year replace, isolation & rollback", async (kind, makeRow) => {
+    const seed = (userId: string, year: number, note: string) =>
+      api({
         method: "POST",
         path: `/api/${kind}/import`,
-        userId: TEST_USER_A,
-        body: { year: 2025, rows: [makeRow({ note: "r1" }), makeRow({ note: "r2" })] },
+        userId,
+        body: { year, rows: [makeRow({ year, date: `${year}-06-15`, note })] },
       });
-      expect(imported.imported).toBe(2);
-      expect(
-        (
-          await api<{ count: number }>({
-            path: `/api/${kind}/years/2025/count`,
-            userId: TEST_USER_A,
-          })
-        ).count,
-      ).toBe(2);
-      expect(
-        (
-          await api<{ count: number }>({
-            path: `/api/${kind}/years/2024/count`,
-            userId: TEST_USER_A,
-          })
-        ).count,
-      ).toBe(1);
-      expect(
-        (
-          await api<{ count: number }>({
-            path: `/api/${kind}/years/2025/count`,
-            userId: TEST_USER_B,
-          })
-        ).count,
-      ).toBe(1);
-    },
-  );
+    await seed(TEST_USER_A, 2025, "survives-failure");
+    await seed(TEST_USER_A, 2024, "prior-year");
+    await seed(TEST_USER_B, 2025, "other-user");
+
+    // Validation fails before deleting existing rows
+    const bad = await rawFetch({
+      method: "POST",
+      path: `/api/${kind}/import`,
+      userId: TEST_USER_A,
+      body: { year: 2025, rows: [] },
+    });
+    expect(bad.status).toBe(400);
+    expect(
+      (await api<{ count: number }>({ path: `/api/${kind}/years/2025/count`, userId: TEST_USER_A }))
+        .count,
+    ).toBe(1);
+
+    // Injected DB write failure rolls back entire chunked batch atomically
+    const failRows = Array.from({ length: 1200 }, (_, i) =>
+      makeRow({ id: `rb-${kind}-${i}`, note: "x".repeat(500) }),
+    );
+    failRows.push(makeRow({ note: "test-injected-write-failure" }));
+    const failed = await rawFetch({
+      method: "POST",
+      path: `/api/${kind}/import`,
+      userId: TEST_USER_A,
+      body: { year: 2025, rows: failRows },
+    });
+    expect(failed.status).toBe(500);
+    const afterFail = await api<Record<string, Array<{ note: string }>>>({
+      path: `/api/${kind}/years/2025`,
+      userId: TEST_USER_A,
+    });
+    expect(afterFail[kind]?.[0]?.note).toBe("survives-failure");
+
+    // Valid atomic year replacement preserves other year & other user
+    const imported = await api<{ imported: number }>({
+      method: "POST",
+      path: `/api/${kind}/import`,
+      userId: TEST_USER_A,
+      body: { year: 2025, rows: [makeRow({ note: "r1" }), makeRow({ note: "r2" })] },
+    });
+    expect(imported.imported).toBe(2);
+    for (const [path, userId, count] of [
+      [`/api/${kind}/years/2025/count`, TEST_USER_A, 2],
+      [`/api/${kind}/years/2024/count`, TEST_USER_A, 1],
+      [`/api/${kind}/years/2025/count`, TEST_USER_B, 1],
+    ] as const) {
+      expect((await api<{ count: number }>({ path, userId })).count).toBe(count);
+    }
+  });
 
   test("reports, metadata, settings, and backup export/import roundtrip", async () => {
     await api({
       method: "POST",
-      path: "/api/transactions/bulk",
+      path: "/api/data/import",
       userId: TEST_USER_A,
       body: {
-        rows: [
+        transactions: [
           makeTransaction({ type: "income", primaryCategory: "工资", amountCents: 200000 }),
           makeTransaction({ type: "expense", primaryCategory: "餐饮", amountCents: 5000 }),
         ],
+        transfers: [makeTransfer()],
       },
-    });
-    await api({
-      method: "POST",
-      path: "/api/transfers",
-      userId: TEST_USER_A,
-      body: makeTransfer(),
     });
 
     const meta = await api<{ transaction_count: number; transfer_count: number; years: number[] }>({
@@ -162,7 +97,6 @@ describe("E2E: Ledger CRUD, atomic year import, backup & reports", () => {
       "/api/reports/category-summary?year=2025&type=expense",
       "/api/reports/account-summary?year=2025",
       "/api/reports/flow-summary?year=2025",
-      "/api/reports/monthly-summary?year=2025&month=6",
     ]) {
       expect((await rawFetch({ path, userId: TEST_USER_A })).status).toBe(200);
     }

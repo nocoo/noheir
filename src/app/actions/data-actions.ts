@@ -26,15 +26,15 @@ export const restoreBackup = (data: {
 export const clearAllData = (): Promise<ActionResult> =>
   runAction(async () => {
     await workerDbClient.importData({ transactions: [], transfers: [] });
-    const { products } = await workerDbClient.listProducts();
-    for (const raw of products) {
-      const p = raw as Record<string, unknown>;
-      await workerDbClient.deleteProduct(String(p.id), Number(p.version));
-    }
     const { units } = await workerDbClient.listUnits();
     for (const raw of units) {
       const u = raw as Record<string, unknown>;
       await workerDbClient.deleteUnit(String(u.id), Number(u.version));
+    }
+    const { products } = await workerDbClient.listProducts({ includeArchived: true });
+    for (const raw of products) {
+      const p = raw as Record<string, unknown>;
+      await workerDbClient.deleteProduct(String(p.id), Number(p.version));
     }
     const classifications = await financeApi.listAccountClassifications();
     if (classifications.meta.dataRevision === undefined)
