@@ -145,5 +145,22 @@ describe("E2E: Scoped /api/v1 boundary over live Worker", () => {
       ).status,
     ).toBe(200);
     expect((await v1(key.token, "/summaries/balance-sheet?asOf=2026-10-31")).status).toBe(200);
+    for (const ep of [
+      "/summaries/yearly?year=2026",
+      "/summaries/categories?year=2026",
+      "/summaries/accounts?year=2026",
+      "/summaries/flow?year=2026",
+      "/summaries/financial-health?year=2026",
+      "/summaries/liquidity?currency=CNY",
+      "/summaries/quality?year=2026",
+      "/summaries/contribution-logs",
+      "/data/export",
+    ])
+      expect((await v1(key.token, ep)).status).toBe(200);
+
+    await postA(`/api/api-keys/${key.id}/pause`, {});
+    expect((await v1(key.token, "/me")).status).toBe(403);
+    await postA(`/api/api-keys/${key.id}/resume`, {});
+    expect((await v1(key.token, "/me")).status).toBe(200);
   });
 });

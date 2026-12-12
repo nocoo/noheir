@@ -9,6 +9,7 @@ import type {
   ApiKeyCreate,
   ApiKeyInfo,
   ApiMutation,
+  AuditEvent,
   BalanceAnchorInput,
   BalanceAnchorResource,
   BalanceSheetCurrencySummary,
@@ -86,8 +87,37 @@ export class FinanceApiClient {
   listKeys = () => this.request<ApiKeyInfo[]>("GET", "/api/api-keys");
   createKey = (input: ApiKeyCreate) =>
     this.request<ApiKeyInfo & { token: string }>("POST", "/api/api-keys", input);
+  pauseKey = (id: string) =>
+    this.request<{ id: string; paused: boolean; pausedAt: string | null }>(
+      "POST",
+      `/api/api-keys/${encodeURIComponent(id)}/pause`,
+      {},
+    );
+  resumeKey = (id: string) =>
+    this.request<{ id: string; paused: boolean; pausedAt: string | null }>(
+      "POST",
+      `/api/api-keys/${encodeURIComponent(id)}/resume`,
+      {},
+    );
   revokeKey = (id: string) =>
     this.request<ApiMutation>("DELETE", `/api/api-keys/${encodeURIComponent(id)}`);
+  listAuditEvents = (
+    opts: {
+      limit?: number;
+      cursor?: string;
+      keyId?: string;
+      resource?: string;
+      actorKind?: string;
+    } = {},
+  ) => {
+    const p = new URLSearchParams();
+    if (opts.limit) p.set("limit", String(opts.limit));
+    if (opts.cursor) p.set("cursor", opts.cursor);
+    if (opts.keyId) p.set("keyId", opts.keyId);
+    if (opts.resource) p.set("resource", opts.resource);
+    if (opts.actorKind) p.set("actorKind", opts.actorKind);
+    return this.request<AuditEvent[]>("GET", `/api/audit-events${p.size ? `?${p}` : ""}`);
+  };
   listAnalyses = (filters = new URLSearchParams()) =>
     this.request<Analysis[]>("GET", `/api/analyses${filters.size ? `?${filters}` : ""}`);
   getAnalysis = (id: string) =>

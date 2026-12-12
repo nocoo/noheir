@@ -1068,4 +1068,120 @@ describe("account management, bidirectional balances, reconcile & balance sheet"
     });
     expect(sqlite.prepare("SELECT count(*) n FROM transactions").get()).toEqual({ n: beforeCount });
   });
+
+  test("key pause/resume kill switch, human audit viewer, full-site summaries & data export", async () => {
+    const k = await key([
+      "transactions:read",
+      "transactions:write",
+      "transfers:read",
+      "transfers:write",
+      "products:read",
+      "products:write",
+      "units:read",
+      "units:write",
+      "contribution-logs:read",
+      "account-classifications:read",
+      "balance-anchors:read",
+      "financial-preferences:read",
+      "data:export",
+    ]);
+
+    expect(await st(req(`/api/api-keys/${k.id}/pause`, "POST"))).toBe(200);
+    const pausedRes = await get("/api/v1/me", k.token);
+    expect(pausedRes.status).toBe(403);
+    expect((await pausedRes.json()).code).toBe("key_paused");
+    expect((await j(get("/api/api-keys"))).data[0].pausedAt).toBeTruthy();
+
+    expect(await st(req(`/api/api-keys/${k.id}/resume`, "POST"))).toBe(200);
+    expect(await st(get("/api/v1/me", k.token))).toBe(200);
+    expect(await st(req("/api/api-keys/missing/pause", "POST"))).toBe(404);
+
+    const p = (
+      await j(
+        post("/api/v1/products", { name: "Cash+", currency: "CNY", lockPeriodDays: 30 }, k.token),
+      )
+    ).data;
+    const u = (
+      await j(
+        post(
+          "/api/v1/units",
+          { ...baseUnit, status: "已成立", productId: p.id, startDate: "2026-06-01" },
+          k.token,
+        ),
+      )
+    ).data;
+    await post(
+      "/api/v1/transactions/batch",
+      {
+        items: [
+          {
+            ...tx,
+            date: "2026-06-01",
+            type: "income",
+            primaryCategory: "Salary",
+            secondaryCategory: "Work",
+            tertiaryCategory: "Base",
+            amountCents: 100_000,
+          },
+          {
+            ...tx,
+            date: "2026-06-02",
+            type: "expense",
+            primaryCategory: "Food",
+            tertiaryCategory: "Lunch",
+            amountCents: 0,
+            secondaryCategory: null,
+          },
+        ],
+      },
+      k.token,
+    );
+
+    expect((await j(get("/api/v1/summaries/yearly?year=2026", k.token))).data.totals.income).toBe(
+      100_000,
+    );
+    expect(
+      (await j(get("/api/v1/summaries/categories?year=2026&month=6", k.token))).data.categories,
+    ).toHaveLength(2);
+    expect(
+      (await j(get("/api/v1/summaries/accounts?year=2026", k.token))).data.accounts.length,
+    ).toBeGreaterThan(0);
+    expect(
+      (await j(get("/api/v1/summaries/flow?year=2026", k.token))).data.account_to_category.length,
+    ).toBeGreaterThan(0);
+    expect(
+      (await j(get("/api/v1/summaries/financial-health?year=2026", k.token))).data.maxScore,
+    ).toBe(100);
+    const liq = (await j(get("/api/v1/summaries/liquidity?currency=CNY", k.token))).data;
+    expect(liq.summary.total_count).toBe(1);
+    expect(liq.upcoming).toHaveLength(1);
+    const qual = (await j(get("/api/v1/summaries/quality?year=2026", k.token))).data;
+    expect(qual).toMatchObject({
+      transactionCount: 2,
+      zeroAmountCount: 1,
+      missingSecondaryCount: 1,
+    });
+    expect(qual.unmappedTertiaryCategories).toContain("Lunch");
+    expect(
+      (await j(get(`/api/v1/summaries/contribution-logs?unitId=${u.id}`, k.token))).data.logCount,
+    ).toBe(1);
+
+    const exp = (await j(get("/api/v1/data/export", k.token))).data;
+    expect(exp.transactions).toHaveLength(2);
+    expect(exp.products).toHaveLength(1);
+    expect(exp.units).toHaveLength(1);
+    expect(exp).not.toHaveProperty("apiKeys");
+    expect(await st(get("/api/v1/data/export", (await key(["transactions:read"])).token))).toBe(
+      403,
+    );
+
+    const auditAll = await j(
+      get(`/api/audit-events?actorKind=apiKey&keyId=${k.id}&resource=products`),
+    );
+    expect(auditAll.data.length).toBeGreaterThan(0);
+    expect(await st(req("/api/audit-events", "GET", undefined, k.token))).toBe(401);
+
+    await req(`/api/api-keys/${k.id}`, "DELETE");
+    expect(await st(req(`/api/api-keys/${k.id}/pause`, "POST"))).toBe(409);
+  });
 });

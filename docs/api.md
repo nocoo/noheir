@@ -59,7 +59,10 @@ Use the **API Keys** page (`/api-keys`) while logged in through Cloudflare Acces
 | --- | --- | --- |
 | `/api/api-keys` | `GET` | List keys (metadata only, no secrets) |
 | `/api/api-keys` | `POST` | Create key; response includes one-time `token` |
-| `/api/api-keys/{id}` | `DELETE` | Revoke key (`revokedAt` set; digest unusable) |
+| `/api/api-keys/{id}/pause` | `POST` | Temporarily suspend key (`pausedAt` set; Bearer calls get `403 key_paused`) |
+| `/api/api-keys/{id}/resume` | `POST` | Re-enable a paused key (`pausedAt` cleared; rejected with `409 key_revoked` if revoked) |
+| `/api/api-keys/{id}` | `DELETE` | Revoke key permanently (`revokedAt` set; digest unusable) |
+| `/api/audit-events` | `GET` | Human-accessible paginated API & mutation audit log (supports `keyId`, `resource`, `actorKind`, `limit`, `cursor`) |
 
 Create body (`apiKeyCreateSchema`):
 
@@ -80,6 +83,7 @@ Independent **read**, **write**, and **delete** grants per resource family, plus
 | `units:commit` | Versioned unit investment/redemption/product switch (`POST …/commit`) |
 | `audit:read` | Paginated API audit log |
 | `data:replace` | Ledger replacement preview/commit |
+| `data:export` | Structured owner snapshot export (`GET /data/export`, alongside ledger/capital `:read` scopes) |
 
 Resource families: `transactions`, `transfers`, `products`, `units`, `contribution-logs`, `expense-categories`, `recurring-expenses`, `account-classifications`, `balance-anchors`, `financial-preferences`, `analyses`.
 
@@ -222,7 +226,7 @@ Fixed 60-second windows (`api_rate_limits`), per key and per owner:
 | All requests | 120 / min | 600 / min |
 | Expensive routes | 20 / min | 60 / min |
 
-**Expensive** = path ends with `/aggregate`, `/portfolio`, `/balances`, `/balance-sheet`, `/occurrences`, `/metadata`, or contains `/ledger-replacements`.
+**Expensive** = path ends with `/aggregate`, `/portfolio`, `/balances`, `/balance-sheet`, `/occurrences`, `/metadata`, `/export`, or contains `/summaries/` or `/ledger-replacements`.
 
 Exceeded → `429 rate_limit_exceeded` with `Retry-After: 60`.
 
@@ -249,7 +253,7 @@ Exceeded → `429 rate_limit_exceeded` with `Retry-After: 60`.
 | --- | --- |
 | 400 | `invalid_query`, `invalid_input`, `invalid_json`, `invalid_cursor`, `invalid_batch`, `invalid_commit`, `invalid_replacement`, `year_mismatch`, `aggregate_too_many_groups`, … |
 | 401 | `invalid_credentials` |
-| 403 | `insufficient_scope` (+ `missingScopes`) |
+| 403 | `insufficient_scope` (+ `missingScopes`), `key_paused` |
 | 404 | `not_found` |
 | 405 | `method_not_allowed` (`Allow` header set) |
 | 409 | `dataset_changed`, `stale_version`, `business_conflict`, `idempotency_conflict`, `currency_mismatch`, `unit_commit_required`, … |
@@ -641,6 +645,77 @@ Singleton per owner (`id` = owner user id). Fields: `savingsRateTarget`, `expect
 | Query | `asOf` (required date), `currency?` |
 | Response | Per-currency summaries (`CNY` / `USD` / `HKD`, no implicit FX): `totalAssetsCents`, `totalLiabilitiesCents` (non-negative magnitude of negative balances), `netWorthCents` (`totalAssetsCents - totalLiabilitiesCents`), `unitMirroredAssetsCents` (orthogonal flag), `byType`, `excludedTrackedAssets` (`includeInNetWorth=false` active accounts), `knownCount`, `unknownCount`, `archivedCount`, and `meta.dataRevision` |
 
+<!-- route: GET /api/v1/summaries/yearly -->
+
+### `GET /summaries/yearly`
+
+| Scopes | `transactions:read` |
+| Query | `year` (required, 1900–2100), `currency?` (`CNY` default) |
+| Response | 12-month `months[]` (`month`, `income`, `expense`, `count` in cents) + `totals` + `meta.dataRevision` |
+
+<!-- route: GET /api/v1/summaries/categories -->
+
+### `GET /summaries/categories`
+
+| Scopes | `transactions:read` |
+| Query | `year` (required), `month?` (1–12), `type?` (`income` \| `expense`), `currency?` (`CNY` default) |
+| Response | `categories[]` grouped by `(primary_category, secondary_category, tertiary_category)` ordered by total desc |
+
+<!-- route: GET /api/v1/summaries/accounts -->
+
+### `GET /summaries/accounts`
+
+| Scopes | `transactions:read` |
+| Query | `year` (required), `currency?` (`CNY` default) |
+| Response | `accounts[]` grouped by `(account, type)` with `total` cents and `count` |
+
+<!-- route: GET /api/v1/summaries/flow -->
+
+### `GET /summaries/flow`
+
+| Scopes | `transactions:read` |
+| Query | `year` (required), `currency?` (`CNY` default) |
+| Response | Sankey flow edges `account_to_category[]` and `category_to_subcategory[]` |
+
+<!-- route: GET /api/v1/summaries/financial-health -->
+
+### `GET /summaries/financial-health`
+
+| Scopes | `transactions:read`, `financial-preferences:read` |
+| Query | `year` (required), `currency?` (`CNY` default) |
+| Response | 5-dimension anti-fragility health score (`totalScore`, `maxScore`, `grade`, `dimensions`: `growth`, `rigidity`, `quality`, `resilience`, `savings`) |
+
+<!-- route: GET /api/v1/summaries/liquidity -->
+
+### `GET /summaries/liquidity`
+
+| Scopes | `products:read`, `units:read`, `contribution-logs:read` |
+| Query | `currency?` (`CNY` default) |
+| Response | Portfolio `summary` (`by_strategy`, `by_status`, `by_tactics`, `availability` buckets) + sorted `upcoming[]` liquidity ladder |
+
+<!-- route: GET /api/v1/summaries/quality -->
+
+### `GET /summaries/quality`
+
+| Scopes | `transactions:read`, `transfers:read`, `account-classifications:read`, `balance-anchors:read` |
+| Query | `year?` (optional 1900–2100) |
+| Response | Data completeness diagnostics: `transactionCount`, `transferCount`, `zeroAmountCount`, `missingSecondaryCount`, `unmappedTertiaryCategories[]`, `unclassifiedAccounts[]`, `unanchoredAccounts[]` |
+
+<!-- route: GET /api/v1/summaries/contribution-logs -->
+
+### `GET /summaries/contribution-logs`
+
+| Scopes | `contribution-logs:read` |
+| Query | `unitId?` (UUID), `productId?` (UUID) |
+| Response | Active log rollup: `totalInvested`, `totalWithdrawn`, `netAmount`, `totalPnl`, `logCount` (+ `unitCount` when `productId` set) |
+
+<!-- route: GET /api/v1/data/export -->
+
+### `GET /data/export`
+
+| Scopes | `data:export`, `transactions:read`, `transfers:read`, `products:read`, `units:read` |
+| Response | Structured owner snapshot (`transactions`, `transfers`, `products`, `units`, `exported_at`, `meta.dataRevision`). Never exposes API key digests, secrets, or site settings. |
+
 ---
 
 ## Metadata
@@ -699,7 +774,7 @@ All row dates must match `year` when `year` is set.
 ### `GET /audit-events`
 
 | Scopes | `audit:read` |
-| Query | `limit` (1–500, default 100), `cursor?` |
+| Query | `limit` (1–500, default 100), `cursor?`, `keyId?`, `resource?`, `actorKind?` (`human` \| `apiKey`) |
 | Pagination | Binds `auditRevision` (append count on `api_audit`); `409 dataset_changed` on drift |
 | Response | Events: `actorKind`, `keyId`, `requestId`, `operation`, `resource`, `resourceId`, versions, `createdAt` |
 

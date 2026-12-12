@@ -86,15 +86,25 @@ describe("settings domain", () => {
       "analyses:write",
     ]);
     expect(toggleScope(["analyses:read"], "analyses:read")).toEqual([]);
-    const key = { expiresAt: "2026-10-21T00:00:00Z", revokedAt: null } as ApiKeyInfo;
+    const key = {
+      expiresAt: "2026-10-21T00:00:00Z",
+      pausedAt: null,
+      revokedAt: null,
+    } as ApiKeyInfo;
     expect([
       getKeyStatus(key, Date.parse("2026-10-20T00:00:00Z")),
-      getKeyStatus(key, Date.parse(key.expiresAt)),
       getKeyStatus(
-        { ...key, revokedAt: "2026-10-19T00:00:00Z" },
+        { ...key, pausedAt: "2026-10-19T00:00:00Z" },
         Date.parse("2026-10-20T00:00:00Z"),
       ),
-    ]).toEqual(["active", "expired", "revoked"]);
+      getKeyStatus(key, Date.parse(key.expiresAt)),
+      getKeyStatus(
+        { ...key, pausedAt: "2026-10-19T00:00:00Z", revokedAt: "2026-10-19T00:00:00Z" },
+        Date.parse("2026-10-20T00:00:00Z"),
+      ),
+    ]).toEqual(["active", "paused", "expired", "revoked"]);
+    expect(KEY_PRESETS.operator).toContain("data:export");
+    expect(KEY_PRESETS.operator).toContain("units:commit");
 
     expect(toggleFixedExpenseCategory([], "房贷")).toEqual(["房贷"]);
     expect(toggleFixedExpenseCategory(["房贷", "保险"], "房贷")).toEqual(["保险"]);

@@ -120,6 +120,8 @@ export const getSavingsRateTone = (v: number): "low" | "ok" | "high" =>
 const financialReads = API_RESOURCES.filter((r) => r !== "analyses").map(
   (r) => `${r}:read` as ApiScope,
 );
+const allReads = API_RESOURCES.map((r) => `${r}:read` as ApiScope);
+const allWrites = API_RESOURCES.map((r) => `${r}:write` as ApiScope);
 export const KEY_PRESETS = {
   analyst: financialReads,
   reports: [...financialReads, "analyses:read", "analyses:write"] as ApiScope[],
@@ -132,6 +134,7 @@ export const KEY_PRESETS = {
     "recurring-expenses:read",
     "recurring-expenses:write",
   ] as ApiScope[],
+  operator: [...allReads, ...allWrites, "units:commit", "audit:read", "data:export"] as ApiScope[],
 };
 
 export const buildKeyInput = (label: string, scopes: ApiScope[], days: string) =>
@@ -141,5 +144,11 @@ export const toggleScope = (scopes: ApiScope[], scope: ApiScope): ApiScope[] =>
 export const getKeyStatus = (
   key: ApiKeyInfo,
   now = Date.now(),
-): "active" | "expired" | "revoked" =>
-  key.revokedAt ? "revoked" : Date.parse(key.expiresAt) <= now ? "expired" : "active";
+): "active" | "paused" | "expired" | "revoked" =>
+  key.revokedAt
+    ? "revoked"
+    : key.pausedAt
+      ? "paused"
+      : Date.parse(key.expiresAt) <= now
+        ? "expired"
+        : "active";

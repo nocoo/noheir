@@ -123,6 +123,12 @@ test("a scoped key writes an external report, safe UI edits it, and revocation t
     ).toBeVisible();
     await page.goto("/api-keys");
     await expect(page.locator("body")).not.toContainText(secret);
+    await page.getByRole("button", { name: `暂停 ${keyName}`, exact: true }).click();
+    await expect(page.getByRole("button", { name: `恢复 ${keyName}`, exact: true })).toBeVisible();
+    expect((await machine.get("/api/v1/me")).status()).toBe(403);
+    await page.getByRole("button", { name: `恢复 ${keyName}`, exact: true }).click();
+    await expect(page.getByRole("button", { name: `暂停 ${keyName}`, exact: true })).toBeVisible();
+    expect((await machine.get("/api/v1/me")).status()).toBe(200);
     await page.getByRole("button", { name: `撤销 ${keyName}`, exact: true }).click();
     await page.getByRole("button", { name: "确认撤销", exact: true }).click();
     await expect(page.getByRole("button", { name: `撤销 ${keyName}`, exact: true })).toHaveCount(0);

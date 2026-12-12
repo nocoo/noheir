@@ -7,16 +7,19 @@ import {
   type ApiScope,
   accountClassificationSchema,
   accountStatusSchema,
+  apiCurrencySchema,
   apiKeyCreateSchema,
   balanceAnchorSchema,
   financialPreferencesSchema,
   reconcileAccountSchema,
 } from "../../src/domain/api-contract";
+import { calculateFinancialHealth } from "../../src/lib/financial-health-algorithm";
 import { computeOccurrences, type RecurrenceRule } from "../../src/lib/recurring-expense";
 import { commitUnitSchema, expectedUnitSchema, updateUnitSchema } from "../db/validation";
 import { computeAvailability } from "../lib/availability";
 import { isRecurringStatus, patchForTransition } from "../lib/recurring-state";
 import { buildCommitStatements, type SwapTarget } from "../lib/unit-commit";
+import { buildUnitsSummary, type UnitSummaryInput } from "../lib/units-summary";
 import { chunkJsonArrays, MAX_IMPORT_ROWS, payloadExceedsBodyMax } from "../lib/year-import";
 import {
   assertSafe,
@@ -45,6 +48,18 @@ import {
   wire,
 } from "./financial-service";
 import type { AppEnv } from "./index";
+import {
+  enrichUnitsWithAvailability,
+  exportUserData,
+  getAccountSummary,
+  getCategorySummary,
+  getFlowSummary,
+  getLatestInvestLogs,
+  getYearlySummary,
+  listByYear,
+  listUnits,
+  summarizeContributionLogs,
+} from "./queries";
 
 type Principal = {
   owner: string;
@@ -191,6 +206,7 @@ async function authenticate(c: C): Promise<Principal> {
     Date.now(),
   ).first<Row>();
   if (!row) throw new ApiError(401, "invalid_credentials");
+  if (row.paused_at != null) throw new ApiError(403, "key_paused");
   let parsed: ReturnType<typeof apiKeyCreateSchema.shape.scopes.safeParse>;
   try {
     parsed = apiKeyCreateSchema.shape.scopes.safeParse(JSON.parse(String(row.scopes)));
@@ -217,7 +233,10 @@ async function rateLimit(c: C) {
   const p = principal(c);
   const window = Math.floor(Date.now() / 60000) * 60000;
   const expensive =
-    /\/(aggregate|portfolio|balances|balance-sheet|occurrences|metadata)$/.test(c.req.path) ||
+    /\/(aggregate|portfolio|balances|balance-sheet|occurrences|metadata|export)$/.test(
+      c.req.path,
+    ) ||
+    c.req.path.includes("/summaries/") ||
     c.req.path.includes("/ledger-replacements");
   const budgets = [
     { subject: `key:${p.keyId}`, budget: "requests", limit: RATE_LIMITS.keyRequests },
@@ -254,6 +273,7 @@ function keyInfo(row: Row) {
     scopes: JSON.parse(String(row.scopes)),
     createdAt: new Date(Number(row.created_at)).toISOString(),
     expiresAt: new Date(Number(row.expires_at)).toISOString(),
+    pausedAt: iso(row.paused_at),
     revokedAt: iso(row.revoked_at),
     lastUsedAt: iso(row.last_used_at),
   };
@@ -483,7 +503,32 @@ const metadataQuerySchema = z.strictObject({ sources: z.string().min(1).optional
 const auditQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(500).default(100),
   cursor: z.string().max(8000).optional(),
+  keyId: z.string().max(100).optional(),
+  resource: z.string().max(100).optional(),
+  actorKind: z.enum(["human", "apiKey"]).optional(),
 });
+const yearQ = z.coerce.number().int().min(1900).max(2100);
+const defaultCurrencyQ = apiCurrencySchema.default("CNY");
+const yearlySummaryQuerySchema = z.strictObject({ year: yearQ, currency: defaultCurrencyQ });
+const categorySummaryQuerySchema = z.strictObject({
+  year: yearQ,
+  month: z.coerce.number().int().min(1).max(12).optional(),
+  type: z.enum(["income", "expense"]).optional(),
+  currency: defaultCurrencyQ,
+});
+const liquiditySummaryQuerySchema = z.strictObject({ currency: defaultCurrencyQ });
+const qualitySummaryQuerySchema = z.strictObject({ year: yearQ.optional() });
+const contributionLogSummaryQuerySchema = z.strictObject({
+  unitId: z.string().uuid().optional(),
+  productId: z.string().uuid().optional(),
+});
+const EXPORT_SCOPES = [
+  "data:export",
+  "transactions:read",
+  "transfers:read",
+  "products:read",
+  "units:read",
+] as const;
 const recurringStateSchema = z.strictObject({ transition: z.enum(["pause", "resume", "end"]) });
 const replacementSchema = z.strictObject({
   year: z.number().int().min(1900).max(2100).nullable(),
@@ -1133,6 +1178,7 @@ export function createHumanApi() {
       scopes: JSON.stringify(data.scopes),
       created_at: now,
       expires_at: now + data.expiresInDays * 86400000,
+      paused_at: null,
       revoked_at: null,
       last_used_at: null,
     };
@@ -1147,6 +1193,29 @@ export function createHumanApi() {
     ]);
     return result(c, { ...keyInfo(row), token }, {}, 201);
   });
+  for (const action of ["pause", "resume"] as const)
+    app.post(`/api-keys/:id/${action}`, async (c) => {
+      const id = c.req.param("id");
+      const owner = principal(c).owner;
+      const existing = await q1(
+        c,
+        "SELECT id,paused_at,revoked_at FROM api_keys WHERE owner_id=? AND id=?",
+        owner,
+        id,
+      ).first<Row>();
+      if (!existing) throw new ApiError(404, "not_found");
+      if (existing.revoked_at != null) throw new ApiError(409, "key_revoked");
+      const ts = action === "pause" ? Number(existing.paused_at ?? Date.now()) : null;
+      await db(c).batch([
+        q1(c, "UPDATE api_keys SET paused_at=? WHERE owner_id=? AND id=?", ts, owner, id),
+        auditKey(c, id, `api-keys.${action}`),
+      ]);
+      return result(c, {
+        id,
+        paused: ts !== null,
+        pausedAt: ts === null ? null : new Date(ts).toISOString(),
+      });
+    });
   app.delete("/api-keys/:id", async (c) => {
     const id = c.req.param("id");
     if (
@@ -1170,6 +1239,7 @@ export function createHumanApi() {
     ]);
     return result(c, { id, revoked: true });
   });
+  app.get("/audit-events", auditEventsHandler);
   for (const resource of ["account-classifications", "balance-anchors"] as const)
     app.put(`/${resource}`, async (c) => {
       const schema =
@@ -1227,7 +1297,26 @@ function operationFor(method: string, path: string): Operation {
       scopes: ["transactions:read", "transfers:read"],
       query: cashFlowQuerySchema,
     },
+    "/summaries/yearly": { scopes: ["transactions:read"], query: yearlySummaryQuerySchema },
+    "/summaries/categories": { scopes: ["transactions:read"], query: categorySummaryQuerySchema },
+    "/summaries/accounts": { scopes: ["transactions:read"], query: yearlySummaryQuerySchema },
+    "/summaries/flow": { scopes: ["transactions:read"], query: yearlySummaryQuerySchema },
+    "/summaries/financial-health": {
+      scopes: ["transactions:read", "financial-preferences:read"],
+      query: yearlySummaryQuerySchema,
+    },
+    "/summaries/liquidity": { scopes: PORTFOLIO_SCOPES, query: liquiditySummaryQuerySchema },
+    "/summaries/quality": { scopes: BALANCE_READ_SCOPES, query: qualitySummaryQuerySchema },
+    "/summaries/contribution-logs": {
+      scopes: ["contribution-logs:read"],
+      query: contributionLogSummaryQuerySchema,
+    },
     "/summaries/portfolio": { scopes: PORTFOLIO_SCOPES, query: portfolioQuerySchema },
+    "/data/export": {
+      scopes: EXPORT_SCOPES,
+      conditional:
+        "Structured owner snapshot of transactions, transfers, products, and units. Never returns API key digests, secrets, or site settings.",
+    },
     "/products/:id/portfolio": { scopes: PORTFOLIO_SCOPES, query: portfolioQuerySchema },
     "/accounts/balances": { scopes: BALANCE_READ_SCOPES, query: balancesQuerySchema },
     "/summaries/balance-sheet": {
@@ -1531,6 +1620,69 @@ const FACET_SQL: Record<MetadataSource, Partial<Record<MetadataFacet, string>>> 
   },
 };
 
+async function auditEventsHandler(c: C) {
+  const q = parseOr400(auditQuerySchema, c.req.query());
+  const p = principal(c);
+  const { cursor: rawCursor, ...boundFilters } = q;
+  const binding = canonical({
+    owner: p.owner,
+    key: p.keyId,
+    filters: boundFilters,
+    order: "id:desc",
+  });
+  const cursor = rawCursor ? parseCursor(rawCursor, binding, "cursor_query_mismatch") : undefined;
+  const conds = ["owner_id=?"];
+  const params: unknown[] = [p.owner];
+  if (q.keyId) {
+    conds.push("key_id=?");
+    params.push(q.keyId);
+  }
+  if (q.resource) {
+    conds.push("resource=?");
+    params.push(q.resource);
+  }
+  if (q.actorKind) {
+    conds.push("actor_kind=?");
+    params.push(q.actorKind);
+  }
+  if (cursor) {
+    conds.push("id<?");
+    params.push(cursor.id);
+  }
+  const read = await checkedRead(db(c), p.owner, [
+    { sql: "SELECT count(*) audit_revision FROM api_audit WHERE owner_id=?", params: [p.owner] },
+    {
+      sql: `SELECT id,actor_kind,key_id,request_id,operation,resource,resource_id,from_version,to_version,affected,created_at FROM api_audit WHERE ${conds.join(" AND ")} ORDER BY id DESC LIMIT ?`,
+      params: [...params, q.limit + 1],
+    },
+  ]);
+  const revision = Number(read.results[0]?.[0]?.audit_revision);
+  if (cursor && cursor.revision !== revision) throw new ApiError(409, "dataset_changed");
+  const rows = read.results[1] ?? [];
+  const data = rows.slice(0, q.limit);
+  const hasMore = rows.length > data.length;
+  return result(c, data.map(wire), {
+    returned: data.length,
+    hasMore,
+    nextCursor: hasMore
+      ? encodeCursor(JSON.stringify({ binding, id: data.at(-1)?.id, revision }))
+      : null,
+    auditRevision: revision,
+    dataRevision: read.revision,
+    asOf: nowIso(),
+  });
+}
+
+async function withRevision<T>(d1: D1Database, owner: string, fn: () => Promise<T>) {
+  const revSql =
+    "SELECT coalesce((SELECT revision FROM owner_revisions WHERE owner_id=?),0) revision";
+  const before = Number((await d1.prepare(revSql).bind(owner).first<Row>())?.revision ?? 0);
+  const value = await fn();
+  const after = Number((await d1.prepare(revSql).bind(owner).first<Row>())?.revision ?? 0);
+  if (before !== after) throw new ApiError(409, "dataset_changed");
+  return { value, revision: before };
+}
+
 function registerQueries(app: Hono<AppEnv>) {
   const api = documented(app);
   api.get("/summaries/cash-flow", async (c) => {
@@ -1710,34 +1862,186 @@ function registerQueries(app: Hono<AppEnv>) {
     });
   });
 
-  api.get("/audit-events", async (c) => {
-    const q = parseOr400(auditQuerySchema, c.req.query());
-    const p = principal(c);
-    const binding = canonical({ owner: p.owner, key: p.keyId, limit: q.limit, order: "id:desc" });
-    const cursor = q.cursor ? parseCursor(q.cursor, binding, "cursor_query_mismatch") : undefined;
-    const read = await checkedRead(db(c), p.owner, [
-      { sql: "SELECT count(*) audit_revision FROM api_audit WHERE owner_id=?", params: [p.owner] },
+  api.get("/summaries/yearly", async (c) => {
+    const q = parseOr400(yearlySummaryQuerySchema, c.req.query());
+    const { value, revision } = await withRevision(db(c), principal(c).owner, () =>
+      getYearlySummary(db(c), principal(c).owner, q.year, q.currency),
+    );
+    return result(
+      c,
+      { ...value, year: q.year, currency: q.currency },
+      { dataRevision: revision, asOf: nowIso() },
+    );
+  });
+  api.get("/summaries/categories", async (c) => {
+    const q = parseOr400(categorySummaryQuerySchema, c.req.query());
+    const { value, revision } = await withRevision(db(c), principal(c).owner, () =>
+      getCategorySummary(db(c), principal(c).owner, q.year, q.month, q.type, q.currency),
+    );
+    return result(
+      c,
+      { ...value, year: q.year, currency: q.currency },
+      { dataRevision: revision, asOf: nowIso() },
+    );
+  });
+  api.get("/summaries/accounts", async (c) => {
+    const q = parseOr400(yearlySummaryQuerySchema, c.req.query());
+    const { value, revision } = await withRevision(db(c), principal(c).owner, () =>
+      getAccountSummary(db(c), principal(c).owner, q.year, q.currency),
+    );
+    return result(
+      c,
+      { ...value, year: q.year, currency: q.currency },
+      { dataRevision: revision, asOf: nowIso() },
+    );
+  });
+  api.get("/summaries/flow", async (c) => {
+    const q = parseOr400(yearlySummaryQuerySchema, c.req.query());
+    const { value, revision } = await withRevision(db(c), principal(c).owner, () =>
+      getFlowSummary(db(c), principal(c).owner, q.year, q.currency),
+    );
+    return result(
+      c,
+      { ...value, year: q.year, currency: q.currency },
+      { dataRevision: revision, asOf: nowIso() },
+    );
+  });
+  api.get("/summaries/financial-health", async (c) => {
+    const q = parseOr400(yearlySummaryQuerySchema, c.req.query());
+    const owner = principal(c).owner;
+    const { value, revision } = await withRevision(db(c), owner, async () => {
+      const [summary, rows, prefRow] = await Promise.all([
+        getYearlySummary(db(c), owner, q.year, q.currency),
+        listByYear(db(c), "transactions", owner, q.year),
+        q1(c, "SELECT * FROM financial_preferences WHERE user_id=?", owner).first<Row>(),
+      ]);
+      const prefs = prefRow
+        ? financialPreferencesSchema.parse(
+            Object.fromEntries(
+              Object.entries(wire(prefRow)).filter(([k]) => k in financialPreferencesSchema.shape),
+            ),
+          )
+        : financialPreferencesSchema.parse({});
+      const txs = rows
+        .filter((r) => r.currency === q.currency)
+        .map((r) => ({
+          type: (r.type === "income" ? "income" : "expense") as "income" | "expense",
+          amount: Number(r.amountCents ?? 0) / 100,
+          primaryCategory: String(r.primaryCategory ?? ""),
+          tertiaryCategory: String(r.tertiaryCategory ?? ""),
+        }));
+      const months = summary.months.map((m) => ({
+        income: m.income / 100,
+        expense: m.expense / 100,
+      }));
+      return calculateFinancialHealth(
+        txs,
+        months,
+        summary.totals.income / 100,
+        prefs.fixedExpenseCategories,
+      );
+    });
+    return result(
+      c,
+      { year: q.year, currency: q.currency, ...value },
+      { dataRevision: revision, asOf: nowIso() },
+    );
+  });
+  api.get("/summaries/liquidity", async (c) => {
+    const q = parseOr400(liquiditySummaryQuerySchema, c.req.query());
+    const owner = principal(c).owner;
+    const { value, revision } = await withRevision(db(c), owner, async () => {
+      const units = await listUnits(db(c), owner, { currency: q.currency }, true);
+      const latest = await getLatestInvestLogs(
+        db(c),
+        owner,
+        units.map((u) => String(u.id)),
+      );
+      const enriched = enrichUnitsWithAvailability(units, latest);
+      const summary = buildUnitsSummary(enriched as unknown as UnitSummaryInput[], q.currency);
+      const upcoming = enriched
+        .filter((u) => u.availableDate !== null && u.daysUntilAvailable !== null)
+        .sort((a, b) => Number(a.daysUntilAvailable) - Number(b.daysUntilAvailable))
+        .map((u) => {
+          const r = u as Row;
+          return {
+            id: r.id,
+            unitCode: r.unitCode,
+            amountCents: r.amountCents,
+            currency: r.currency,
+            strategy: r.strategy,
+            tactics: r.tactics,
+            status: r.status,
+            productName: (r.product as Row | null)?.name ?? null,
+            availableDate: u.availableDate,
+            daysUntilAvailable: u.daysUntilAvailable,
+          };
+        });
+      return { currency: q.currency, summary, upcoming };
+    });
+    return result(c, value, { dataRevision: revision, asOf: nowIso() });
+  });
+  api.get("/summaries/quality", async (c) => {
+    const q = parseOr400(qualitySummaryQuerySchema, c.req.query());
+    const owner = principal(c).owner;
+    const ySql = q.year ? " AND year=?" : "";
+    const yParams = q.year ? [owner, q.year] : [owner];
+    const read = await checkedRead(db(c), owner, [
       {
-        sql: `SELECT id,actor_kind,key_id,request_id,operation,resource,resource_id,from_version,to_version,affected,created_at FROM api_audit WHERE owner_id=? ${cursor ? "AND id<?" : ""} ORDER BY id DESC LIMIT ?`,
-        params: [p.owner, ...(cursor ? [cursor.id] : []), q.limit + 1],
+        sql: `SELECT count(*) total,sum(CASE WHEN amount_cents=0 THEN 1 ELSE 0 END) zero_amounts,sum(CASE WHEN secondary_category IS NULL OR secondary_category='' THEN 1 ELSE 0 END) missing_secondary FROM transactions WHERE user_id=?${ySql}`,
+        params: yParams,
+      },
+      {
+        sql: `SELECT DISTINCT tertiary_category v FROM transactions WHERE user_id=?${ySql} AND (secondary_category IS NULL OR secondary_category='') ORDER BY v LIMIT 100`,
+        params: yParams,
+      },
+      { sql: `SELECT count(*) total FROM transfers WHERE user_id=?${ySql}`, params: yParams },
+      {
+        sql: "WITH ledger AS (SELECT DISTINCT account FROM transactions WHERE user_id=? UNION SELECT DISTINCT account FROM transfers WHERE user_id=?) SELECT account v FROM ledger WHERE account NOT IN (SELECT account_name FROM account_classifications WHERE user_id=?) ORDER BY account LIMIT 100",
+        params: [owner, owner, owner],
+      },
+      {
+        sql: "WITH ledger AS (SELECT DISTINCT account,currency FROM transactions WHERE user_id=? UNION SELECT DISTINCT account,currency FROM transfers WHERE user_id=?) SELECT account,currency FROM ledger l WHERE NOT EXISTS (SELECT 1 FROM balance_anchors b WHERE b.user_id=? AND b.account_name=l.account AND b.currency=l.currency) ORDER BY account,currency LIMIT 100",
+        params: [owner, owner, owner],
       },
     ]);
-    const revision = Number(read.results[0]?.[0]?.audit_revision);
-    if (cursor && cursor.revision !== revision) throw new ApiError(409, "dataset_changed");
-    const rows = read.results[1] ?? [];
-    const data = rows.slice(0, q.limit);
-    const hasMore = rows.length > data.length;
-    return result(c, data.map(wire), {
-      returned: data.length,
-      hasMore,
-      nextCursor: hasMore
-        ? encodeCursor(JSON.stringify({ binding, id: data.at(-1)?.id, revision }))
-        : null,
-      auditRevision: revision,
-      dataRevision: read.revision,
-      asOf: nowIso(),
-    });
+    const stats = read.results[0]?.[0] ?? {};
+    return result(
+      c,
+      {
+        year: q.year ?? null,
+        transactionCount: Number(stats.total ?? 0),
+        transferCount: Number(read.results[2]?.[0]?.total ?? 0),
+        zeroAmountCount: Number(stats.zero_amounts ?? 0),
+        missingSecondaryCount: Number(stats.missing_secondary ?? 0),
+        unmappedTertiaryCategories: (read.results[1] ?? []).map((r) => String(r.v)),
+        unclassifiedAccounts: (read.results[3] ?? []).map((r) => String(r.v)),
+        unanchoredAccounts: (read.results[4] ?? []).map((r) => ({
+          account: String(r.account),
+          currency: String(r.currency),
+        })),
+      },
+      { dataRevision: read.revision, asOf: nowIso() },
+    );
   });
+  api.get("/summaries/contribution-logs", async (c) => {
+    const q = parseOr400(contributionLogSummaryQuerySchema, c.req.query());
+    const filter = {
+      ...(q.unitId ? { unitId: q.unitId } : {}),
+      ...(q.productId ? { productId: q.productId } : {}),
+    };
+    const { value, revision } = await withRevision(db(c), principal(c).owner, () =>
+      summarizeContributionLogs(db(c), principal(c).owner, filter),
+    );
+    return result(c, value, { dataRevision: revision, asOf: nowIso() });
+  });
+  api.get("/data/export", async (c) => {
+    const { value, revision } = await withRevision(db(c), principal(c).owner, () =>
+      exportUserData(db(c), principal(c).owner),
+    );
+    return result(c, value, { dataRevision: revision, asOf: nowIso() });
+  });
+  api.get("/audit-events", auditEventsHandler);
 }
 
 function buildReplacementInsert(

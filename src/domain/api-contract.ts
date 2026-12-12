@@ -21,6 +21,7 @@ export const API_SCOPES = [
   "units:commit",
   "audit:read",
   "data:replace",
+  "data:export",
 ] as const;
 export type ApiScope = (typeof API_SCOPES)[number];
 export const apiScopeSchema = z.enum(API_SCOPES);
@@ -41,8 +42,22 @@ export interface ApiKeyInfo {
   scopes: ApiScope[];
   createdAt: string;
   expiresAt: string;
+  pausedAt: string | null;
   revokedAt: string | null;
   lastUsedAt: string | null;
+}
+export interface AuditEvent {
+  id: string;
+  actorKind: "human" | "apiKey";
+  keyId: string | null;
+  requestId: string;
+  operation: string;
+  resource: string;
+  resourceId: string | null;
+  fromVersion: number | null;
+  toVersion: number | null;
+  affected: number;
+  createdAt: string;
 }
 export interface ApiEnvelope<T> {
   data: T;

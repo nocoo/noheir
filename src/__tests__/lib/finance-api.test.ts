@@ -11,11 +11,22 @@ describe("human finance API transport", () => {
     const client = new FinanceApiClient();
     await client.listKeys();
     await client.createKey({ label: "Reports", scopes: ["analyses:write"], expiresInDays: 90 });
+    await client.pauseKey("key /1");
+    await client.resumeKey("key /1");
     await client.revokeKey("key /1");
+    await client.listAuditEvents({
+      limit: 20,
+      actorKind: "apiKey",
+      keyId: "k1",
+      resource: "units",
+    });
     expect(fetch.mock.calls.map(([path]) => path)).toEqual([
       "/api/api-keys",
       "/api/api-keys",
+      "/api/api-keys/key%20%2F1/pause",
+      "/api/api-keys/key%20%2F1/resume",
       "/api/api-keys/key%20%2F1",
+      "/api/audit-events?limit=20&keyId=k1&resource=units&actorKind=apiKey",
     ]);
     expect(fetch.mock.calls[0]?.[1]).toMatchObject({ method: "GET", cache: "no-store" });
     expect(new Headers(fetch.mock.calls[1]?.[1].headers).has("authorization")).toBe(false);
