@@ -28,7 +28,7 @@ import {
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
 import { Check, ChevronsUpDown, XIcon } from "@nocoo/basalt/icons";
-import { useMemo, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import {
   createContributionLog,
   updateContributionLog,
@@ -48,15 +48,6 @@ const OPERATION_TYPES = [
   { value: "adjust" as const, label: "调整" },
 ];
 
-interface ContributionLogFormProps {
-  log: DomainContributionLog | null;
-  units: DomainUnit[];
-  products: DomainProduct[];
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onSuccess: () => void;
-}
-
 export function ContributionLogForm({
   log,
   units,
@@ -64,14 +55,19 @@ export function ContributionLogForm({
   open,
   onOpenChange,
   onSuccess,
-}: ContributionLogFormProps) {
-  const formKey = log?.id ?? "new";
-
+}: {
+  log: DomainContributionLog | null;
+  units: DomainUnit[];
+  products: DomainProduct[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSuccess: () => void;
+}) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="lg" className="grid gap-4 max-h-[90vh] max-w-md">
-        <ContributionLogFormInner
-          key={formKey}
+      <DialogContent size="lg" className="grid max-h-[90vh] max-w-md gap-4">
+        <LogFormInner
+          key={log?.id ?? "new"}
           log={log}
           units={units}
           products={products}
@@ -88,7 +84,7 @@ export function ContributionLogForm({
   );
 }
 
-function ContributionLogFormInner({
+function LogFormInner({
   log,
   units,
   products,
@@ -103,85 +99,60 @@ function ContributionLogFormInner({
 }) {
   const isEditing = log !== null;
   const [isPending, startTransition] = useTransition();
+  const [form, setForm] = useState({
+    unitId: log?.unitId ?? "",
+    productId: log?.productId ?? "",
+    operationType: (log?.operationType ?? "invest") as ContributionOperationType,
+    amount: log?.amount != null ? String(Math.abs(log.amount)) : "",
+    operationDate: log?.operationDate ?? getLocalDateString(),
+    pnl: log?.pnl != null ? String(log.pnl) : "",
+    note: log?.note ?? "",
+  });
+  const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
+    setForm((f) => ({ ...f, [k]: v }));
 
-  // Form state
-  const [unitId, setUnitId] = useState(log?.unitId ?? "");
-  const [productId, setProductId] = useState(log?.productId ?? "");
-  const [operationType, setOperationType] = useState<ContributionOperationType>(
-    log?.operationType ?? "invest",
-  );
-  const [amount, setAmount] = useState(log?.amount != null ? String(Math.abs(log.amount)) : "");
-  const [operationDate, setOperationDate] = useState(log?.operationDate ?? getLocalDateString());
-  const [pnl, setPnl] = useState(log?.pnl != null ? String(log.pnl) : "");
-  const [note, setNote] = useState(log?.note ?? "");
-
-  // Combobox open states
-  const [unitOpen, setUnitOpen] = useState(false);
-  const [productOpen, setProductOpen] = useState(false);
-
-  // Selected items for display
-  const selectedUnit = useMemo(() => units.find((u) => u.id === unitId), [units, unitId]);
-  const selectedProduct = useMemo(
-    () => products.find((p) => p.id === productId),
-    [products, productId],
-  );
+  const selectedProduct = products.find((p) => p.id === form.productId);
 
   const handleSubmit = () => {
-    // Validate required fields
-    if (!unitId) {
-      toast.danger("请选择资金单元");
-      return;
-    }
-    if (!amount || Number.isNaN(parseFloat(amount))) {
-      toast.danger("请输入有效金额");
-      return;
-    }
-    if (!operationDate) {
-      toast.danger("请选择日期");
-      return;
-    }
+    if (!form.unitId) return void toast.danger("请选择资金单元");
+    if (!form.amount || Number.isNaN(parseFloat(form.amount)))
+      return void toast.danger("请输入有效金额");
+    if (!form.operationDate) return void toast.danger("请选择日期");
 
-    const amountValue = parseFloat(amount);
-    // withdraw is negative
     const signedAmount =
-      operationType === "withdraw" ? -Math.abs(amountValue) : Math.abs(amountValue);
+      form.operationType === "withdraw"
+        ? -Math.abs(parseFloat(form.amount))
+        : Math.abs(parseFloat(form.amount));
+    const pnlVal = form.pnl.trim() === "" ? null : Number(form.pnl);
 
     startTransition(async () => {
-      if (isEditing) {
-        const result = await updateContributionLog(
-          log.id,
-          {
-            operationType,
+      const res = isEditing
+        ? await updateContributionLog(
+            log.id,
+            {
+              operationType: form.operationType,
+              amount: signedAmount,
+              pnl: pnlVal,
+              operationDate: form.operationDate,
+              note: form.note || null,
+            },
+            log.version,
+          )
+        : await createContributionLog({
+            unitId: form.unitId,
+            productId: form.productId || null,
+            productName: selectedProduct?.name ?? null,
+            operationType: form.operationType,
             amount: signedAmount,
-            pnl: pnl.trim() === "" ? null : Number(pnl),
-            operationDate,
-            note: note || null,
-          },
-          log.version,
-        );
-        if (result.success) {
-          toast.success("更新成功");
-          onSuccess();
-        } else {
-          toast.danger(result.error);
-        }
+            pnl: pnlVal,
+            operationDate: form.operationDate,
+            note: form.note || null,
+          });
+      if (res.success) {
+        toast.success(isEditing ? "更新成功" : "创建成功");
+        onSuccess();
       } else {
-        const result = await createContributionLog({
-          unitId,
-          productId: productId || null,
-          productName: selectedProduct?.name ?? null,
-          operationType,
-          amount: signedAmount,
-          pnl: pnl.trim() === "" ? null : Number(pnl),
-          operationDate,
-          note: note || null,
-        });
-        if (result.success) {
-          toast.success("创建成功");
-          onSuccess();
-        } else {
-          toast.danger(result.error);
-        }
+        toast.danger(res.error);
       }
     });
   };
@@ -195,120 +166,45 @@ function ContributionLogFormInner({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="space-y-4 py-4">
-        {/* Unit selector (required, disabled when editing) */}
-        <div className="space-y-1.5">
-          <Label>
-            资金单元 <span className="text-basalt-destructive">*</span>
-          </Label>
-          <CommandPalette open={unitOpen} onOpenChange={setUnitOpen}>
-            <CommandPaletteTrigger asChild>
-              <Button
-                variant="outline"
-                role="combobox"
-                aria-expanded={unitOpen}
-                className="w-full justify-between"
-                disabled={isEditing}
-              >
-                {selectedUnit ? selectedUnit.unitCode : "选择资金单元..."}
-                <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
-              </Button>
-            </CommandPaletteTrigger>
-            <CommandInput placeholder="搜索单元代码..." />
-            <CommandList>
-              <CommandEmpty>未找到匹配的单元</CommandEmpty>
-              <CommandGroup>
-                {units.map((u) => (
-                  <CommandItem
-                    key={u.id}
-                    value={u.unitCode}
-                    onSelect={() => {
-                      setUnitId(u.id);
-                      setUnitOpen(false);
-                    }}
-                  >
-                    <Check
-                      className={cn("mr-2 size-4", unitId === u.id ? "opacity-100" : "opacity-0")}
-                    />
-                    <div className="flex flex-col">
-                      <span>{u.unitCode}</span>
-                      <span className="text-basalt-muted-foreground text-xs">
-                        {u.strategy} · {u.tactics}
-                      </span>
-                    </div>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </CommandList>
-          </CommandPalette>
-        </div>
+      <div className="space-y-4 py-2">
+        <EntityPicker
+          label="资金单元"
+          required
+          disabled={isEditing}
+          placeholder="选择资金单元..."
+          searchPlaceholder="搜索单元代码..."
+          emptyText="未找到匹配的单元"
+          value={form.unitId}
+          items={units.map((u) => ({
+            id: u.id,
+            label: u.unitCode,
+            sub: `${u.strategy} · ${u.tactics}`,
+          }))}
+          onChange={(v) => set("unitId", v)}
+        />
+        <EntityPicker
+          label="关联产品（可选）"
+          disabled={isEditing}
+          placeholder="选择产品..."
+          searchPlaceholder="搜索产品..."
+          emptyText="未找到匹配的产品"
+          clearLabel="不关联产品"
+          value={form.productId}
+          items={products.map((p) => ({
+            id: p.id,
+            label: p.name,
+            sub: [p.channel, p.category].filter(Boolean).join(" · "),
+          }))}
+          onChange={(v) => set("productId", v)}
+        />
 
-        {/* Product selector (optional, disabled when editing) */}
-        <div className="space-y-1.5">
-          <Label>关联产品（可选）</Label>
-          <CommandPalette open={productOpen} onOpenChange={setProductOpen}>
-            <CommandPaletteTrigger asChild>
-              <Button
-                variant="outline"
-                role="combobox"
-                aria-expanded={productOpen}
-                className="w-full justify-between"
-                disabled={isEditing}
-              >
-                {selectedProduct ? selectedProduct.name : "选择产品..."}
-                <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
-              </Button>
-            </CommandPaletteTrigger>
-            <CommandInput placeholder="搜索产品..." />
-            <CommandList>
-              <CommandEmpty>未找到匹配的产品</CommandEmpty>
-              <CommandGroup>
-                <CommandItem
-                  value=""
-                  onSelect={() => {
-                    setProductId("");
-                    setProductOpen(false);
-                  }}
-                >
-                  <Check className={cn("mr-2 size-4", !productId ? "opacity-100" : "opacity-0")} />
-                  <span className="text-basalt-muted-foreground">不关联产品</span>
-                </CommandItem>
-                {products.map((p) => (
-                  <CommandItem
-                    key={p.id}
-                    value={p.name}
-                    onSelect={() => {
-                      setProductId(p.id);
-                      setProductOpen(false);
-                    }}
-                  >
-                    <Check
-                      className={cn(
-                        "mr-2 size-4",
-                        productId === p.id ? "opacity-100" : "opacity-0",
-                      )}
-                    />
-                    <div className="flex flex-col">
-                      <span>{p.name}</span>
-                      <span className="text-basalt-muted-foreground text-xs">
-                        {p.channel ?? ""} · {p.category ?? ""}
-                      </span>
-                    </div>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </CommandList>
-          </CommandPalette>
-        </div>
-
-        {/* Operation type */}
         <div className="space-y-1.5">
           <Label>
             操作类型 <span className="text-basalt-destructive">*</span>
           </Label>
           <Select
-            value={operationType}
-            onValueChange={(v) => setOperationType(v as ContributionOperationType)}
+            value={form.operationType}
+            onValueChange={(v) => set("operationType", v as ContributionOperationType)}
           >
             <SelectTrigger>
               <SelectValue />
@@ -323,7 +219,6 @@ function ContributionLogFormInner({
           </Select>
         </div>
 
-        {/* Amount */}
         <div className="space-y-1.5">
           <Label>
             金额（元） <span className="text-basalt-destructive">*</span>
@@ -332,56 +227,52 @@ function ContributionLogFormInner({
             type="number"
             step="0.01"
             min="0"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            value={form.amount}
+            onChange={(e) => set("amount", e.target.value)}
             placeholder="0.00"
           />
-          <p className="text-basalt-muted-foreground text-xs">
-            {operationType === "withdraw" ? "取出金额将自动记为负数" : "投入金额记为正数"}
+          <p className="text-basalt-xs text-basalt-muted-foreground">
+            {form.operationType === "withdraw" ? "取出金额将自动记为负数" : "投入金额记为正数"}
           </p>
         </div>
 
-        {/* Realized P&L */}
         <div className="space-y-1.5">
           <Label htmlFor="log-pnl">损益（元，可选）</Label>
           <Input
             id="log-pnl"
             type="number"
             step="0.01"
-            value={pnl}
-            onChange={(e) => setPnl(e.target.value)}
+            value={form.pnl}
+            onChange={(e) => set("pnl", e.target.value)}
             placeholder="如 500 或 -200"
           />
-          <p className="text-basalt-muted-foreground text-xs">
+          <p className="text-basalt-xs text-basalt-muted-foreground">
             本金流动记在金额，已实现收益记在这里
           </p>
         </div>
 
-        {/* Date */}
         <div className="space-y-1.5">
           <Label>
             操作日期 <span className="text-basalt-destructive">*</span>
           </Label>
           <Input
             type="date"
-            value={operationDate}
-            onChange={(e) => setOperationDate(e.target.value)}
+            value={form.operationDate}
+            onChange={(e) => set("operationDate", e.target.value)}
           />
         </div>
 
-        {/* Note */}
         <div className="space-y-1.5">
           <Label>备注</Label>
           <Textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
+            value={form.note}
+            onChange={(e) => set("note", e.target.value)}
             placeholder="可选备注..."
             rows={2}
           />
         </div>
       </div>
 
-      {/* Actions */}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={() => onOpenChange(false)}>
           取消
@@ -391,5 +282,91 @@ function ContributionLogFormInner({
         </Button>
       </div>
     </>
+  );
+}
+
+function EntityPicker({
+  label,
+  required,
+  disabled,
+  placeholder,
+  searchPlaceholder,
+  emptyText,
+  clearLabel,
+  value,
+  items,
+  onChange,
+}: {
+  label: string;
+  required?: boolean;
+  disabled: boolean;
+  placeholder: string;
+  searchPlaceholder: string;
+  emptyText: string;
+  clearLabel?: string;
+  value: string;
+  items: { id: string; label: string; sub: string }[];
+  onChange: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const selected = items.find((i) => i.id === value);
+  return (
+    <div className="space-y-1.5">
+      <Label>
+        {label} {required && <span className="text-basalt-destructive">*</span>}
+      </Label>
+      <CommandPalette open={open} onOpenChange={setOpen}>
+        <CommandPaletteTrigger asChild>
+          <Button
+            variant="outline"
+            role="combobox"
+            aria-expanded={open}
+            className="w-full justify-between"
+            disabled={disabled}
+          >
+            {selected ? selected.label : placeholder}
+            <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
+          </Button>
+        </CommandPaletteTrigger>
+        <CommandInput placeholder={searchPlaceholder} />
+        <CommandList>
+          <CommandEmpty>{emptyText}</CommandEmpty>
+          <CommandGroup>
+            {clearLabel && (
+              <CommandItem
+                value=""
+                onSelect={() => {
+                  onChange("");
+                  setOpen(false);
+                }}
+              >
+                <Check className={cn("mr-2 size-4", !value ? "opacity-100" : "opacity-0")} />
+                <span className="text-basalt-muted-foreground">{clearLabel}</span>
+              </CommandItem>
+            )}
+            {items.map((item) => (
+              <CommandItem
+                key={item.id}
+                value={item.label}
+                onSelect={() => {
+                  onChange(item.id);
+                  setOpen(false);
+                }}
+              >
+                <Check
+                  className={cn("mr-2 size-4", value === item.id ? "opacity-100" : "opacity-0")}
+                />
+                <div className="flex flex-col">
+                  <span>{item.label}</span>
+                  {item.sub && (
+                    <span className="text-basalt-xs text-basalt-muted-foreground">{item.sub}</span>
+                  )}
+                </div>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        </CommandList>
+      </CommandPalette>
+    </div>
   );
 }

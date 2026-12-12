@@ -1,5 +1,6 @@
 import { Button, LayerCard } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
+import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import {
   Select,
@@ -8,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@nocoo/basalt/components/select";
+import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import {
   Table,
   TableBody,
@@ -48,16 +50,10 @@ import { formatCurrencyFull } from "@/lib/chart-config";
 import { formatOperationDate } from "@/lib/local-date";
 import { CAPITAL_TABLE_COLUMNS } from "@/lib/table-columns";
 
-interface CapitalLogsClientProps {
-  logs: DomainContributionLog[];
-  units: DomainUnit[];
-  products: DomainProduct[];
-}
-
 const OPERATION_TYPES = [
-  { value: "invest", label: "投入", icon: ArrowDownLeft, color: "text-green-600" },
-  { value: "withdraw", label: "取出", icon: ArrowUpRight, color: "text-red-600" },
-  { value: "adjust", label: "调整", icon: Settings2, color: "text-blue-600" },
+  { value: "invest", label: "投入", icon: ArrowDownLeft, color: "text-income" },
+  { value: "withdraw", label: "取出", icon: ArrowUpRight, color: "text-expense" },
+  { value: "adjust", label: "调整", icon: Settings2, color: "text-basalt-primary" },
 ] as const;
 
 const SOURCES = [
@@ -68,128 +64,118 @@ const SOURCES = [
   { value: "api", label: "外部 API" },
 ] as const;
 
-function getOperationDisplay(type: ContributionOperationType) {
-  return OPERATION_TYPES.find((t) => t.value === type) ?? OPERATION_TYPES[0];
-}
+const getOp = (type: ContributionOperationType) =>
+  OPERATION_TYPES.find((t) => t.value === type) ?? OPERATION_TYPES[0];
+const getSourceLabel = (source: string) => SOURCES.find((s) => s.value === source)?.label ?? source;
 
-function getSourceLabel(source: string) {
-  return SOURCES.find((s) => s.value === source)?.label ?? source;
-}
-
-export function CapitalLogsClient({ logs, units, products }: CapitalLogsClientProps) {
+export function CapitalLogsClient({
+  logs,
+  units,
+  products,
+}: {
+  logs: DomainContributionLog[];
+  units: DomainUnit[];
+  products: DomainProduct[];
+}) {
   const revalidator = useRevalidator();
   const [isPending, startTransition] = useTransition();
-
-  // Filter state
-  const [filterUnit, setFilterUnit] = useState("all");
-  const [filterProduct, setFilterProduct] = useState("all");
-  const [filterType, setFilterType] = useState("all");
-  const [filterSource, setFilterSource] = useState("all");
-  const [showDeleted, setShowDeleted] = useState(false);
-
-  // Form dialog state
+  const [filters, setFilters] = useState({
+    unit: "all",
+    product: "all",
+    type: "all",
+    source: "all",
+    showDeleted: false,
+  });
   const [formOpen, setFormOpen] = useState(false);
   const [editingLog, setEditingLog] = useState<DomainContributionLog | null>(null);
 
   const activeFilterCount =
-    [filterUnit, filterProduct, filterType, filterSource].filter((f) => f !== "all").length +
-    (showDeleted ? 1 : 0);
+    [filters.unit, filters.product, filters.type, filters.source].filter((v) => v !== "all")
+      .length + (filters.showDeleted ? 1 : 0);
 
-  const resetFilters = () => {
-    setFilterUnit("all");
-    setFilterProduct("all");
-    setFilterType("all");
-    setFilterSource("all");
-    setShowDeleted(false);
-  };
-
-  // Filter and compute stats
   const { filteredLogs, stats } = useMemo(() => {
-    const filtered = logs.filter((log) => {
-      if (!showDeleted && log.isDeleted) return false;
-      if (filterUnit !== "all" && log.unitId !== filterUnit) return false;
-      if (filterProduct !== "all" && log.productId !== filterProduct) return false;
-      if (filterType !== "all" && log.operationType !== filterType) return false;
-      if (filterSource !== "all" && log.source !== filterSource) return false;
+    const unitCur = new Map(units.map((u) => [u.id, u.currency]));
+    const filtered = logs.filter((l) => {
+      if (!filters.showDeleted && l.isDeleted) return false;
+      if (filters.unit !== "all" && l.unitId !== filters.unit) return false;
+      if (filters.product !== "all" && l.productId !== filters.product) return false;
+      if (filters.type !== "all" && l.operationType !== filters.type) return false;
+      if (filters.source !== "all" && l.source !== filters.source) return false;
       return true;
     });
-
-    // Compute stats from non-deleted logs only
-    const activeLogs = filtered.filter(
-      (l) =>
-        !l.isDeleted &&
-        (l.unit?.currency ?? units.find((unit) => unit.id === l.unitId)?.currency) === "CNY",
+    const cnyActive = filtered.filter(
+      (l) => !l.isDeleted && (l.unit?.currency ?? unitCur.get(l.unitId)) === "CNY",
     );
-    const totalInvested = activeLogs
-      .filter((l) => l.amount > 0)
-      .reduce((sum, l) => sum + l.amount, 0);
-    const totalWithdrawn = activeLogs
-      .filter((l) => l.amount < 0)
-      .reduce((sum, l) => sum + Math.abs(l.amount), 0);
-
-    const totalPnl = activeLogs.reduce((sum, l) => sum + (l.pnl ?? 0), 0);
-
+    const totalInvested = cnyActive.reduce((s, l) => s + Math.max(l.amount, 0), 0);
+    const totalWithdrawn = cnyActive.reduce(
+      (s, l) => s + (l.amount < 0 ? Math.abs(l.amount) : 0),
+      0,
+    );
+    const totalPnl = cnyActive.reduce((s, l) => s + (l.pnl ?? 0), 0);
     return {
       filteredLogs: filtered,
-      stats: {
-        totalInvested,
-        totalWithdrawn,
-        netAmount: totalInvested - totalWithdrawn,
-        totalPnl,
-        logCount: activeLogs.length,
-      },
+      stats: { totalInvested, totalWithdrawn, netAmount: totalInvested - totalWithdrawn, totalPnl },
     };
-  }, [logs, units, filterUnit, filterProduct, filterType, filterSource, showDeleted]);
+  }, [logs, units, filters]);
 
-  const handleRefresh = () => {
-    window.location.reload();
-  };
-
-  const handleEdit = (log: DomainContributionLog) => {
-    setEditingLog(log);
-    setFormOpen(true);
-  };
-
-  const handleCreate = () => {
-    setEditingLog(null);
-    setFormOpen(true);
-  };
-
-  const handleDelete = (id: string) => {
+  const runLogAction = (
+    op: (id: string, version: number | undefined) => Promise<{ success: boolean; error?: string }>,
+    id: string,
+    okMsg: string,
+  ) =>
     startTransition(async () => {
-      const result = await deleteContributionLog(id, logs.find((log) => log.id === id)?.version);
-      if (result.success) {
+      const res = await op(id, logs.find((l) => l.id === id)?.version);
+      if (res.success) {
         await revalidator.revalidate();
-        toast.success("已删除");
+        toast.success(okMsg);
       } else {
-        toast.danger(result.error);
+        toast.danger(res.error ?? "操作失败");
       }
     });
-  };
 
-  const handleRestore = (id: string) => {
-    startTransition(async () => {
-      const result = await restoreContributionLog(id, logs.find((log) => log.id === id)?.version);
-      if (result.success) {
-        await revalidator.revalidate();
-        toast.success("已恢复");
-      } else {
-        toast.danger(result.error);
-      }
-    });
-  };
-
-  const handleFormSuccess = () => {
-    setFormOpen(false);
-    handleRefresh();
-  };
+  const filterSelects: {
+    key: "unit" | "product" | "type" | "source";
+    placeholder: string;
+    allLabel: string;
+    width: string;
+    options: { value: string; label: string }[];
+  }[] = [
+    {
+      key: "unit",
+      placeholder: "资金单元",
+      allLabel: "全部单元",
+      width: "w-[130px]",
+      options: units.map((u) => ({ value: u.id, label: u.unitCode })),
+    },
+    {
+      key: "product",
+      placeholder: "产品",
+      allLabel: "全部产品",
+      width: "w-[140px]",
+      options: products.map((p) => ({ value: p.id, label: p.name })),
+    },
+    {
+      key: "type",
+      placeholder: "类型",
+      allLabel: "全部类型",
+      width: "w-[100px]",
+      options: OPERATION_TYPES.map((t) => ({ value: t.value, label: t.label })),
+    },
+    {
+      key: "source",
+      placeholder: "来源",
+      allLabel: "全部来源",
+      width: "w-[110px]",
+      options: SOURCES.map((s) => ({ value: s.value, label: s.label })),
+    },
+  ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-basalt-layout">
       <PageHeader
         title={
           <span className="flex items-center gap-2">
-            <History className="text-basalt-primary size-6" />
+            <History className="size-5 text-basalt-primary" />
             时间视图
           </span>
         }
@@ -200,80 +186,60 @@ export function CapitalLogsClient({ logs, units, products }: CapitalLogsClientPr
           </>
         }
         actions={
-          <Button onClick={handleCreate} size="sm">
+          <Button
+            size="sm"
+            onClick={() => {
+              setEditingLog(null);
+              setFormOpen(true);
+            }}
+          >
             <Plus className="mr-1 size-4" />
             新增记录
           </Button>
         }
         filters={
           <div className="flex flex-wrap items-center gap-2">
-            <Select value={filterUnit} onValueChange={setFilterUnit}>
-              <SelectTrigger className="w-[140px]">
-                <SelectValue placeholder="资金单元" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部单元</SelectItem>
-                {units.map((u) => (
-                  <SelectItem key={u.id} value={u.id}>
-                    {u.unitCode}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select value={filterProduct} onValueChange={setFilterProduct}>
-              <SelectTrigger className="w-[140px]">
-                <SelectValue placeholder="产品" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部产品</SelectItem>
-                {products.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select value={filterType} onValueChange={setFilterType}>
-              <SelectTrigger className="w-[100px]">
-                <SelectValue placeholder="类型" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部类型</SelectItem>
-                {OPERATION_TYPES.map((t) => (
-                  <SelectItem key={t.value} value={t.value}>
-                    {t.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select value={filterSource} onValueChange={setFilterSource}>
-              <SelectTrigger className="w-[100px]">
-                <SelectValue placeholder="来源" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部来源</SelectItem>
-                {SOURCES.map((s) => (
-                  <SelectItem key={s.value} value={s.value}>
-                    {s.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
+            {filterSelects.map((f) => (
+              <Select
+                key={f.key}
+                value={filters[f.key]}
+                onValueChange={(v) => setFilters((prev) => ({ ...prev, [f.key]: v }))}
+              >
+                <SelectTrigger className={f.width}>
+                  <SelectValue placeholder={f.placeholder} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{f.allLabel}</SelectItem>
+                  {f.options.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ))}
             <Button
-              variant="ghost"
-              aria-pressed={showDeleted}
+              variant={filters.showDeleted ? "secondary" : "ghost"}
+              aria-pressed={filters.showDeleted}
               size="sm"
-              onClick={() => setShowDeleted(!showDeleted)}
+              onClick={() => setFilters((p) => ({ ...p, showDeleted: !p.showDeleted }))}
             >
-              {showDeleted ? "隐藏已删除" : "显示已删除"}
+              {filters.showDeleted ? "隐藏已删除" : "显示已删除"}
             </Button>
-
             {activeFilterCount > 0 && (
-              <Button variant="ghost" size="sm" onClick={resetFilters}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  setFilters({
+                    unit: "all",
+                    product: "all",
+                    type: "all",
+                    source: "all",
+                    showDeleted: false,
+                  })
+                }
+              >
                 <X className="mr-1 size-3" />
                 清除 ({activeFilterCount})
               </Button>
@@ -282,8 +248,7 @@ export function CapitalLogsClient({ logs, units, products }: CapitalLogsClientPr
         }
       />
 
-      {/* Summary Stats */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <StatGrid columns={4}>
         <StatCard
           title="累计投入"
           value={formatCurrencyFull(stats.totalInvested)}
@@ -308,69 +273,62 @@ export function CapitalLogsClient({ logs, units, products }: CapitalLogsClientPr
           icon={TrendingUp}
           variant={stats.totalPnl >= 0 ? "income" : "expense"}
         />
-      </div>
+      </StatGrid>
 
-      {/* Logs Table */}
       <LayerCard>
-        <LayerCard.Header className="items-stretch flex-col gap-1.5 pb-2">
-          <h3 className="font-semibold leading-none tracking-tight text-basalt-foreground text-sm">
+        <LayerCard.Header className="flex-col items-stretch gap-1">
+          <h3 className="text-basalt-base font-semibold tracking-tight text-basalt-foreground">
             投入记录
           </h3>
-          <p className="text-sm text-basalt-muted-foreground text-xs">按操作日期倒序排列</p>
+          <p className="text-basalt-xs text-basalt-muted-foreground">按操作日期倒序排列</p>
         </LayerCard.Header>
-        <LayerCard.Body className="min-h-0 flex-1 p-0">
-          <div className="relative w-full overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className={CAPITAL_TABLE_COLUMNS.date}>日期</TableHead>
-                  <TableHead className={CAPITAL_TABLE_COLUMNS.operationType}>类型</TableHead>
-                  <TableHead className={CAPITAL_TABLE_COLUMNS.amount}>金额</TableHead>
-                  <TableHead className={CAPITAL_TABLE_COLUMNS.pnl}>收益</TableHead>
-                  <TableHead className={CAPITAL_TABLE_COLUMNS.unitCode}>资金单元</TableHead>
-                  <TableHead className={CAPITAL_TABLE_COLUMNS.product}>产品</TableHead>
-                  <TableHead className={CAPITAL_TABLE_COLUMNS.source}>来源</TableHead>
-                  <TableHead className={CAPITAL_TABLE_COLUMNS.note}>备注</TableHead>
-                  <TableHead className={CAPITAL_TABLE_COLUMNS.actions}>操作</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredLogs.length === 0 ? (
+        <LayerCard.Body className="min-h-0 flex-1">
+          {filteredLogs.length === 0 ? (
+            <Empty title="暂无记录" description="调整筛选条件或点击右上角新增投入记录" />
+          ) : (
+            <div className="relative w-full overflow-x-auto">
+              <Table>
+                <TableHeader>
                   <TableRow>
-                    <TableCell colSpan={9} className="h-24 text-center">
-                      暂无记录
-                    </TableCell>
+                    <TableHead className={CAPITAL_TABLE_COLUMNS.date}>日期</TableHead>
+                    <TableHead className={CAPITAL_TABLE_COLUMNS.operationType}>类型</TableHead>
+                    <TableHead className={CAPITAL_TABLE_COLUMNS.amount}>金额</TableHead>
+                    <TableHead className={CAPITAL_TABLE_COLUMNS.pnl}>收益</TableHead>
+                    <TableHead className={CAPITAL_TABLE_COLUMNS.unitCode}>资金单元</TableHead>
+                    <TableHead className={CAPITAL_TABLE_COLUMNS.product}>产品</TableHead>
+                    <TableHead className={CAPITAL_TABLE_COLUMNS.source}>来源</TableHead>
+                    <TableHead className={CAPITAL_TABLE_COLUMNS.note}>备注</TableHead>
+                    <TableHead className={CAPITAL_TABLE_COLUMNS.actions}>操作</TableHead>
                   </TableRow>
-                ) : (
-                  filteredLogs.map((log) => {
-                    const op = getOperationDisplay(log.operationType);
+                </TableHeader>
+                <TableBody>
+                  {filteredLogs.map((log) => {
+                    const op = getOp(log.operationType);
                     const OpIcon = op.icon;
                     return (
                       <TableRow key={log.id} className={log.isDeleted ? "opacity-50" : ""}>
-                        <TableCell className="text-xs whitespace-nowrap">
+                        <TableCell className="whitespace-nowrap text-basalt-xs tabular-nums">
                           {formatOperationDate(log.operationDate)}
                         </TableCell>
                         <TableCell>
-                          <div className="flex items-center gap-1">
-                            <OpIcon className={`size-3 ${op.color}`} />
-                            <span className="text-xs">{op.label}</span>
+                          <div className="flex items-center gap-1 text-basalt-xs">
+                            <OpIcon className={`size-3.5 ${op.color}`} />
+                            <span>{op.label}</span>
                           </div>
                         </TableCell>
                         <TableCell
-                          className={`text-right font-medium ${
-                            log.amount >= 0 ? "text-green-600" : "text-red-600"
-                          }`}
+                          className={`text-right font-medium tabular-nums ${log.amount >= 0 ? "text-income" : "text-expense"}`}
                         >
                           {log.amount >= 0 ? "+" : ""}
                           {formatCurrencyFull(log.amount)}
                         </TableCell>
                         <TableCell
-                          className={`text-right font-medium ${
+                          className={`text-right font-medium tabular-nums ${
                             log.pnl == null
                               ? "text-basalt-muted-foreground"
                               : log.pnl >= 0
-                                ? "text-green-600"
-                                : "text-red-600"
+                                ? "text-income"
+                                : "text-expense"
                           }`}
                         >
                           {log.pnl == null
@@ -391,15 +349,13 @@ export function CapitalLogsClient({ logs, units, products }: CapitalLogsClientPr
                               category={log.product?.category}
                             />
                           ) : (
-                            <span className="text-basalt-muted-foreground text-xs">-</span>
+                            <span className="text-basalt-xs text-basalt-muted-foreground">-</span>
                           )}
                         </TableCell>
                         <TableCell>
-                          <Badge variant="outline" className="text-xs">
-                            {getSourceLabel(log.source)}
-                          </Badge>
+                          <Badge variant="outline">{getSourceLabel(log.source)}</Badge>
                         </TableCell>
-                        <TableCell className="max-w-[150px] truncate text-xs">
+                        <TableCell className="max-w-[160px] truncate text-basalt-xs text-basalt-muted-foreground">
                           {log.note ?? "-"}
                         </TableCell>
                         <TableCell>
@@ -409,10 +365,12 @@ export function CapitalLogsClient({ logs, units, products }: CapitalLogsClientPr
                                 variant="ghost"
                                 size="icon"
                                 aria-label="恢复记录"
-                                onClick={() => handleRestore(log.id)}
+                                onClick={() =>
+                                  runLogAction(restoreContributionLog, log.id, "已恢复")
+                                }
                                 disabled={isPending}
                               >
-                                <RotateCcw className="size-3" />
+                                <RotateCcw className="size-3.5" />
                               </Button>
                             ) : (
                               <>
@@ -420,20 +378,25 @@ export function CapitalLogsClient({ logs, units, products }: CapitalLogsClientPr
                                   variant="ghost"
                                   size="icon"
                                   aria-label="编辑记录"
-                                  onClick={() => handleEdit(log)}
+                                  onClick={() => {
+                                    setEditingLog(log);
+                                    setFormOpen(true);
+                                  }}
                                   disabled={isPending}
                                 >
-                                  <Pencil className="size-3" />
+                                  <Pencil className="size-3.5" />
                                 </Button>
                                 <Button
                                   variant="ghost"
                                   size="icon"
                                   className="text-basalt-destructive"
                                   aria-label="删除记录"
-                                  onClick={() => handleDelete(log.id)}
+                                  onClick={() =>
+                                    runLogAction(deleteContributionLog, log.id, "已删除")
+                                  }
                                   disabled={isPending}
                                 >
-                                  <Trash2 className="size-3" />
+                                  <Trash2 className="size-3.5" />
                                 </Button>
                               </>
                             )}
@@ -441,22 +404,24 @@ export function CapitalLogsClient({ logs, units, products }: CapitalLogsClientPr
                         </TableCell>
                       </TableRow>
                     );
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </LayerCard.Body>
       </LayerCard>
 
-      {/* Form Dialog */}
       <ContributionLogForm
         log={editingLog}
         units={units}
         products={products}
         open={formOpen}
         onOpenChange={setFormOpen}
-        onSuccess={handleFormSuccess}
+        onSuccess={() => {
+          setFormOpen(false);
+          revalidator.revalidate();
+        }}
       />
     </div>
   );

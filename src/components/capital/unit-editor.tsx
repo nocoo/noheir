@@ -9,6 +9,7 @@ import {
   CommandPaletteTrigger,
   CommandSeparator,
   DialogClose,
+  LayerCard,
 } from "@nocoo/basalt";
 import {
   Dialog,
@@ -36,74 +37,26 @@ import { createProduct } from "@/app/actions/product-actions";
 import { createUnit } from "@/app/actions/unit-actions";
 import { UnitCommitDialog } from "@/components/capital/unit-commit-dialog";
 import type { DomainProduct, SerializedUnit } from "@/domain/types";
+import {
+  CHANNELS,
+  CURRENCIES,
+  PRODUCT_CATEGORIES,
+  STRATEGIES,
+  TACTICS,
+  UNIT_STATUSES,
+} from "@/lib/capital-enums";
 import { cn } from "@/lib/utils";
-import { InvestmentTimeline } from "./investment-timeline";
 
-// ── Constants ──
-
-const STRATEGIES = [
-  "远期理财",
-  "美元资产",
-  "36存单",
-  "长期理财",
-  "短期理财",
-  "中期理财",
-  "进攻计划",
-  "麻麻理财",
-];
-
-const TACTICS = [
-  "养老年金",
-  "个人养老金",
-  "定期存款",
-  "理财产品",
-  "现金产品",
-  "债券基金",
-  "偏股基金",
-  "稳健理财",
-  "增额寿险",
-  "货币基金",
-  // Present in production data before the enum existed (B25/B26, E01).
-  "混债基金",
-  "现金管理",
-];
-
-const STATUSES = ["已成立", "计划中", "筹集中", "已归档"];
-
-const CHANNELS = ["招商银行", "平安银行", "微众银行", "支付宝", "招银香港", "光大永明", "中信建投"];
-
-const CATEGORIES = [
-  "养老年金",
-  "储蓄保险",
-  "混债基金",
-  "债券基金",
-  "货币基金",
-  "股票基金",
-  "指数基金",
-  "宽基指数",
-  "私募基金",
-  "定期存款",
-  "理财产品",
-  "现金+",
-];
-
-// ── Types ──
-
-// Moved to src/domain/types.ts (it is a domain shape the page components build);
-// re-exported here so existing imports keep working.
 export type { SerializedUnit } from "@/domain/types";
 
 interface UnitEditorProps {
   unit: SerializedUnit | null;
   products: DomainProduct[];
-  /** All units, needed as swap targets in edit mode. */
   units?: SerializedUnit[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
 }
-
-// ── Main Component ──
 
 export function UnitEditor({
   unit,
@@ -113,49 +66,29 @@ export function UnitEditor({
   onOpenChange,
   onSuccess,
 }: UnitEditorProps) {
-  // Use key to force re-mount inner form when unit changes
-  // This ensures form state is always initialized from current unit
-  const formKey = unit?.id ?? "new";
-
-  // Edit mode is the three-column commit dialog; creation stays a single-column
-  // form (no timeline, no operations, and the product dropdown still applies).
-  if (unit) {
-    return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent size="lg" className="grid gap-4 max-h-[90vh] sm:max-w-6xl sm:w-full">
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        size="lg"
+        className={cn("grid max-h-[90vh] gap-4", unit ? "sm:w-full sm:max-w-6xl" : "max-w-lg")}
+      >
+        {unit ? (
           <UnitCommitDialog
-            key={formKey}
+            key={unit.id}
             unit={unit}
             products={products}
             units={units}
             onOpenChange={onOpenChange}
             onSuccess={onSuccess}
           />
-          <DialogClose asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="absolute right-2 top-2"
-              aria-label="Close"
-            >
-              <XIcon aria-hidden="true" />
-            </Button>
-          </DialogClose>
-        </DialogContent>
-      </Dialog>
-    );
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="lg" className="grid gap-4 max-h-[90vh] max-w-lg">
-        <UnitEditorForm
-          key={formKey}
-          unit={null}
-          products={products}
-          onOpenChange={onOpenChange}
-          onSuccess={onSuccess}
-        />
+        ) : (
+          <CreateUnitForm
+            key="new"
+            products={products}
+            onOpenChange={onOpenChange}
+            onSuccess={onSuccess}
+          />
+        )}
         <DialogClose asChild>
           <Button variant="ghost" size="icon" className="absolute right-2 top-2" aria-label="Close">
             <XIcon aria-hidden="true" />
@@ -166,121 +99,92 @@ export function UnitEditor({
   );
 }
 
-// ── Inner Form Component ──
-
-function UnitEditorForm({
-  unit,
+function CreateUnitForm({
   products,
   onOpenChange,
   onSuccess,
 }: {
-  unit: SerializedUnit | null;
   products: DomainProduct[];
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
 }) {
-  // Unit form state - initialized from unit prop
-  const [unitCode, setUnitCode] = useState(unit?.unitCode ?? "");
-  const [amount, setAmount] = useState(unit?.amount != null ? String(unit.amount) : "");
-  const [currency, setCurrency] = useState(unit?.currency ?? "CNY");
-  const [strategy, setStrategy] = useState(unit?.strategy ?? "");
-  const [tactics, setTactics] = useState(unit?.tactics ?? "");
-  const [status, setStatus] = useState(unit?.status ?? "已成立");
-  const [startDate, setStartDate] = useState(unit?.startDate ?? "");
-  // endDate is managed automatically by backend based on status (归档日期)
-  const [note, setNote] = useState(unit?.note ?? "");
-  const [productId, setProductId] = useState<string | null>(unit?.productId ?? null);
-
-  // Product selector state
+  const [form, setForm] = useState({
+    unitCode: "",
+    amount: "",
+    currency: "CNY",
+    strategy: "",
+    tactics: "",
+    status: "已成立",
+    startDate: "",
+    note: "",
+    productId: null as string | null,
+  });
   const [productSearchOpen, setProductSearchOpen] = useState(false);
-  const [showQuickCreate, setShowQuickCreate] = useState(false);
-
-  // Quick product create state
-  const [newProductName, setNewProductName] = useState("");
-  const [newProductChannel, setNewProductChannel] = useState("");
-  const [newProductCategory, setNewProductCategory] = useState("");
-
+  const [quickProduct, setQuickProduct] = useState<{
+    open: boolean;
+    name: string;
+    channel: string;
+    category: string;
+  }>({
+    open: false,
+    name: "",
+    channel: "",
+    category: "",
+  });
   const [isPending, startTransition] = useTransition();
   const [isCreatingProduct, startProductTransition] = useTransition();
 
-  // Get selected product info
-  const selectedProduct = useMemo(() => {
-    if (!productId) return null;
-    return products.find((p) => p.id === productId) ?? null;
-  }, [productId, products]);
+  const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
+    setForm((f) => ({ ...f, [k]: v }));
 
-  // Handle quick product creation
-  const handleQuickCreateProduct = () => {
-    if (!newProductName.trim()) {
-      toast.danger("请输入产品名称");
-      return;
-    }
+  const selectedProduct = useMemo(
+    () => (form.productId ? (products.find((p) => p.id === form.productId) ?? null) : null),
+    [form.productId, products],
+  );
 
+  const handleQuickCreate = () => {
+    if (!quickProduct.name.trim()) return void toast.danger("请输入产品名称");
     startProductTransition(async () => {
-      const data: Parameters<typeof createProduct>[0] = {
-        name: newProductName.trim(),
-      };
-      if (newProductChannel) data.channel = newProductChannel;
-      if (newProductCategory) data.category = newProductCategory;
-
-      const result = await createProduct(data);
-      if (result.success) {
+      const res = await createProduct({
+        name: quickProduct.name.trim(),
+        ...(quickProduct.channel ? { channel: quickProduct.channel } : {}),
+        ...(quickProduct.category ? { category: quickProduct.category } : {}),
+      });
+      if (res.success) {
         toast.success("产品已创建");
-        setProductId(result.data.id);
-        setShowQuickCreate(false);
-        setNewProductName("");
-        setNewProductChannel("");
-        setNewProductCategory("");
-        // Note: The new product won't appear in the list until page refreshes
-        // But it's already selected by ID
+        set("productId", res.data.id);
+        setQuickProduct({ open: false, name: "", channel: "", category: "" });
       } else {
-        toast.danger(result.error);
+        toast.danger(res.error);
       }
     });
   };
 
-  // Handle form submission
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!unitCode.trim()) {
-      toast.danger("请输入单位编号");
-      return;
-    }
-    if (!amount || Number(amount) <= 0) {
-      toast.danger("请输入有效金额");
-      return;
-    }
-    if (!strategy) {
-      toast.danger("请选择策略");
-      return;
-    }
-    if (!tactics) {
-      toast.danger("请选择战术");
-      return;
-    }
+    if (!form.unitCode.trim()) return void toast.danger("请输入单位编号");
+    if (!form.amount || Number(form.amount) <= 0) return void toast.danger("请输入有效金额");
+    if (!form.strategy) return void toast.danger("请选择策略");
+    if (!form.tactics) return void toast.danger("请选择战术");
 
     startTransition(async () => {
-      const payload: Parameters<typeof createUnit>[0] = {
-        unitCode: unitCode.trim(),
-        amount: Number(amount),
-        currency,
-        status,
-        strategy,
-        tactics,
-      };
-      if (productId) payload.productId = productId;
-      if (startDate) payload.startDate = startDate;
-      // endDate is managed automatically by backend based on status
-      if (note.trim()) payload.note = note.trim();
-
-      const result = await createUnit(payload);
-      if (result.success) {
+      const res = await createUnit({
+        unitCode: form.unitCode.trim(),
+        amount: Number(form.amount),
+        currency: form.currency,
+        status: form.status,
+        strategy: form.strategy,
+        tactics: form.tactics,
+        ...(form.productId ? { productId: form.productId } : {}),
+        ...(form.startDate ? { startDate: form.startDate } : {}),
+        ...(form.note.trim() ? { note: form.note.trim() } : {}),
+      });
+      if (res.success) {
         toast.success("单位已创建");
         onSuccess();
         onOpenChange(false);
       } else {
-        toast.danger(result.error);
+        toast.danger(res.error);
       }
     });
   };
@@ -293,342 +197,259 @@ function UnitEditorForm({
       </DialogHeader>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Section: Basic Info */}
-        <div className="space-y-3">
-          <h4 className="text-basalt-muted-foreground text-xs font-medium uppercase tracking-wider">
-            基本信息
-          </h4>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="unitCode" className="text-xs">
-                编号 <span className="text-basalt-destructive">*</span>
-              </Label>
-              <Input
-                id="unitCode"
-                value={unitCode}
-                onChange={(e) => setUnitCode(e.target.value)}
-                placeholder="如 CU01-001"
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="amount" className="text-xs">
-                金额 <span className="text-basalt-destructive">*</span>
-              </Label>
-              <Input
-                id="amount"
-                type="number"
-                step="0.01"
-                min="0"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="10000"
-                required
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs">币种</Label>
-              <Select value={currency} onValueChange={setCurrency}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="CNY">CNY 人民币</SelectItem>
-                  <SelectItem value="USD">USD 美元</SelectItem>
-                  <SelectItem value="HKD">HKD 港币</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs">状态</Label>
-              <Select value={status} onValueChange={setStatus}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {STATUSES.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {s}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </div>
-
-        <Separator />
-
-        {/* Section: Strategy & Tactics */}
-        <div className="space-y-3">
-          <h4 className="text-basalt-muted-foreground text-xs font-medium uppercase tracking-wider">
-            投资配置
-          </h4>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs">
-                策略 <span className="text-basalt-destructive">*</span>
-              </Label>
-              <Select value={strategy} onValueChange={setStrategy}>
-                <SelectTrigger>
-                  <SelectValue placeholder="选择策略" />
-                </SelectTrigger>
-                <SelectContent>
-                  {STRATEGIES.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {s}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs">
-                战术 <span className="text-basalt-destructive">*</span>
-              </Label>
-              <Select value={tactics} onValueChange={setTactics}>
-                <SelectTrigger>
-                  <SelectValue placeholder="选择战术" />
-                </SelectTrigger>
-                <SelectContent>
-                  {TACTICS.map((t) => (
-                    <SelectItem key={t} value={t}>
-                      {t}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </div>
-
-        <Separator />
-
-        {/* Section: Product Association */}
-        <div className="space-y-3">
-          <h4 className="text-basalt-muted-foreground text-xs font-medium uppercase tracking-wider">
-            关联产品
-          </h4>
-
-          {/* Product Selector */}
+        <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
-            <Label className="text-xs">投资产品</Label>
-            <CommandPalette open={productSearchOpen} onOpenChange={setProductSearchOpen}>
-              <CommandPaletteTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  role="combobox"
-                  aria-expanded={productSearchOpen}
-                  className="w-full justify-between font-normal"
-                >
-                  {selectedProduct ? (
-                    <span className="flex items-center gap-2">
-                      <Package className="text-basalt-muted-foreground size-3.5" />
-                      <span>{selectedProduct.name}</span>
-                      {selectedProduct.channel && (
-                        <span className="text-basalt-muted-foreground text-xs">
-                          ({selectedProduct.channel})
-                        </span>
-                      )}
-                    </span>
-                  ) : productId ? (
-                    <span className="text-basalt-muted-foreground">新建产品 (刷新后显示)</span>
-                  ) : (
-                    <span className="text-basalt-muted-foreground">选择产品...</span>
-                  )}
-                  <ChevronsUpDown className="text-basalt-muted-foreground ml-2 size-4 shrink-0 opacity-50" />
-                </Button>
-              </CommandPaletteTrigger>
-              <CommandInput placeholder="搜索产品..." />
-              <CommandList>
-                <CommandEmpty>
-                  <div className="py-2 text-center text-sm">未找到产品</div>
-                </CommandEmpty>
-                <CommandGroup>
-                  {products.map((product) => (
-                    <CommandItem
-                      key={product.id}
-                      value={`${product.name} ${product.channel ?? ""} ${product.category ?? ""}`}
-                      onSelect={() => {
-                        setProductId(product.id);
-                        setProductSearchOpen(false);
-                      }}
-                    >
-                      <Check
-                        className={cn(
-                          "mr-2 size-4",
-                          productId === product.id ? "opacity-100" : "opacity-0",
-                        )}
-                      />
-                      <div className="flex flex-col">
-                        <span>{product.name}</span>
-                        {(product.channel || product.category) && (
-                          <span className="text-basalt-muted-foreground text-xs">
-                            {[product.channel, product.category].filter(Boolean).join(" · ")}
-                          </span>
-                        )}
-                      </div>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-                <CommandSeparator />
-                <CommandGroup>
+            <Label htmlFor="unitCode" className="text-basalt-xs">
+              编号 <span className="text-basalt-destructive">*</span>
+            </Label>
+            <Input
+              id="unitCode"
+              value={form.unitCode}
+              onChange={(e) => set("unitCode", e.target.value)}
+              placeholder="如 CU01-001"
+              required
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="amount" className="text-basalt-xs">
+              金额 <span className="text-basalt-destructive">*</span>
+            </Label>
+            <Input
+              id="amount"
+              type="number"
+              step="0.01"
+              min="0"
+              value={form.amount}
+              onChange={(e) => set("amount", e.target.value)}
+              placeholder="10000"
+              required
+            />
+          </div>
+          <EnumField
+            label="币种"
+            value={form.currency}
+            options={CURRENCIES}
+            onChange={(v) => set("currency", v)}
+          />
+          <EnumField
+            label="状态"
+            value={form.status}
+            options={UNIT_STATUSES}
+            onChange={(v) => set("status", v)}
+          />
+          <EnumField
+            label="策略"
+            required
+            placeholder="选择策略"
+            value={form.strategy}
+            options={STRATEGIES}
+            onChange={(v) => set("strategy", v)}
+          />
+          <EnumField
+            label="战术"
+            required
+            placeholder="选择战术"
+            value={form.tactics}
+            options={TACTICS}
+            onChange={(v) => set("tactics", v)}
+          />
+        </div>
+
+        <Separator />
+
+        <div className="space-y-2">
+          <Label className="text-basalt-xs">关联产品</Label>
+          <CommandPalette open={productSearchOpen} onOpenChange={setProductSearchOpen}>
+            <CommandPaletteTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                role="combobox"
+                aria-expanded={productSearchOpen}
+                className="w-full justify-between font-normal"
+              >
+                {selectedProduct ? (
+                  <span className="flex items-center gap-2">
+                    <Package className="size-3.5 text-basalt-muted-foreground" />
+                    <span>{selectedProduct.name}</span>
+                    {selectedProduct.channel && (
+                      <span className="text-basalt-xs text-basalt-muted-foreground">
+                        ({selectedProduct.channel})
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  <span className="text-basalt-muted-foreground">
+                    {form.productId ? "新建产品 (刷新后显示)" : "选择产品..."}
+                  </span>
+                )}
+                <ChevronsUpDown className="ml-2 size-4 shrink-0 text-basalt-muted-foreground opacity-50" />
+              </Button>
+            </CommandPaletteTrigger>
+            <CommandInput placeholder="搜索产品..." />
+            <CommandList>
+              <CommandEmpty>
+                <div className="py-2 text-center text-basalt-sm">未找到产品</div>
+              </CommandEmpty>
+              <CommandGroup>
+                {products.map((p) => (
                   <CommandItem
+                    key={p.id}
+                    value={`${p.name} ${p.channel ?? ""} ${p.category ?? ""}`}
                     onSelect={() => {
-                      setShowQuickCreate(true);
+                      set("productId", p.id);
                       setProductSearchOpen(false);
                     }}
                   >
-                    <Plus className="mr-2 size-4" />
-                    快速创建产品
+                    <Check
+                      className={cn(
+                        "mr-2 size-4",
+                        form.productId === p.id ? "opacity-100" : "opacity-0",
+                      )}
+                    />
+                    <div className="flex flex-col">
+                      <span>{p.name}</span>
+                      {(p.channel || p.category) && (
+                        <span className="text-basalt-xs text-basalt-muted-foreground">
+                          {[p.channel, p.category].filter(Boolean).join(" · ")}
+                        </span>
+                      )}
+                    </div>
                   </CommandItem>
-                  {productId && (
-                    <CommandItem
-                      onSelect={() => {
-                        setProductId(null);
-                        setProductSearchOpen(false);
-                      }}
-                      className="text-basalt-muted-foreground"
-                    >
-                      <X className="mr-2 size-4" />
-                      取消关联
-                    </CommandItem>
-                  )}
-                </CommandGroup>
-              </CommandList>
-            </CommandPalette>
-            {selectedProduct && (
-              <Link
-                to={`/products?edit=${selectedProduct.id}`}
-                className="text-basalt-muted-foreground hover:text-basalt-foreground inline-flex items-center gap-1 text-xs transition-colors"
-                target="_blank"
-              >
-                <ExternalLink className="size-3" />
-                查看产品详情
-              </Link>
-            )}
-          </div>
+                ))}
+              </CommandGroup>
+              <CommandSeparator />
+              <CommandGroup>
+                <CommandItem
+                  onSelect={() => {
+                    setQuickProduct((q) => ({ ...q, open: true }));
+                    setProductSearchOpen(false);
+                  }}
+                >
+                  <Plus className="mr-2 size-4" />
+                  快速创建产品
+                </CommandItem>
+                {form.productId && (
+                  <CommandItem
+                    onSelect={() => {
+                      set("productId", null);
+                      setProductSearchOpen(false);
+                    }}
+                    className="text-basalt-muted-foreground"
+                  >
+                    <X className="mr-2 size-4" />
+                    取消关联
+                  </CommandItem>
+                )}
+              </CommandGroup>
+            </CommandList>
+          </CommandPalette>
 
-          {/* Quick Product Create Form */}
-          {showQuickCreate && (
-            <div className="space-y-3 rounded-lg bg-basalt-muted/30 ring-1 ring-basalt-border/80 shadow-basalt-card p-3">
+          {selectedProduct && (
+            <Link
+              to={`/products?edit=${selectedProduct.id}`}
+              className="inline-flex items-center gap-1 text-basalt-xs text-basalt-muted-foreground transition-colors hover:text-basalt-foreground"
+              target="_blank"
+            >
+              <ExternalLink className="size-3" />
+              查看产品详情
+            </Link>
+          )}
+
+          {quickProduct.open && (
+            <LayerCard.Well className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium">快速创建产品</span>
+                <span className="text-basalt-xs font-medium">快速创建产品</span>
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
                   aria-label="关闭快速创建产品"
-                  onClick={() => setShowQuickCreate(false)}
+                  onClick={() => setQuickProduct((q) => ({ ...q, open: false }))}
                 >
                   <X className="size-3.5" />
                 </Button>
               </div>
-              <div className="space-y-2">
-                <Input
-                  placeholder="产品名称 *"
-                  value={newProductName}
-                  onChange={(e) => setNewProductName(e.target.value)}
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <Select value={newProductChannel} onValueChange={setNewProductChannel}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="渠道" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {CHANNELS.map((ch) => (
-                        <SelectItem key={ch} value={ch}>
-                          {ch}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select value={newProductCategory} onValueChange={setNewProductCategory}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="类别" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {CATEGORIES.map((cat) => (
-                        <SelectItem key={cat} value={cat}>
-                          {cat}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  className="w-full"
-                  onClick={handleQuickCreateProduct}
-                  disabled={isCreatingProduct}
+              <Input
+                placeholder="产品名称 *"
+                value={quickProduct.name}
+                onChange={(e) => setQuickProduct((q) => ({ ...q, name: e.target.value }))}
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <Select
+                  value={quickProduct.channel}
+                  onValueChange={(channel) => setQuickProduct((q) => ({ ...q, channel }))}
                 >
-                  {isCreatingProduct ? "创建中..." : "创建并选择"}
-                </Button>
+                  <SelectTrigger>
+                    <SelectValue placeholder="渠道" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CHANNELS.map((ch) => (
+                      <SelectItem key={ch} value={ch}>
+                        {ch}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={quickProduct.category}
+                  onValueChange={(category) => setQuickProduct((q) => ({ ...q, category }))}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="类别" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PRODUCT_CATEGORIES.map((cat) => (
+                      <SelectItem key={cat} value={cat}>
+                        {cat}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
-            </div>
+              <Button
+                type="button"
+                size="sm"
+                className="w-full"
+                onClick={handleQuickCreate}
+                disabled={isCreatingProduct}
+              >
+                {isCreatingProduct ? "创建中..." : "创建并选择"}
+              </Button>
+            </LayerCard.Well>
           )}
         </div>
 
-        {selectedProduct &&
-          unit?.latestInvestDate &&
-          selectedProduct.lockPeriodDays != null &&
-          selectedProduct.lockPeriodDays > 0 && (
-            <>
-              <Separator />
-              <div className="space-y-3">
-                <h4 className="text-basalt-muted-foreground text-xs font-medium uppercase tracking-wider">
-                  投资时间线
-                </h4>
-                <InvestmentTimeline
-                  latestInvestDate={unit.latestInvestDate}
-                  lockPeriodDays={selectedProduct.lockPeriodDays}
-                  openDays={selectedProduct.openDays}
-                  cycleDays={selectedProduct.cycleDays}
-                />
-              </div>
-            </>
-          )}
-
         <Separator />
 
-        {/* Section: Dates & Note */}
         <div className="space-y-3">
-          <h4 className="text-basalt-muted-foreground text-xs font-medium uppercase tracking-wider">
-            时间与备注
-          </h4>
           <div className="space-y-1.5">
-            <Label htmlFor="startDate" className="text-xs">
+            <Label htmlFor="startDate" className="text-basalt-xs">
               开始日期
             </Label>
             <Input
               id="startDate"
               type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              value={form.startDate}
+              onChange={(e) => set("startDate", e.target.value)}
             />
           </div>
-          {/* endDate (归档日期) is managed automatically by backend when status = 已归档 */}
           <div className="space-y-1.5">
-            <Label htmlFor="note" className="text-xs">
+            <Label htmlFor="note" className="text-basalt-xs">
               备注
             </Label>
             <Textarea
               id="note"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
+              value={form.note}
+              onChange={(e) => set("note", e.target.value)}
               placeholder="可选备注信息..."
               rows={2}
-              className="resize-none text-sm"
+              className="resize-none text-basalt-sm"
             />
           </div>
         </div>
 
-        {/* Actions */}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex justify-end gap-2 pt-1">
           <Button
             type="button"
             variant="outline"
@@ -643,5 +464,41 @@ function UnitEditorForm({
         </div>
       </form>
     </>
+  );
+}
+
+function EnumField({
+  label,
+  value,
+  options,
+  placeholder,
+  required,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: readonly string[];
+  placeholder?: string;
+  required?: boolean;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label className="text-basalt-xs">
+        {label} {required && <span className="text-basalt-destructive">*</span>}
+      </Label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger>
+          <SelectValue placeholder={placeholder} />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((opt) => (
+            <SelectItem key={opt} value={opt}>
+              {opt}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }

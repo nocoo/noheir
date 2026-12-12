@@ -8,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@nocoo/basalt/components/select";
+import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import { BarChart3, Clock, Percent, PiggyBank, X } from "@nocoo/basalt/icons";
 import { useMemo, useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
@@ -21,8 +22,9 @@ import {
   buildTotalAssetsByCurrency,
 } from "@/domain/assets/capital-dashboard";
 import type { UnitDisplayInfo } from "@/domain/types";
+import { CURRENCIES, STRATEGIES, TACTICS, UNIT_STATUSES } from "@/lib/capital-enums";
 import { formatCurrencyFull } from "@/lib/chart-config";
-import { CHART_COLORS } from "@/lib/palette";
+import { CHART_COLORS, chart } from "@/lib/palette";
 
 interface DistributionItem {
   name: string;
@@ -30,42 +32,7 @@ interface DistributionItem {
   percentage: number;
 }
 
-interface CapitalDashboardClientProps {
-  units: UnitDisplayInfo[];
-  deploymentRate: number;
-}
-
-const STRATEGIES = [
-  "远期理财",
-  "美元资产",
-  "36存单",
-  "长期理财",
-  "短期理财",
-  "中期理财",
-  "进攻计划",
-  "麻麻理财",
-];
-
-const TACTICS = [
-  "养老年金",
-  "个人养老金",
-  "定期存款",
-  "理财产品",
-  "现金产品",
-  "债券基金",
-  "偏股基金",
-  "稳健理财",
-  "增额寿险",
-  "货币基金",
-  // Present in production data before the enum existed (B25/B26, E01).
-  "混债基金",
-  "现金管理",
-];
-
-const STATUSES = ["已成立", "计划中", "筹集中", "已归档"];
-const CURRENCIES = ["CNY", "USD", "HKD"];
-
-const PIE_COLORS = [...CHART_COLORS.slice(0, 5), "#64748b"];
+const PIE_COLORS = [...CHART_COLORS.slice(0, 5), chart.steel];
 
 function DistributionPie({
   title,
@@ -77,14 +44,14 @@ function DistributionPie({
   data: DistributionItem[];
 }) {
   return (
-    <LayerCard className="border-l-4 border-l-basalt-primary">
-      <LayerCard.Header className="items-stretch flex-col gap-1.5 pb-2">
-        <h3 className="font-semibold leading-none tracking-tight text-basalt-foreground text-sm">
+    <LayerCard>
+      <LayerCard.Header className="flex-col items-stretch gap-1 pb-2">
+        <h3 className="text-basalt-base font-semibold tracking-tight text-basalt-foreground">
           {title}
         </h3>
-        <p className="text-sm text-basalt-muted-foreground text-xs">{description}</p>
+        <p className="text-basalt-xs text-basalt-muted-foreground">{description}</p>
       </LayerCard.Header>
-      <LayerCard.Body className="min-h-0 flex-1 pb-3">
+      <LayerCard.Body className="min-h-0 flex-1 space-y-2 pb-3">
         <div className="h-[180px]">
           {data.length > 0 ? (
             <ResponsiveContainer width="100%" height="100%">
@@ -96,26 +63,27 @@ function DistributionPie({
                   cx="50%"
                   cy="50%"
                   outerRadius={70}
-                  innerRadius={35}
+                  innerRadius={38}
                   paddingAngle={2}
+                  isAnimationActive={false}
                 >
-                  {data.map((_, i) => (
+                  {data.map((entry, i) => (
                     <Cell
-                      // biome-ignore lint/suspicious/noArrayIndexKey: recharts Cell binds to data position
-                      key={`cell-${i}`}
-                      fill={PIE_COLORS[i % PIE_COLORS.length] ?? PIE_COLORS[0] ?? "#64748b"}
+                      key={entry.name}
+                      fill={PIE_COLORS[i % PIE_COLORS.length] ?? chart.steel}
                     />
                   ))}
                 </Pie>
                 <Tooltip
                   content={({ active, payload }) => {
-                    if (!active || !payload?.length) return null;
-                    const d = payload[0]?.payload as DistributionItem | undefined;
+                    const d = active
+                      ? (payload?.[0]?.payload as DistributionItem | undefined)
+                      : undefined;
                     if (!d) return null;
                     return (
                       <ChartTooltip className="text-basalt-sm" style={{ maxWidth: "none" }}>
                         <p className="font-medium">{d.name}</p>
-                        <p className="text-basalt-muted-foreground">
+                        <p className="text-basalt-muted-foreground tabular-nums">
                           {formatCurrencyFull(d.value)} ({d.percentage.toFixed(1)}%)
                         </p>
                       </ChartTooltip>
@@ -125,23 +93,20 @@ function DistributionPie({
               </PieChart>
             </ResponsiveContainer>
           ) : (
-            <div className="text-basalt-muted-foreground flex h-full items-center justify-center text-sm">
+            <div className="flex h-full items-center justify-center text-basalt-sm text-basalt-muted-foreground">
               暂无数据
             </div>
           )}
         </div>
-        {/* Legend */}
         <div className="flex flex-wrap gap-x-3 gap-y-1">
           {data.map((item, i) => (
-            <div key={item.name} className="flex items-center gap-1 text-xs">
-              <div
+            <div key={item.name} className="flex items-center gap-1.5 text-basalt-xs">
+              <span
                 className="size-2.5 rounded-full"
-                style={{
-                  backgroundColor: PIE_COLORS[i % PIE_COLORS.length] ?? PIE_COLORS[0] ?? "#64748b",
-                }}
+                style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] ?? chart.steel }}
               />
               <span className="text-basalt-muted-foreground">{item.name}</span>
-              <span className="font-medium">{item.percentage.toFixed(0)}%</span>
+              <span className="font-medium tabular-nums">{item.percentage.toFixed(0)}%</span>
             </div>
           ))}
         </div>
@@ -150,82 +115,77 @@ function DistributionPie({
   );
 }
 
-export function CapitalDashboardClient({ units, deploymentRate }: CapitalDashboardClientProps) {
-  // Filter state
-  const [filterStatus, setFilterStatus] = useState("all");
-  const [filterStrategy, setFilterStrategy] = useState("all");
-  const [filterTactics, setFilterTactics] = useState("all");
-  const [filterCurrency, setFilterCurrency] = useState("all");
+export function CapitalDashboardClient({
+  units,
+  deploymentRate,
+}: {
+  units: UnitDisplayInfo[];
+  deploymentRate: number;
+}) {
+  const [filters, setFilters] = useState({
+    status: "all",
+    strategy: "all",
+    tactics: "all",
+    currency: "all",
+  });
+  const activeFilterCount = Object.values(filters).filter((v) => v !== "all").length;
 
-  const activeFilterCount = [filterStatus, filterStrategy, filterTactics, filterCurrency].filter(
-    (f) => f !== "all",
-  ).length;
-
-  const resetFilters = () => {
-    setFilterStatus("all");
-    setFilterStrategy("all");
-    setFilterTactics("all");
-    setFilterCurrency("all");
-  };
-
-  // Filtered units and computed aggregations
-  const {
-    filteredUnits,
-    totalsByCurrency,
-    totalAll,
-    idleUnits,
-    currencyDistribution,
-    statusDistribution,
-    availabilityDistribution,
-  } = useMemo(() => {
-    const filtered = units.filter((u) => {
-      if (filterStatus !== "all" && u.status !== filterStatus) return false;
-      if (filterStrategy !== "all" && u.strategy !== filterStrategy) return false;
-      if (filterTactics !== "all" && u.tactics !== filterTactics) return false;
-      if (filterCurrency !== "all" && u.currency !== filterCurrency) return false;
-      return true;
-    });
-
-    const cnyUnits = filtered.filter((unit) => unit.currency === "CNY");
+  const { filteredUnits, totalsByCurrency, totalAll, idleUnits, distributions } = useMemo(() => {
+    const filtered = units.filter(
+      (u) =>
+        (filters.status === "all" || u.status === filters.status) &&
+        (filters.strategy === "all" || u.strategy === filters.strategy) &&
+        (filters.tactics === "all" || u.tactics === filters.tactics) &&
+        (filters.currency === "all" || u.currency === filters.currency),
+    );
+    const cnyUnits = filtered.filter((u) => u.currency === "CNY");
     const totals = buildTotalAssetsByCurrency(filtered);
     const total = buildTotalAssetsAll(buildTotalAssetsByCurrency(cnyUnits));
-    const idle = buildIdleUnits(cnyUnits);
-    const currDist = buildCurrencyDistribution(cnyUnits, total).map((d) => ({
-      name: d.currency,
-      value: d.amount,
-      percentage: d.percentage,
-    }));
-    const statusDist = buildStatusDistribution(cnyUnits, total).map((d) => ({
-      name: d.status,
-      value: d.amount,
-      percentage: d.percentage,
-    }));
-    const availabilityDist = buildAvailabilityDistribution(cnyUnits, total).map((d) => ({
-      name: d.period,
-      value: d.amount,
-      percentage: d.percentage,
-    }));
-
     return {
       filteredUnits: filtered,
       totalsByCurrency: totals,
       totalAll: total,
-      idleUnits: idle,
-      currencyDistribution: currDist,
-      statusDistribution: statusDist,
-      availabilityDistribution: availabilityDist,
+      idleUnits: buildIdleUnits(cnyUnits),
+      distributions: [
+        {
+          title: "币种分布",
+          description: "CNY 资产配置；其他币种金额单独列示",
+          data: buildCurrencyDistribution(cnyUnits, total).map((d) => ({
+            name: d.currency,
+            value: d.amount,
+            percentage: d.percentage,
+          })),
+        },
+        {
+          title: "状态分布",
+          description: "CNY 按单位状态的配置",
+          data: buildStatusDistribution(cnyUnits, total).map((d) => ({
+            name: d.status,
+            value: d.amount,
+            percentage: d.percentage,
+          })),
+        },
+        {
+          title: "可用性分布",
+          description: "CNY 按可用时间的配置",
+          data: buildAvailabilityDistribution(cnyUnits, total).map((d) => ({
+            name: d.period,
+            value: d.amount,
+            percentage: d.percentage,
+          })),
+        },
+      ],
     };
-  }, [units, filterStatus, filterStrategy, filterTactics, filterCurrency]);
+  }, [units, filters]);
 
-  const idleUnitsCount = idleUnits.length;
   const idleFunds = idleUnits.reduce((sum, u) => sum + u.amount, 0);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-basalt-layout">
       <PageHeader
         title={
           <span className="flex items-center gap-2">
-            <BarChart3 className="text-basalt-primary size-6" />
+            <BarChart3 className="size-5 text-basalt-primary" />
             资本仪表盘
           </span>
         }
@@ -241,64 +201,40 @@ export function CapitalDashboardClient({ units, deploymentRate }: CapitalDashboa
         }
         filters={
           <div className="flex flex-wrap items-center gap-2">
-            <Select value={filterStatus} onValueChange={setFilterStatus}>
-              <SelectTrigger className="w-[110px]">
-                <SelectValue placeholder="状态" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部状态</SelectItem>
-                {STATUSES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {s}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select value={filterStrategy} onValueChange={setFilterStrategy}>
-              <SelectTrigger className="w-[110px]">
-                <SelectValue placeholder="策略" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部策略</SelectItem>
-                {STRATEGIES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {s}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select value={filterTactics} onValueChange={setFilterTactics}>
-              <SelectTrigger className="w-[110px]">
-                <SelectValue placeholder="战术" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部战术</SelectItem>
-                {TACTICS.map((t) => (
-                  <SelectItem key={t} value={t}>
-                    {t}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select value={filterCurrency} onValueChange={setFilterCurrency}>
-              <SelectTrigger className="w-[90px]">
-                <SelectValue placeholder="币种" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部币种</SelectItem>
-                {CURRENCIES.map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {c}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
+            {(
+              [
+                ["status", "状态", "全部状态", "w-[110px]", UNIT_STATUSES],
+                ["strategy", "策略", "全部策略", "w-[110px]", STRATEGIES],
+                ["tactics", "战术", "全部战术", "w-[110px]", TACTICS],
+                ["currency", "币种", "全部币种", "w-[96px]", CURRENCIES],
+              ] as const
+            ).map(([key, placeholder, allLabel, width, options]) => (
+              <Select
+                key={key}
+                value={filters[key]}
+                onValueChange={(v) => setFilters((f) => ({ ...f, [key]: v }))}
+              >
+                <SelectTrigger className={width}>
+                  <SelectValue placeholder={placeholder} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{allLabel}</SelectItem>
+                  {options.map((opt) => (
+                    <SelectItem key={opt} value={opt}>
+                      {opt}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ))}
             {activeFilterCount > 0 && (
-              <Button variant="ghost" size="sm" onClick={resetFilters}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  setFilters({ status: "all", strategy: "all", tactics: "all", currency: "all" })
+                }
+              >
                 <X className="mr-1 size-3" />
                 清除 ({activeFilterCount})
               </Button>
@@ -307,8 +243,7 @@ export function CapitalDashboardClient({ units, deploymentRate }: CapitalDashboa
         }
       />
 
-      {/* Summary Stats */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <StatGrid columns={4}>
         <StatCard
           title="CNY 总资产"
           value={formatCurrencyFull(totalAll)}
@@ -327,17 +262,18 @@ export function CapitalDashboardClient({ units, deploymentRate }: CapitalDashboa
           icon={PiggyBank}
           variant="expense"
         />
-        <StatCard title="闲置单位" value={`${idleUnitsCount}个`} icon={Clock} variant="warning" />
-      </div>
+        <StatCard title="闲置单位" value={`${idleUnits.length}个`} icon={Clock} variant="warning" />
+      </StatGrid>
 
-      {/* Currency breakdown */}
       {Object.keys(totalsByCurrency).length > 0 && (
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {Object.entries(totalsByCurrency).map(([currency, amount]) => (
-            <LayerCard key={currency} className="border-l-4 border-l-basalt-primary">
-              <LayerCard.Body className="min-h-0 flex-1 flex items-center justify-between p-3">
-                <span className="text-basalt-muted-foreground text-sm">{currency}</span>
-                <span className="text-basalt-primary font-bold">
+            <LayerCard key={currency}>
+              <LayerCard.Body className="flex items-center justify-between py-3">
+                <span className="font-mono text-basalt-sm text-basalt-muted-foreground">
+                  {currency}
+                </span>
+                <span className="font-display text-basalt-base font-semibold text-basalt-foreground tabular-nums">
                   {currency}{" "}
                   {amount.toLocaleString("zh-CN", {
                     minimumFractionDigits: 2,
@@ -350,23 +286,15 @@ export function CapitalDashboardClient({ units, deploymentRate }: CapitalDashboa
         </div>
       )}
 
-      {/* Distribution Charts */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <DistributionPie
-          title="币种分布"
-          description="CNY 资产配置；其他币种金额单独列示"
-          data={currencyDistribution}
-        />
-        <DistributionPie
-          title="状态分布"
-          description="CNY 按单位状态的配置"
-          data={statusDistribution}
-        />
-        <DistributionPie
-          title="可用性分布"
-          description="CNY 按可用时间的配置"
-          data={availabilityDistribution}
-        />
+        {distributions.map((dist) => (
+          <DistributionPie
+            key={dist.title}
+            title={dist.title}
+            description={dist.description}
+            data={dist.data}
+          />
+        ))}
       </div>
     </div>
   );

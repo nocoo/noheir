@@ -1,11 +1,3 @@
-/**
- * Column 2 of the unit editor: product context, the operation buttons, and
- * the staged (not yet committed) operation cards.
- *
- * Buttons stage rather than execute — nothing is written until the dialog's
- * bottom 保存 (docs/003 § D5). All staging logic lives in unit-commit-plan.ts.
- */
-
 import {
   Button,
   CommandEmpty,
@@ -15,6 +7,7 @@ import {
   CommandList,
   CommandPalette,
   CommandPaletteTrigger,
+  LayerCard,
 } from "@nocoo/basalt";
 import { Input } from "@nocoo/basalt/components/input";
 import { Label } from "@nocoo/basalt/components/label";
@@ -29,25 +22,6 @@ import {
   type StagedOperation,
 } from "@/lib/unit-commit-plan";
 
-interface UnitOperationsPanelProps {
-  unitId: string;
-  /** From the CAS snapshot, never from a page-level prop: the panel must show
-   *  and act on the same product the guard will compare (docs/003 § Decision B). */
-  currentProductId: string | null;
-  /** Fallback name for the current product. The pickable list excludes archived
-   *  products, so a unit still sitting in one would otherwise read as 未关联. */
-  currentProductName?: string | null;
-  units: SerializedUnit[];
-  products: DomainProduct[];
-  operations: StagedOperation[];
-  onStage: (op: StagedOperation) => void;
-  onUnstage: (kind: StagedOperation["kind"]) => void;
-  /** Currently computed available date, used as the date picker default. */
-  currentAvailableDate?: string | null;
-  /** Stored override, if any. Distinct from the computed date. */
-  currentOverride?: string | null;
-}
-
 export function UnitOperationsPanel({
   unitId,
   currentProductId,
@@ -59,25 +33,28 @@ export function UnitOperationsPanel({
   onUnstage,
   currentAvailableDate = null,
   currentOverride = null,
-}: UnitOperationsPanelProps) {
-  const [swapOpen, setSwapOpen] = useState(false);
-  const [switchOpen, setSwitchOpen] = useState(false);
-  const [availOpen, setAvailOpen] = useState(false);
+}: {
+  unitId: string;
+  currentProductId: string | null;
+  currentProductName?: string | null;
+  units: SerializedUnit[];
+  products: DomainProduct[];
+  operations: StagedOperation[];
+  onStage: (op: StagedOperation) => void;
+  onUnstage: (kind: StagedOperation["kind"]) => void;
+  currentAvailableDate?: string | null;
+  currentOverride?: string | null;
+}) {
+  const [panel, setPanel] = useState<"none" | "switch" | "swap" | "avail">("none");
   const [productPickerOpen, setProductPickerOpen] = useState(false);
-  // undefined = nothing picked yet; null = explicitly chose 取消关联.
   const [pendingProductId, setPendingProductId] = useState<string | null | undefined>(undefined);
   const [pnlInput, setPnlInput] = useState("");
-  const [pendingAvailableDate, setPendingAvailableDate] = useState(
-    currentOverride ?? currentAvailableDate ?? "",
-  );
+  const [pendingDate, setPendingDate] = useState(currentOverride ?? currentAvailableDate ?? "");
 
   const stagedSwap = findStagedOperation(operations, "swap_unit_code");
   const stagedSwitch = findStagedOperation(operations, "switch_product");
   const stagedAvail = findStagedOperation(operations, "set_available_date");
-
   const currentProduct = products.find((p) => p.id === currentProductId) ?? null;
-  // Archived products are absent from `products`, so fall back to the name the
-  // unit carries rather than claiming the unit has no product at all.
   const currentLabel = currentProduct?.name ?? (currentProductId ? currentProductName : null);
   const pendingProduct = products.find((p) => p.id === pendingProductId) ?? null;
 
@@ -92,34 +69,33 @@ export function UnitOperationsPanel({
       toProductName: pendingProduct?.name ?? null,
       pnl: pnl === "" ? null : Number(pnl),
     });
-    setSwitchOpen(false);
+    setPanel("none");
     setPendingProductId(undefined);
     setPnlInput("");
   };
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         <SectionTitle icon={<Package className="size-3" />} label="当前产品" />
-        <p className="text-sm">
+        <p className="text-basalt-sm">
           {currentProduct?.name ?? <span className="text-basalt-muted-foreground">未关联产品</span>}
         </p>
         {currentProduct?.channel && (
-          <p className="text-basalt-muted-foreground text-xs">{currentProduct.channel}</p>
+          <p className="text-basalt-xs text-basalt-muted-foreground">{currentProduct.channel}</p>
         )}
       </div>
 
       <div className="space-y-2">
         <SectionTitle icon={<Repeat className="size-3" />} label="操作" />
-
         <div className="flex flex-col gap-1.5">
           <Button
             type="button"
             variant="secondary"
             size="sm"
             className="justify-start"
-            aria-expanded={switchOpen}
-            onClick={() => setSwitchOpen((v) => !v)}
+            aria-expanded={panel === "switch"}
+            onClick={() => setPanel((p) => (p === "switch" ? "none" : "switch"))}
             disabled={stagedSwitch !== undefined}
           >
             <Repeat className="mr-1.5 size-3.5" />
@@ -130,8 +106,8 @@ export function UnitOperationsPanel({
             variant="secondary"
             size="sm"
             className="justify-start"
-            aria-expanded={swapOpen}
-            onClick={() => setSwapOpen((v) => !v)}
+            aria-expanded={panel === "swap"}
+            onClick={() => setPanel((p) => (p === "swap" ? "none" : "swap"))}
             disabled={stagedSwap !== undefined}
           >
             <ArrowLeftRight className="mr-1.5 size-3.5" />
@@ -142,10 +118,10 @@ export function UnitOperationsPanel({
             variant="secondary"
             size="sm"
             className="justify-start"
-            aria-expanded={availOpen}
+            aria-expanded={panel === "avail"}
             onClick={() => {
-              setPendingAvailableDate(currentOverride ?? currentAvailableDate ?? "");
-              setAvailOpen((v) => !v);
+              setPendingDate(currentOverride ?? currentAvailableDate ?? "");
+              setPanel((p) => (p === "avail" ? "none" : "avail"));
             }}
             disabled={stagedAvail !== undefined}
           >
@@ -154,9 +130,9 @@ export function UnitOperationsPanel({
           </Button>
         </div>
 
-        {switchOpen && !stagedSwitch && (
-          <div className="bg-basalt-muted/30 space-y-2 rounded-lg ring-1 ring-basalt-border/80 shadow-basalt-card p-2.5">
-            <Label className="text-xs">新产品</Label>
+        {panel === "switch" && !stagedSwitch && (
+          <LayerCard.Well className="space-y-2">
+            <Label className="text-basalt-xs">新产品</Label>
             <CommandPalette open={productPickerOpen} onOpenChange={setProductPickerOpen}>
               <CommandPaletteTrigger asChild>
                 <Button
@@ -175,9 +151,6 @@ export function UnitOperationsPanel({
               <CommandList>
                 <CommandEmpty>未找到产品</CommandEmpty>
                 <CommandGroup>
-                  {/* Unlinking is only meaningful when a product is linked;
-                          offering it otherwise would stage a null → null no-op
-                          that the server rejects with 400. */}
                   {currentProductId && (
                     <CommandItem
                       value="__none__"
@@ -206,12 +179,9 @@ export function UnitOperationsPanel({
                 </CommandGroup>
               </CommandList>
             </CommandPalette>
-
-            {/* pnl rides the withdraw row, which only exists if there is a
-                product to exit — the server rejects the combination otherwise. */}
             {currentProductId && (
               <div className="space-y-1">
-                <Label htmlFor="switch-pnl" className="text-xs">
+                <Label htmlFor="switch-pnl" className="text-basalt-xs">
                   本次实现损益（可选）
                 </Label>
                 <Input
@@ -224,7 +194,6 @@ export function UnitOperationsPanel({
                 />
               </div>
             )}
-
             <Button
               type="button"
               size="sm"
@@ -234,12 +203,12 @@ export function UnitOperationsPanel({
             >
               确认切换
             </Button>
-          </div>
+          </LayerCard.Well>
         )}
 
-        {swapOpen && !stagedSwap && (
-          <div className="bg-basalt-muted/30 space-y-2 rounded-lg ring-1 ring-basalt-border/80 shadow-basalt-card p-2.5">
-            <Label className="text-xs">与哪个单元对换</Label>
+        {panel === "swap" && !stagedSwap && (
+          <LayerCard.Well className="space-y-2">
+            <Label className="text-basalt-xs">与哪个单元对换</Label>
             <UnitSwapPicker
               units={units}
               currentUnitId={unitId}
@@ -250,15 +219,15 @@ export function UnitOperationsPanel({
                   targetUnitId: target.id,
                   targetUnitCode: target.unitCode,
                 });
-                setSwapOpen(false);
+                setPanel("none");
               }}
             />
-          </div>
+          </LayerCard.Well>
         )}
 
-        {availOpen && !stagedAvail && (
-          <div className="bg-basalt-muted/30 space-y-2 rounded-lg ring-1 ring-basalt-border/80 shadow-basalt-card p-2.5">
-            <p className="text-basalt-muted-foreground text-basalt-sm">
+        {panel === "avail" && !stagedAvail && (
+          <LayerCard.Well className="space-y-2">
+            <p className="text-basalt-xs text-basalt-muted-foreground">
               覆盖自动计算的解锁日，投入流水不变。
               {currentOverride
                 ? ` 当前手动：${currentOverride}`
@@ -266,25 +235,25 @@ export function UnitOperationsPanel({
                   ? ` 当前自动：${currentAvailableDate}`
                   : " 当前无法自动计算。"}
             </p>
-            <Label htmlFor="available-date" className="text-xs">
+            <Label htmlFor="available-date" className="text-basalt-xs">
               可用日期
             </Label>
             <Input
               id="available-date"
               type="date"
-              value={pendingAvailableDate}
-              onChange={(e) => setPendingAvailableDate(e.target.value)}
+              value={pendingDate}
+              onChange={(e) => setPendingDate(e.target.value)}
             />
             <Button
               type="button"
               size="sm"
               className="w-full"
               onClick={() => {
-                if (!pendingAvailableDate) return;
-                onStage({ kind: "set_available_date", availableDate: pendingAvailableDate });
-                setAvailOpen(false);
+                if (!pendingDate) return;
+                onStage({ kind: "set_available_date", availableDate: pendingDate });
+                setPanel("none");
               }}
-              disabled={!pendingAvailableDate || pendingAvailableDate === (currentOverride ?? "")}
+              disabled={!pendingDate || pendingDate === (currentOverride ?? "")}
             >
               确认覆盖
             </Button>
@@ -296,13 +265,13 @@ export function UnitOperationsPanel({
                 className="w-full"
                 onClick={() => {
                   onStage({ kind: "set_available_date", availableDate: null });
-                  setAvailOpen(false);
+                  setPanel("none");
                 }}
               >
                 恢复自动计算
               </Button>
             )}
-          </div>
+          </LayerCard.Well>
         )}
       </div>
 
@@ -313,12 +282,14 @@ export function UnitOperationsPanel({
             {operations.map((op) => (
               <li
                 key={op.kind}
-                className="border-basalt-primary/30 bg-basalt-primary/10 flex items-start gap-2 rounded-md border p-2.5"
+                className="flex items-start gap-2 rounded-basalt-md border border-basalt-primary/30 bg-basalt-primary/10 p-2.5"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium">{describeStagedOperation(op)}</p>
+                  <p className="text-basalt-xs font-medium">{describeStagedOperation(op)}</p>
                   {op.kind === "switch_product" && op.pnl != null && (
-                    <p className="text-basalt-muted-foreground text-basalt-sm">损益 {op.pnl}</p>
+                    <p className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+                      损益 {op.pnl}
+                    </p>
                   )}
                 </div>
                 <Button
