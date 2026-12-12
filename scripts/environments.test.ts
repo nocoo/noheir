@@ -21,6 +21,8 @@ const req = (path: string, body?: unknown, id?: string, origin = LOCAL_ORIGIN) =
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 const ctrl = (body: unknown) => req("/__local/environment", body);
+const js = async (p: Promise<Response | null>) => (await p)!.json();
+const st = async (p: Promise<Response | null>) => (await p)?.status;
 
 test("fixture migrations preserve trigger bodies and SQL text", () => {
   const db = new DatabaseSync(":memory:");
@@ -80,62 +82,58 @@ test("manual E2E is switchable, fresh on reentry; stale requests never retarget"
     production: false,
   });
   try {
-    const started = await (await c.handle(ctrl({ action: "start", mode: "demo" })))!.json();
+    const started = await js(c.handle(ctrl({ action: "start", mode: "demo" })));
     assert.equal(started.mode, "e2e");
     assert.equal(started.locked, false);
     assert.equal(
-      (await c.handle(req("/api/products", { name: "Ephemeral product" }, started.id)))?.status,
+      await st(c.handle(req("/api/products", { name: "Ephemeral product" }, started.id))),
       201,
     );
-    const other = await (await c.handle(ctrl({ action: "start", mode: "e2e" })))!.json();
+    const other = await js(c.handle(ctrl({ action: "start", mode: "e2e" })));
     assert.equal(
-      (await (await c.handle(req("/api/products", undefined, other.id)))!.json()).products.length,
+      (await js(c.handle(req("/api/products", undefined, other.id)))).products.length,
       0,
     );
     const pendingWrite = c.handle(
       req("/api/products", { name: "In-flight old write" }, started.id),
     );
-    const switched = await (await c.handle(
-      ctrl({ action: "switch", instance: started.id, mode: "demo" }),
-    ))!.json();
+    const switched = await js(
+      c.handle(ctrl({ action: "switch", instance: started.id, mode: "demo" })),
+    );
     assert.equal(switched.mode, "demo");
-    assert.equal((await pendingWrite)?.status, 201);
-    const demoProds = await (await c.handle(req("/api/products", undefined, switched.id)))!.json();
+    assert.equal(await st(pendingWrite), 201);
+    const demoProds = await js(c.handle(req("/api/products", undefined, switched.id)));
     assert.equal(
       demoProds.products.some((p: { name: string }) => p.name === "In-flight old write"),
       false,
     );
     assert.equal(
-      (await c.handle(ctrl({ action: "switch", instance: switched.id, mode: "prod" })))?.status,
+      await st(c.handle(ctrl({ action: "switch", instance: switched.id, mode: "prod" }))),
       503,
     );
-    assert.equal((await c.handle(req("/api/products", undefined, switched.id)))?.status, 200);
+    assert.equal(await st(c.handle(req("/api/products", undefined, switched.id))), 200);
     assert.equal(
-      (await c.handle(req("/api/products", { name: "Stale write" }, started.id)))?.status,
+      await st(c.handle(req("/api/products", { name: "Stale write" }, started.id))),
       410,
     );
-    const reentry = await (await c.handle(
-      ctrl({ action: "switch", instance: switched.id, mode: "e2e" }),
-    ))!.json();
+    const reentry = await js(
+      c.handle(ctrl({ action: "switch", instance: switched.id, mode: "e2e" })),
+    );
     assert.notEqual(reentry.id, started.id);
     assert.equal(
-      (await (await c.handle(req("/api/products", undefined, reentry.id)))!.json()).products.length,
+      (await js(c.handle(req("/api/products", undefined, reentry.id)))).products.length,
       0,
     );
     assert.equal(
-      (
-        await c.handle(
-          ctrl({ action: "switch", instance: reentry.id, mode: "https://example.com" }),
-        )
-      )?.status,
+      await st(
+        c.handle(ctrl({ action: "switch", instance: reentry.id, mode: "https://example.com" })),
+      ),
       400,
     );
     assert.equal(
-      (
-        await c.handle(
-          req("/api/products", { name: "Cross origin" }, reentry.id, "https://example.com"),
-        )
-      )?.status,
+      await st(
+        c.handle(req("/api/products", { name: "Cross origin" }, reentry.id, "https://example.com")),
+      ),
       403,
     );
   } finally {
@@ -147,9 +145,9 @@ test("manual E2E is switchable, fresh on reentry; stale requests never retarget"
 test("remembered manual E2E starts fresh; automated E2E enforces lock and hides in CI", async () => {
   const manual = await createEnvironmentController({ origin: LOCAL_ORIGIN });
   try {
-    const selected = await (await manual.handle(
-      ctrl({ action: "start", mode: "e2e", instance: "expired" }),
-    ))!.json();
+    const selected = await js(
+      manual.handle(ctrl({ action: "start", mode: "e2e", instance: "expired" })),
+    );
     assert.equal(selected.mode, "e2e");
     assert.equal(selected.locked, false);
   } finally {
@@ -158,25 +156,25 @@ test("remembered manual E2E starts fresh; automated E2E enforces lock and hides 
   for (const ci of [false, true]) {
     const c = await createEnvironmentController({ origin: LOCAL_ORIGIN, automated: true, ci });
     try {
-      const started = await (await c.handle(ctrl({ action: "start" })))!.json();
-      assert.equal(started.mode, "e2e");
-      assert.equal(started.locked, true);
-      assert.equal(started.visible, !ci);
+      const started = await js(c.handle(ctrl({ action: "start" })));
+      assert.deepEqual([started.mode, started.locked, started.visible], ["e2e", true, !ci]);
       assert.equal(
-        (await c.handle(ctrl({ action: "switch", instance: started.id, mode: "prod" })))?.status,
+        await st(c.handle(ctrl({ action: "switch", instance: started.id, mode: "prod" }))),
         409,
       );
-      assert.equal((await c.handle(ctrl({ action: "start", mode: "demo" })))?.status, 409);
-      assert.equal((await c.handle(req("/api/auth/me")))?.status, 401);
+      assert.equal(await st(c.handle(ctrl({ action: "start", mode: "demo" }))), 409);
+      assert.equal(await st(c.handle(req("/api/auth/me"))), 401);
       const f = c.lockedFixture!;
-      for (const k of ["expired", "issuer", "audience"]) {
+      for (const [k, code] of [
+        ["expired", 401],
+        ["issuer", 401],
+        ["audience", 401],
+        [TEST_USERS[0]!, 200],
+      ] as const) {
         const r = req("/api/auth/me");
         r.headers.set("Cf-Access-Jwt-Assertion", f.tokens[k]!);
-        assert.equal((await c.handle(r))?.status, 401);
+        assert.equal(await st(c.handle(r)), code);
       }
-      const ok = req("/api/auth/me");
-      ok.headers.set("Cf-Access-Jwt-Assertion", f.tokens[TEST_USERS[0]!]!);
-      assert.equal((await c.handle(ok))?.status, 200);
     } finally {
       await c.close();
     }

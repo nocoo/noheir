@@ -5,44 +5,17 @@ export const CATALOG_VERSION = 3;
 export const DEMO_ANCHOR = "2026-09-28T12:00:00+08:00";
 export const fixtureId = (n: number) => `d0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-const STRATEGIES = [
-  "远期理财",
-  "美元资产",
-  "36存单",
-  "长期理财",
-  "短期理财",
-  "中期理财",
-  "进攻计划",
-  "麻麻理财",
-];
-const TACTICS = [
-  "养老年金",
-  "个人养老金",
-  "定期存款",
-  "理财产品",
-  "现金产品",
-  "债券基金",
-  "偏股基金",
-  "稳健理财",
-  "增额寿险",
-  "货币基金",
-  "混债基金",
-  "现金管理",
-];
-const NAMES = [
-  "松林养老年金",
-  "晨光养老金",
-  "海岸三年存单",
-  "远山稳健组合",
-  "溪流现金管理",
-  "青禾债券篮子",
-  "星河成长基金",
-  "晴空稳健精选",
-  "长青保障计划",
-  "晨露货币组合",
-  "银杏混合债券",
-  "潮汐循环理财",
-];
+const STRATEGIES = "远期理财,美元资产,36存单,长期理财,短期理财,中期理财,进攻计划,麻麻理财".split(
+  ",",
+);
+const TACTICS =
+  "养老年金,个人养老金,定期存款,理财产品,现金产品,债券基金,偏股基金,稳健理财,增额寿险,货币基金,混债基金,现金管理".split(
+    ",",
+  );
+const NAMES =
+  "松林养老年金,晨光养老金,海岸三年存单,远山稳健组合,溪流现金管理,青禾债券篮子,星河成长基金,晴空稳健精选,长青保障计划,晨露货币组合,银杏混合债券,潮汐循环理财".split(
+    ",",
+  );
 
 export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFixture>>) {
   await fixture.assertMarker();
@@ -68,6 +41,7 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
   for (const year of [2024, 2025, 2026]) {
     for (let month = 1; month <= (year === 2026 ? 9 : 12); month++) {
       const date = `${year}-${String(month).padStart(2, "0")}-15`;
+      const ymd = { user_id: owner, date, year, month, day: 15, currency: "CNY" };
       const rows = [
         [
           "income",
@@ -100,12 +74,8 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
       ] of rows.entries()) {
         const unmapped = year === 2026 && month === 9 && index === 6;
         insert("transactions", {
+          ...ymd,
           id: fixtureId(year * 10000 + month * 100 + index),
-          user_id: owner,
-          date,
-          year,
-          month,
-          day: 15,
           type,
           primary_category: primary,
           secondary_category: unmapped ? null : secondary,
@@ -113,30 +83,23 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
           tertiary_category: tertiary,
           amount_cents: amount,
           account,
-          currency: "CNY",
           tags: JSON.stringify([tag, "合成演示"]),
           note: `${tertiary} · 合成数据，不对应真实财务记录`,
         });
       }
-      for (const [i, account] of ["工资账户", "日常钱包"].entries()) {
+      for (const [i, account] of ["工资账户", "日常钱包"].entries())
         insert("transfers", {
+          ...ymd,
           id: fixtureId(year * 10000 + month * 100 + 50 + i),
-          user_id: owner,
-          date,
-          year,
-          month,
-          day: 15,
           account,
           primary_category: "账户调拨",
           secondary_category: "转账",
           transaction_type: i ? "转入" : "转出",
           inflow_amount_cents: i ? 250000 : 0,
           outflow_amount_cents: i ? 0 : 250000,
-          currency: "CNY",
           tags: '["合成演示"]',
           note: "日常预算调拨",
         });
-      }
     }
   }
   for (let i = 0; i < NAMES.length; i++) {

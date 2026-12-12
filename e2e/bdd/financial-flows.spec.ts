@@ -17,41 +17,24 @@ test.beforeAll(async ({ request }) => {
     currency: "CNY",
     tags: "[]",
   };
+  const mkTx = (year: number, type: string, amountCents: number, note: string) => ({
+    ...base,
+    date: `${year}-06-15`,
+    year,
+    month: 6,
+    day: 15,
+    type,
+    amountCents,
+    note,
+  });
   const seedResponse = await request.post(`${ORIGIN}/api/data/import`, {
     headers,
     data: {
       transfers: [],
       transactions: [
-        {
-          ...base,
-          date: "2025-06-15",
-          year: 2025,
-          month: 6,
-          day: 15,
-          type: "income",
-          amountCents: 50000,
-          note: "salary-fixture",
-        },
-        {
-          ...base,
-          date: "2025-06-15",
-          year: 2025,
-          month: 6,
-          day: 15,
-          type: "expense",
-          amountCents: 3500,
-          note: "food-fixture",
-        },
-        {
-          ...base,
-          date: "2024-06-15",
-          year: 2024,
-          month: 6,
-          day: 15,
-          type: "income",
-          amountCents: 25000,
-          note: "prior-year-fixture",
-        },
+        mkTx(2025, "income", 50000, "salary-fixture"),
+        mkTx(2025, "expense", 3500, "food-fixture"),
+        mkTx(2024, "income", 25000, "prior-year-fixture"),
       ],
     },
   });

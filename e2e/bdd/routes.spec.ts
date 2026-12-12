@@ -11,40 +11,10 @@ test.beforeEach(async ({ page }) => {
   await page.setExtraHTTPHeaders({ "Cf-Access-Jwt-Assertion": token });
 });
 
-const routes = [
-  "/",
-  "/account",
-  "/account-detail",
-  "/account-types",
-  "/analyses",
-  "/api-keys",
-  "/balance-anchors",
-  "/capital-dashboard",
-  "/capital-decisions",
-  "/capital-logs",
-  "/category-settings",
-  "/compare",
-  "/expense",
-  "/financial-health",
-  "/flow",
-  "/freedom",
-  "/funds",
-  "/import",
-  "/income",
-  "/liquidity",
-  "/login",
-  "/manage",
-  "/plan/calendar",
-  "/plan/categories",
-  "/privacy",
-  "/products",
-  "/quality",
-  "/savings",
-  "/settings",
-  "/strategy",
-  "/terms",
-  "/warehouse",
-];
+const routes =
+  "/ /account /account-detail /account-types /analyses /api-keys /balance-anchors /capital-dashboard /capital-decisions /capital-logs /category-settings /compare /expense /financial-health /flow /freedom /funds /import /income /liquidity /login /manage /plan/calendar /plan/categories /privacy /products /quality /savings /settings /strategy /terms /warehouse".split(
+    " ",
+  );
 
 test("all financial routes render without runtime or API failures", async ({ page }) => {
   const failures: string[] = [];

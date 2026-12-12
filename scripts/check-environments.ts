@@ -58,6 +58,18 @@ try {
       : {}),
   });
   const page = await context.newPage();
+  const radio = (
+    target: import("@playwright/test").Page | import("@playwright/test").Locator,
+    name: string,
+  ) => target.getByRole("radio", { name, exact: true });
+  const expectOn = (target: import("@playwright/test").Page, name: string) =>
+    expect(radio(target, name)).toHaveAttribute("data-state", "on");
+  const getInst = () => page.evaluate(() => sessionStorage.getItem("noheir:environment-instance"));
+  const getMode = (p = page) => p.evaluate(() => localStorage.getItem("noheir:environment-mode"));
+  const openDrawer = async () => {
+    await page.getByRole("button", { name: "打开导航", exact: true }).click();
+    return page.locator('[data-slot="sidebar-drawer"]');
+  };
   await page.clock.setFixedTime(new Date(DEMO_ANCHOR));
   if (!capture) {
     await page.addInitScript(() => {
@@ -65,53 +77,35 @@ try {
         localStorage.setItem("noheir:environment-mode", "e2e");
     });
     await page.goto(origin);
-    await expect(page.getByRole("radio", { name: "E2E", exact: true })).toHaveAttribute(
-      "data-state",
-      "on",
-    );
+    await expectOn(page, "E2E");
     await page.setViewportSize({ width: 390, height: 844 });
     const unexpectedConfirmations: string[] = [];
-    const rejectUnexpectedConfirmation = async (dialog: import("@playwright/test").Dialog) => {
+    const rejectDialog = async (dialog: import("@playwright/test").Dialog) => {
       unexpectedConfirmations.push(dialog.message());
       await dialog.dismiss();
     };
-    page.on("dialog", rejectUnexpectedConfirmation);
+    page.on("dialog", rejectDialog);
     for (const mode of ["Demo", "E2E"]) {
-      await page.getByRole("button", { name: "打开导航", exact: true }).click();
-      const drawer = page.locator('[data-slot="sidebar-drawer"]');
-      await expect(drawer.getByRole("radio", { name: mode, exact: true })).toBeEnabled();
-      await Promise.all([
-        page.waitForNavigation(),
-        drawer.getByRole("radio", { name: mode, exact: true }).click(),
-      ]);
-      assert.equal(
-        await page.evaluate(() => localStorage.getItem("noheir:environment-mode")),
-        mode.toLowerCase(),
-      );
+      const drawer = await openDrawer();
+      await expect(radio(drawer, mode)).toBeEnabled();
+      await Promise.all([page.waitForNavigation(), radio(drawer, mode).click()]);
+      assert.equal(await getMode(), mode.toLowerCase());
     }
-    page.off("dialog", rejectUnexpectedConfirmation);
+    page.off("dialog", rejectDialog);
     assert.deepEqual(unexpectedConfirmations, []);
     await page.setViewportSize({ width: 1440, height: 1000 });
-    const original = await page.evaluate(() =>
-      sessionStorage.getItem("noheir:environment-instance"),
-    );
+    const original = await getInst();
     await page.goto(`${origin}/api-keys`);
     const input = page.getByLabel("密钥名称", { exact: true });
     await input.fill("synthetic-unsaved-label");
-    page.once("dialog", (dialog) => dialog.dismiss());
-    await page.getByRole("radio", { name: "Demo", exact: true }).click();
-    assert.equal(
-      await page.evaluate(() => sessionStorage.getItem("noheir:environment-instance")),
-      original,
-    );
-    assert.equal(await page.evaluate(() => localStorage.getItem("noheir:environment-mode")), "e2e");
+    page.once("dialog", (d) => d.dismiss());
+    await radio(page, "Demo").click();
+    assert.equal(await getInst(), original);
+    assert.equal(await getMode(), "e2e");
     await expect(input).toHaveValue("synthetic-unsaved-label");
-    page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("radio", { name: "Demo", exact: true }).click();
-    await expect(page.getByRole("radio", { name: "Demo", exact: true })).toHaveAttribute(
-      "data-state",
-      "on",
-    );
+    page.once("dialog", (d) => d.accept());
+    await radio(page, "Demo").click();
+    await expectOn(page, "Demo");
     await expect(page).toHaveURL(`${origin}/`);
     assert.equal(
       (
@@ -121,61 +115,31 @@ try {
       ).status(),
       410,
     );
-    const demoId = await page.evaluate(() => sessionStorage.getItem("noheir:environment-instance"));
+    const demoId = await getInst();
     await page.evaluate(() => localStorage.setItem("noheir:environment-mode", "prod"));
-    await expect(page.getByRole("radio", { name: "Demo", exact: true })).toHaveAttribute(
-      "data-state",
-      "on",
-    );
-    assert.equal(
-      await page.evaluate(() => sessionStorage.getItem("noheir:environment-instance")),
-      demoId,
-    );
-    await page.getByRole("radio", { name: "E2E", exact: true }).click();
-    await expect(page.getByRole("radio", { name: "E2E", exact: true })).toHaveAttribute(
-      "data-state",
-      "on",
-    );
-    assert.notEqual(
-      await page.evaluate(() => sessionStorage.getItem("noheir:environment-instance")),
-      original,
-    );
-    await page.getByRole("radio", { name: "Demo", exact: true }).click();
-    await expect(page.getByRole("radio", { name: "Demo", exact: true })).toHaveAttribute(
-      "data-state",
-      "on",
-    );
+    await expectOn(page, "Demo");
+    assert.equal(await getInst(), demoId);
+    await radio(page, "E2E").click();
+    await expectOn(page, "E2E");
+    assert.notEqual(await getInst(), original);
+    await radio(page, "Demo").click();
+    await expectOn(page, "Demo");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${origin}/api-keys`);
     await page.getByLabel("密钥名称", { exact: true }).fill("mobile-unsaved-label");
-    const mobileInstance = await page.evaluate(() =>
-      sessionStorage.getItem("noheir:environment-instance"),
-    );
-    await page.getByRole("button", { name: "打开导航", exact: true }).click();
-    const mobileDrawer = page.locator('[data-slot="sidebar-drawer"]');
+    const mobileInstance = await getInst();
+    const mobileDrawer = await openDrawer();
     const declined = page.waitForEvent("dialog");
-    page.once("dialog", (dialog) => dialog.dismiss());
-    await mobileDrawer.getByRole("radio", { name: "E2E", exact: true }).click();
+    page.once("dialog", (d) => d.dismiss());
+    await radio(mobileDrawer, "E2E").click();
     assert.equal((await declined).message(), "丢弃未保存的修改并切换环境？");
-    assert.equal(
-      await page.evaluate(() => sessionStorage.getItem("noheir:environment-instance")),
-      mobileInstance,
-    );
+    assert.equal(await getInst(), mobileInstance);
     await expect(page.getByLabel("密钥名称", { exact: true })).toHaveValue("mobile-unsaved-label");
-    page.once("dialog", (dialog) => dialog.accept());
-    await Promise.all([
-      page.waitForNavigation(),
-      mobileDrawer.getByRole("radio", { name: "E2E", exact: true }).click(),
-    ]);
-    assert.notEqual(
-      await page.evaluate(() => sessionStorage.getItem("noheir:environment-instance")),
-      mobileInstance,
-    );
-    await page.getByRole("button", { name: "打开导航", exact: true }).click();
-    await Promise.all([
-      page.waitForNavigation(),
-      mobileDrawer.getByRole("radio", { name: "Demo", exact: true }).click(),
-    ]);
+    page.once("dialog", (d) => d.accept());
+    await Promise.all([page.waitForNavigation(), radio(mobileDrawer, "E2E").click()]);
+    assert.notEqual(await getInst(), mobileInstance);
+    await openDrawer();
+    await Promise.all([page.waitForNavigation(), radio(mobileDrawer, "Demo").click()]);
     await page.setViewportSize({ width: 1440, height: 1000 });
     console.log(
       "交互验证通过：移动端无草稿切换、桌面与移动端取消/确认草稿、旧实例 410、重新进入、偏好不热切换。",
@@ -184,10 +148,7 @@ try {
     await page.addInitScript(() => localStorage.setItem("noheir:environment-mode", "prod"));
     await page.goto(origin);
     await expect(page.locator('[aria-label="环境"]')).toHaveCount(0);
-    assert.equal(
-      await page.evaluate(() => localStorage.getItem("noheir:environment-mode")),
-      "prod",
-    );
+    assert.equal(await getMode(), "prod");
   }
   const notFoundPath = "/__environment-unknown-route";
   const routes = [...readFileSync("src/routes.tsx", "utf8").matchAll(/path: "([^"]+)"/g)].flatMap(
