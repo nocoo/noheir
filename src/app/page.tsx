@@ -25,7 +25,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ChartCard } from "@/components/shared/chart-card";
 import { LabelBadge } from "@/components/shared/colored-badge";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/ui-primitives";
@@ -126,7 +125,15 @@ export default function OverviewPage() {
         />
       </StatGrid>
 
-      <ChartCard title="收支趋势对比" icon={TrendingUp} className="col-span-full">
+      <SectionCard
+        title={
+          <>
+            <TrendingUp className="size-4 text-basalt-primary" />
+            收支趋势对比
+          </>
+        }
+        className="col-span-full"
+      >
         <div className="h-[400px]">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={displayData}>
@@ -256,7 +263,7 @@ export default function OverviewPage() {
             </ComposedChart>
           </ResponsiveContainer>
         </div>
-      </ChartCard>
+      </SectionCard>
 
       {recent.length === 0 ? (
         <LayerCard>

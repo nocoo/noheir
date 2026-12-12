@@ -4,7 +4,7 @@ import type {
   PrimaryCategoryGroup,
   SecondaryCategory,
   TertiaryCategory,
-} from "@/components/shared";
+} from "@/components/shared/transaction-charts";
 import type { DomainTransaction } from "@/domain/types";
 
 const THRESHOLD = 5;

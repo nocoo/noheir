@@ -13,13 +13,12 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@nocoo/basalt/components/tooltip";
-import { Suspense, useEffect, useId, useMemo, useRef } from "react";
+import { Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Outlet, useLoaderData, useLocation } from "react-router";
 import { EnvironmentSwitch } from "@/components/environment-switch";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ALL_NAV_ITEMS, isNavItemActive, NAV_GROUPS } from "@/lib/navigation";
 import { GlobalYearSelector } from "./global-year-selector";
-import { MobileNavProvider, useMobileNav } from "./mobile-nav-context";
 import { PersistedSidebarProvider, Sidebar } from "./sidebar";
 import { ThemeToggle } from "./theme-toggle";
 import { YearProvider } from "./year-context";
@@ -57,19 +56,16 @@ function buildBreadcrumbs(pathname: string): { label: string; href?: string }[] 
 
 function AppShellInner() {
   const isMobile = useIsMobile();
-  const { mobileOpen, setMobileOpen } = useMobileNav();
+  const [mobileOpen, setMobileOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const drawerId = useId();
   const { pathname } = useLocation();
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: close drawer on route change
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [pathname, setMobileOpen]);
-
+  // biome-ignore lint/correctness/useExhaustiveDependencies: close drawer when route changes
+  useEffect(() => setMobileOpen(false), [pathname]);
   useEffect(() => {
     if (!isMobile) setMobileOpen(false);
-  }, [isMobile, setMobileOpen]);
+  }, [isMobile]);
 
   const breadcrumbs = useMemo(
     () => [{ label: "首页", href: "/" }, ...buildBreadcrumbs(pathname)],
@@ -80,14 +76,7 @@ function AppShellInner() {
     <TooltipProvider delayDuration={150}>
       <BasaltAppShell layout="workspace">
         <AppSkipLink>跳到主要内容</AppSkipLink>
-
-        {!isMobile && (
-          <PersistedSidebarProvider>
-            <Sidebar ariaLabel="主导航" />
-          </PersistedSidebarProvider>
-        )}
-
-        {isMobile && (
+        {isMobile ? (
           <SidebarDrawer
             id={drawerId}
             open={mobileOpen}
@@ -103,8 +92,11 @@ function AppShellInner() {
               onDismiss={() => setMobileOpen(false)}
             />
           </SidebarDrawer>
+        ) : (
+          <PersistedSidebarProvider>
+            <Sidebar ariaLabel="主导航" />
+          </PersistedSidebarProvider>
         )}
-
         <AppMain>
           <AppHeader
             leading={
@@ -149,7 +141,6 @@ function AppShellInner() {
               </>
             }
           />
-
           <div className="flex min-h-0 min-w-0 flex-1 flex-col px-basalt-space-lg pb-basalt-space-lg md:px-basalt-layout-sm md:pb-basalt-layout-sm">
             <ContentIsland>
               <div key={pathname} className="animate-route-enter">
@@ -166,12 +157,9 @@ function AppShellInner() {
 }
 
 export function AppShell() {
-  const years = useLoaderData<number[]>();
   return (
-    <MobileNavProvider>
-      <YearProvider years={years}>
-        <AppShellInner />
-      </YearProvider>
-    </MobileNavProvider>
+    <YearProvider years={useLoaderData<number[]>()}>
+      <AppShellInner />
+    </YearProvider>
   );
 }

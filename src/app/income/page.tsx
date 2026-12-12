@@ -4,14 +4,14 @@ import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { StatGrid } from "@nocoo/basalt/components/stat-card";
 import { Calendar, TrendingDown, TrendingUp, Wallet } from "@nocoo/basalt/icons";
 import { useLoaderData } from "react-router";
+import { StatCard } from "@/components/shared/stat-card";
 import {
   AccountDistributionChart,
   CategoryDetailList,
   CategoryDistributionChart,
   MonthlyTrendChart,
   TopTransactionsTable,
-} from "@/components/shared";
-import { StatCard } from "@/components/shared/stat-card";
+} from "@/components/shared/transaction-charts";
 import {
   buildAverageMonthly,
   buildFilteredTransactions,
