@@ -146,12 +146,9 @@ function CategoryGroupCard({
   const [open, setOpen] = useState(false);
   return (
     <SectionCard
-      title={
-        <>
-          <Icon className={`size-5 ${accentClass}`} />
-          {title}
-        </>
-      }
+      icon={Icon}
+      iconClassName={`size-5 ${accentClass}`}
+      title={title}
       description={description}
       bodyClassName="space-y-4"
     >

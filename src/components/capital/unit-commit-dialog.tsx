@@ -1,5 +1,4 @@
 import { DialogDescription, DialogHeader, DialogTitle } from "@nocoo/basalt/components/dialog";
-import { Input } from "@nocoo/basalt/components/input";
 import { Separator } from "@nocoo/basalt/components/separator";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
@@ -8,7 +7,13 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import { commitUnit, listUnitContributionLogs } from "@/app/actions";
 import { UnitLogTimeline } from "@/components/capital/unit-log-timeline";
 import { UnitOperationsPanel } from "@/components/capital/unit-operations-panel";
-import { Field, FormActions, SectionTitle, SelectField } from "@/components/shared/ui-primitives";
+import {
+  Field,
+  FormActions,
+  InputField,
+  SectionTitle,
+  SelectField,
+} from "@/components/shared/ui-primitives";
 import type {
   DomainContributionLog,
   DomainProduct,
@@ -282,33 +287,25 @@ export function UnitCommitDialog({
           <div className="grid items-stretch gap-6 lg:grid-cols-3">
             <div className="space-y-3.5">
               <SectionTitle icon={<Info className="size-3" />} label="基础信息" />
-              <Field
+              <InputField
+                id="unitCode"
                 label="编号"
-                htmlFor="unitCode"
                 hint={codeLocked ? "已暂存番号对换，编号不可手改" : undefined}
-              >
-                <Input
-                  id="unitCode"
-                  value={form.unitCode}
-                  onChange={(e) => set("unitCode", e.target.value)}
-                  disabled={codeLocked}
-                />
-              </Field>
-              <Field
+                value={form.unitCode}
+                onChange={(v) => set("unitCode", v)}
+                disabled={codeLocked}
+              />
+              <InputField
+                id="amount"
                 label="金额"
-                htmlFor="amount"
                 hint={amountLocked ? "已暂存产品切换，金额不可同时改" : undefined}
-              >
-                <Input
-                  id="amount"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={form.amount}
-                  onChange={(e) => set("amount", e.target.value)}
-                  disabled={amountLocked}
-                />
-              </Field>
+                type="number"
+                step="0.01"
+                min="0"
+                value={form.amount}
+                onChange={(v) => set("amount", v)}
+                disabled={amountLocked}
+              />
               <div className="grid grid-cols-2 gap-3">
                 <SelectField
                   label="币种"
@@ -325,28 +322,28 @@ export function UnitCommitDialog({
                   onChange={(v) => set("status", v)}
                 />
               </div>
-              <SelectField
-                label="策略"
-                ariaLabel="策略"
-                value={form.strategy}
-                options={STRATEGIES}
-                onChange={(v) => set("strategy", v)}
-              />
-              <SelectField
-                label="战术"
-                ariaLabel="战术"
-                value={form.tactics}
-                options={TACTICS}
-                onChange={(v) => set("tactics", v)}
-              />
-              <Field label="开始日期" htmlFor="startDate">
-                <Input
-                  id="startDate"
-                  type="date"
-                  value={form.startDate}
-                  onChange={(e) => set("startDate", e.target.value)}
+              {(
+                [
+                  ["strategy", "策略", STRATEGIES],
+                  ["tactics", "战术", TACTICS],
+                ] as const
+              ).map(([k, label, options]) => (
+                <SelectField
+                  key={k}
+                  label={label}
+                  ariaLabel={label}
+                  value={form[k]}
+                  options={options}
+                  onChange={(v) => set(k, v)}
                 />
-              </Field>
+              ))}
+              <InputField
+                id="startDate"
+                label="开始日期"
+                type="date"
+                value={form.startDate}
+                onChange={(v) => set("startDate", v)}
+              />
               <Field label="单元备注" htmlFor="unitNote">
                 <Textarea
                   id="unitNote"
@@ -397,22 +394,22 @@ export function UnitCommitDialog({
           <Separator />
 
           <div className="flex flex-col gap-3 sm:flex-row">
-            <Field label="本次变更备注" htmlFor="commitNote" className="flex-1">
-              <Input
-                id="commitNote"
-                value={commitNote}
-                onChange={(e) => setCommitNote(e.target.value)}
-                placeholder="为什么做这次变更（会写入日志）"
-              />
-            </Field>
-            <Field label="操作日期" htmlFor="operationDate" className="w-full sm:w-44">
-              <Input
-                id="operationDate"
-                type="date"
-                value={operationDate}
-                onChange={(e) => setOperationDate(e.target.value)}
-              />
-            </Field>
+            <InputField
+              id="commitNote"
+              label="本次变更备注"
+              className="flex-1"
+              value={commitNote}
+              onChange={setCommitNote}
+              placeholder="为什么做这次变更（会写入日志）"
+            />
+            <InputField
+              id="operationDate"
+              label="操作日期"
+              type="date"
+              className="w-full sm:w-44"
+              value={operationDate}
+              onChange={setOperationDate}
+            />
           </div>
         </fieldset>
 

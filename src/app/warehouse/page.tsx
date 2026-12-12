@@ -229,59 +229,51 @@ export default function WarehousePage() {
     return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [filtered, filters.groupBy]);
 
-  const badgeRows: Array<{
-    key: ToggleKey;
-    icon: ReactNode;
-    label: string;
-    items: readonly string[];
-    render: (v: string) => ReactNode;
-  }> = [
-    {
-      key: "status",
-      icon: <Flag className="size-3.5" />,
-      label: "状态",
-      items: UNIT_STATUSES,
-      render: (v) => <StatusBadge status={v} />,
-    },
-    {
-      key: "strategy",
-      icon: <Compass className="size-3.5" />,
-      label: "策略",
-      items: STRATEGIES,
-      render: (v) => <StrategyBadge strategy={v} />,
-    },
-    {
-      key: "tactics",
-      icon: <Target className="size-3.5" />,
-      label: "战术",
-      items: TACTICS,
-      render: (v) => <TacticsBadge tactics={v} />,
-    },
-    ...(channels.length > 0
-      ? [
-          {
-            key: "channel" as const,
-            icon: <Building2 className="size-3.5" />,
-            label: "渠道",
-            items: channels,
-            render: (v: string) => <ChannelBadge channel={v} />,
-          },
-        ]
-      : []),
-    ...(productNames.length > 0
-      ? [
-          {
-            key: "product" as const,
-            icon: <Package className="size-3.5" />,
-            label: "产品",
-            items: productNames,
-            render: (v: string) => (
-              <ProductBadge productName={v} category={categoryByName.get(v)} />
-            ),
-          },
-        ]
-      : []),
-  ];
+  const badgeRows = (
+    [
+      {
+        key: "status",
+        icon: <Flag className="size-3.5" />,
+        label: "状态",
+        items: UNIT_STATUSES,
+        render: (v: string) => <StatusBadge status={v} />,
+      },
+      {
+        key: "strategy",
+        icon: <Compass className="size-3.5" />,
+        label: "策略",
+        items: STRATEGIES,
+        render: (v: string) => <StrategyBadge strategy={v} />,
+      },
+      {
+        key: "tactics",
+        icon: <Target className="size-3.5" />,
+        label: "战术",
+        items: TACTICS,
+        render: (v: string) => <TacticsBadge tactics={v} />,
+      },
+      {
+        key: "channel",
+        icon: <Building2 className="size-3.5" />,
+        label: "渠道",
+        items: channels,
+        render: (v: string) => <ChannelBadge channel={v} />,
+      },
+      {
+        key: "product",
+        icon: <Package className="size-3.5" />,
+        label: "产品",
+        items: productNames,
+        render: (v: string) => <ProductBadge productName={v} category={categoryByName.get(v)} />,
+      },
+    ] as Array<{
+      key: ToggleKey;
+      icon: ReactNode;
+      label: string;
+      items: readonly string[];
+      render: (v: string) => ReactNode;
+    }>
+  ).filter((r) => r.items.length > 0);
 
   return (
     <div className="space-y-4">

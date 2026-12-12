@@ -9,6 +9,7 @@ import {
   CommandPaletteTrigger,
   CommandSeparator,
   DialogClose,
+  Field,
   Label,
   LayerCard,
 } from "@nocoo/basalt";
@@ -30,12 +31,61 @@ import {
   TableSortableHeader,
 } from "@nocoo/basalt/components/table";
 import { toast } from "@nocoo/basalt/components/toast";
-import { Check, ChevronsUpDown, Filter, Plus, Search, XIcon } from "@nocoo/basalt/icons";
-import { type ComponentType, type ReactNode, useState, useTransition } from "react";
+import { Check, ChevronsUpDown, Filter, Plus, Search, X, XIcon } from "@nocoo/basalt/icons";
+import {
+  type ComponentProps,
+  type ComponentType,
+  type ReactNode,
+  useState,
+  useTransition,
+} from "react";
 import { CHART_TOKENS } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 
-export { Field } from "@nocoo/basalt";
+export { Field };
+
+export function InputField({
+  label,
+  id,
+  value,
+  onChange,
+  hint,
+  error,
+  required,
+  className,
+  inputClassName,
+  ...rest
+}: {
+  label: string;
+  id?: string;
+  value: string;
+  onChange: (value: string) => void;
+  hint?: string | undefined;
+  error?: string | null | undefined;
+  required?: boolean;
+  className?: string;
+  inputClassName?: string;
+} & Omit<ComponentProps<typeof Input>, "id" | "value" | "onChange" | "required" | "className">) {
+  return (
+    <Field
+      label={label}
+      {...(id ? { htmlFor: id } : {})}
+      {...(hint ? { hint } : {})}
+      {...(error !== undefined ? { error: error ?? null } : {})}
+      {...(required ? { required } : {})}
+      {...(className ? { className } : {})}
+    >
+      <Input
+        {...(id ? { id } : {})}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        {...(required ? { required } : {})}
+        {...(inputClassName ? { className: inputClassName } : {})}
+        {...rest}
+      />
+    </Field>
+  );
+}
 
 export function useSort<T extends string>(col: T, dir: "asc" | "desc" = "asc") {
   const [sort, setSort] = useState<{ col: T; dir: "asc" | "desc" }>({ col, dir });
@@ -179,12 +229,63 @@ export function ModalClose() {
   );
 }
 
-export function TableHeads({ cols }: { cols: readonly (string | readonly [string, string])[] }) {
+export function FilterCard({
+  onReset,
+  gridClassName,
+  children,
+}: {
+  onReset: () => void;
+  gridClassName: string;
+  children: ReactNode;
+}) {
+  return (
+    <LayerCard>
+      <LayerCard.Body className="space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="text-basalt-sm font-medium text-basalt-foreground">筛选条件</span>
+          <Button variant="ghost" size="sm" onClick={onReset}>
+            <X className="mr-1 size-3.5" />
+            重置
+          </Button>
+        </div>
+        <div className={cn("grid gap-3", gridClassName)}>{children}</div>
+      </LayerCard.Body>
+    </LayerCard>
+  );
+}
+
+export type SortColSpec<T extends string> =
+  | string
+  | readonly [string, string]
+  | { col: T; label: string; className?: string; alignEnd?: boolean };
+
+export function TableHeads<T extends string = never>({
+  cols,
+  sort,
+  onToggle,
+}: {
+  cols: readonly SortColSpec<T>[];
+  sort?: { col: T; dir: "asc" | "desc" };
+  onToggle?: (col: T) => void;
+}) {
   return (
     <TableHeader>
       <TableRow>
         {cols.map((c) => {
-          const [label, cls] = typeof c === "string" ? [c, undefined] : c;
+          if (typeof c === "object" && !Array.isArray(c) && "col" in c && sort && onToggle)
+            return (
+              <SortHead
+                key={c.col}
+                col={c.col}
+                label={c.label}
+                sort={sort}
+                onToggle={onToggle}
+                {...(c.className ? { className: c.className } : {})}
+                {...(c.alignEnd ? { alignEnd: true } : {})}
+              />
+            );
+          const [label, cls] =
+            typeof c === "string" ? [c, undefined] : (c as readonly [string, string]);
           return (
             <TableHead key={label} {...(cls ? { className: cls } : {})}>
               {label}
@@ -213,13 +314,14 @@ export function FormActions({
   disabled?: boolean;
   align?: "start" | "end";
 }) {
+  const cancel = onCancel && (
+    <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
+      取消
+    </Button>
+  );
   return (
     <div className={cn("flex gap-2", align === "end" ? "justify-end" : "items-center pt-1")}>
-      {align === "end" && onCancel && (
-        <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
-          取消
-        </Button>
-      )}
+      {align === "end" && cancel}
       <Button
         type={onSubmit ? "button" : "submit"}
         {...(onSubmit ? { onClick: onSubmit } : {})}
@@ -227,11 +329,7 @@ export function FormActions({
       >
         {pending ? pendingLabel : submitLabel}
       </Button>
-      {align === "start" && onCancel && (
-        <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
-          取消
-        </Button>
-      )}
+      {align === "start" && cancel}
     </div>
   );
 }
@@ -298,6 +396,8 @@ export function SectionTitle({ icon, label }: { icon: ReactNode; label: string }
 }
 
 export function SectionCard({
+  icon: Icon,
+  iconClassName,
   title,
   description,
   actions,
@@ -306,6 +406,8 @@ export function SectionCard({
   headerClassName,
   bodyClassName,
 }: {
+  icon?: ComponentType<{ className?: string }>;
+  iconClassName?: string;
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
@@ -326,6 +428,7 @@ export function SectionCard({
       >
         <div className="space-y-0.5">
           <h3 className="flex items-center gap-2 text-basalt-base font-semibold tracking-tight text-basalt-foreground">
+            {Icon && <Icon className={cn("size-4 text-basalt-primary", iconClassName)} />}
             {title}
           </h3>
           {description && (
@@ -343,6 +446,7 @@ export type SelectOption = string | { value: string; label: string };
 
 export function SelectField({
   label,
+  required,
   value,
   onChange,
   options,
@@ -353,6 +457,7 @@ export function SelectField({
   disabled,
 }: {
   label?: ReactNode;
+  required?: boolean;
   value: string;
   onChange: (value: string) => void;
   options: readonly SelectOption[];
@@ -387,7 +492,9 @@ export function SelectField({
   if (!label) return select;
   return (
     <div className="space-y-1.5">
-      <Label className="text-basalt-xs text-basalt-muted-foreground">{label}</Label>
+      <Label className="text-basalt-xs text-basalt-muted-foreground">
+        {label} {required && <span className="text-basalt-destructive">*</span>}
+      </Label>
       {select}
     </div>
   );

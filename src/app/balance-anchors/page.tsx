@@ -1,4 +1,4 @@
-import { Button, Input, LayerCard } from "@nocoo/basalt";
+import { Button, LayerCard } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { Empty } from "@nocoo/basalt/components/empty";
@@ -9,7 +9,7 @@ import { useLoaderData, useRevalidator } from "react-router";
 import { reconcileAccountBalance, saveBalanceAnchors } from "@/app/actions";
 import { FinancialSnapshotNotice } from "@/components/shared/financial-snapshot-notice";
 import {
-  Field,
+  InputField,
   PageTitle,
   SectionCard,
   SelectField,
@@ -162,23 +162,21 @@ export default function BalanceAnchorsPage() {
           bodyClassName="space-y-4"
         >
           <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-            <Field label="校准日期">
-              <Input
-                type="date"
-                value={reconcile.date}
-                onChange={(e) => setReconcile((r) => (r ? { ...r, date: e.target.value } : null))}
-                max={getLocalDateString()}
-              />
-            </Field>
-            <Field label={`实际余额 (${reconcile.item.currency})`}>
-              <Input
-                type="number"
-                step="0.01"
-                value={reconcile.actual}
-                onChange={(e) => setReconcile((r) => (r ? { ...r, actual: e.target.value } : null))}
-                placeholder="输入实际余额"
-              />
-            </Field>
+            <InputField
+              label="校准日期"
+              type="date"
+              value={reconcile.date}
+              onChange={(date) => setReconcile((r) => (r ? { ...r, date } : null))}
+              max={getLocalDateString()}
+            />
+            <InputField
+              label={`实际余额 (${reconcile.item.currency})`}
+              type="number"
+              step="0.01"
+              value={reconcile.actual}
+              onChange={(actual) => setReconcile((r) => (r ? { ...r, actual } : null))}
+              placeholder="输入实际余额"
+            />
             <SelectField
               label="校准方式"
               value={reconcile.mode}
@@ -192,13 +190,12 @@ export default function BalanceAnchorsPage() {
                 )
               }
             />
-            <Field label="备注（可选）">
-              <Input
-                value={reconcile.note}
-                onChange={(e) => setReconcile((r) => (r ? { ...r, note: e.target.value } : null))}
-                placeholder="如：月底对账"
-              />
-            </Field>
+            <InputField
+              label="备注（可选）"
+              value={reconcile.note}
+              onChange={(note) => setReconcile((r) => (r ? { ...r, note } : null))}
+              placeholder="如：月底对账"
+            />
           </div>
 
           {previewDeltaCents !== null && (
@@ -313,23 +310,21 @@ export default function BalanceAnchorsPage() {
             options={accounts}
             onChange={(account) => setDraft((d) => ({ ...d, account }))}
           />
-          <Field label="日期">
-            <Input
-              type="date"
-              value={draft.date}
-              onChange={(e) => setDraft((d) => ({ ...d, date: e.target.value }))}
-              max={getLocalDateString()}
-            />
-          </Field>
-          <Field label="余额">
-            <Input
-              type="number"
-              step="0.01"
-              placeholder="0.00"
-              value={draft.balance}
-              onChange={(e) => setDraft((d) => ({ ...d, balance: e.target.value }))}
-            />
-          </Field>
+          <InputField
+            label="日期"
+            type="date"
+            value={draft.date}
+            onChange={(date) => setDraft((d) => ({ ...d, date }))}
+            max={getLocalDateString()}
+          />
+          <InputField
+            label="余额"
+            type="number"
+            step="0.01"
+            placeholder="0.00"
+            value={draft.balance}
+            onChange={(balance) => setDraft((d) => ({ ...d, balance }))}
+          />
           <SelectField
             label="币种"
             ariaLabel="币种"

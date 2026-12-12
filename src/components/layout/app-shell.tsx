@@ -23,26 +23,11 @@ import { PersistedSidebarProvider, Sidebar } from "./sidebar";
 import { ThemeToggle } from "./theme-toggle";
 import { YearProvider } from "./year-context";
 
-const CNY_SUMMARY_ROUTES = new Set([
-  "/",
-  "/income",
-  "/expense",
-  "/savings",
-  "/compare",
-  "/freedom",
-  "/financial-health",
-  "/account",
-  "/account-detail",
-  "/flow",
-  "/funds",
-  "/warehouse",
-  "/capital-logs",
-  "/capital-decisions",
-  "/liquidity",
-  "/strategy",
-  "/plan/calendar",
-  "/manage",
-]);
+const CNY_SUMMARY_ROUTES = new Set(
+  "/ /income /expense /savings /compare /freedom /financial-health /account /account-detail /flow /funds /warehouse /capital-logs /capital-decisions /liquidity /strategy /plan/calendar /manage".split(
+    " ",
+  ),
+);
 
 function buildBreadcrumbs(pathname: string): { label: string; href?: string }[] {
   const navItem = ALL_NAV_ITEMS.find((item) => isNavItemActive(pathname, item.href));

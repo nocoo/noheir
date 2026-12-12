@@ -89,15 +89,7 @@ export default function OverviewPage() {
         ]}
       />
 
-      <SectionCard
-        title={
-          <>
-            <TrendingUp className="size-4 text-basalt-primary" />
-            收支趋势对比
-          </>
-        }
-        className="col-span-full"
-      >
+      <SectionCard icon={TrendingUp} title="收支趋势对比" className="col-span-full">
         <SavingsComposedChart
           data={displayData}
           xKey="month"

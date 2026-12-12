@@ -86,12 +86,9 @@ export default function SettingsPage() {
       </SectionCard>
 
       <SectionCard
-        title={
-          <>
-            <Target className="size-4" />
-            目标储蓄率
-          </>
-        }
+        icon={Target}
+        iconClassName="text-current"
+        title="目标储蓄率"
         description="设置每月的储蓄目标比例"
         bodyClassName="space-y-4"
       >
@@ -136,12 +133,9 @@ export default function SettingsPage() {
       </SectionCard>
 
       <SectionCard
-        title={
-          <>
-            <TrendingUp className="size-4" />
-            收益率范围
-          </>
-        }
+        icon={TrendingUp}
+        iconClassName="text-current"
+        title="收益率范围"
         description="设置理财产品收益率的合理范围，用于识别过低或过高的收益率"
         bodyClassName="space-y-6"
       >

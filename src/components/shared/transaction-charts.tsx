@@ -9,7 +9,7 @@ import {
   Layers,
   Trophy,
 } from "@nocoo/basalt/icons";
-import { type ElementType, type ReactNode, useMemo, useState } from "react";
+import { type ComponentType, type ReactNode, useMemo, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -80,26 +80,19 @@ export function MonthlyTrendChart({
   averageValue,
   colorHex,
   dataKey,
-  icon: Icon,
+  icon,
 }: {
   title: string;
   monthlyData: MonthlyData[];
   averageValue: number;
   colorHex: string;
   dataKey: "income" | "expense";
-  icon: ElementType;
+  icon: ComponentType<{ className?: string }>;
 }) {
   const grad = `${dataKey}Gradient`;
   const labelText = dataKey === "income" ? "收入" : "支出";
   return (
-    <SectionCard
-      title={
-        <>
-          <Icon className="size-4 text-basalt-primary" />
-          {title}
-        </>
-      }
-    >
+    <SectionCard icon={icon} title={title}>
       <div className="h-[300px]">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={monthlyData}>
@@ -154,7 +147,7 @@ export function MonthlyTrendChart({
 function RankedBarChart({
   title,
   description,
-  icon: Icon,
+  icon,
   data,
   colors,
   tooltipColor,
@@ -162,7 +155,7 @@ function RankedBarChart({
 }: {
   title: string;
   description: string;
-  icon: ElementType;
+  icon: ComponentType<{ className?: string }>;
   data: RankedItem[];
   colors: string[];
   tooltipColor?: string;
@@ -171,12 +164,8 @@ function RankedBarChart({
   const palette = colors.length ? colors : [chart.steel];
   return (
     <SectionCard
-      title={
-        <>
-          <Icon className="size-4 text-basalt-primary" />
-          {title}
-        </>
-      }
+      icon={icon}
+      title={title}
       description={description}
       {...(actions ? { actions } : {})}
     >
@@ -382,16 +371,7 @@ export function CategoryDetailList({
   const share = (a: number, b: number) => (b > 0 ? (a / b) * 100 : 0);
 
   return (
-    <SectionCard
-      title={
-        <>
-          <FileText className="size-4 text-basalt-primary" />
-          {title}
-        </>
-      }
-      description={description}
-      bodyClassName="space-y-4"
-    >
+    <SectionCard icon={FileText} title={title} description={description} bodyClassName="space-y-4">
       {detailList.map((cat, i) => {
         const primaryColor = palette[i % palette.length] ?? chart.steel;
         return (
@@ -652,26 +632,19 @@ export function TopTransactionsTable({
   title,
   transactions,
   colorClass,
-  icon: Icon = Trophy,
+  icon = Trophy,
   showRank = true,
   signed,
 }: {
   title: string;
   transactions: Array<TopTx & { type?: "income" | "expense" }>;
   colorClass?: string;
-  icon?: ElementType;
+  icon?: ComponentType<{ className?: string }>;
   showRank?: boolean;
   signed?: boolean;
 }) {
   return (
-    <SectionCard
-      title={
-        <>
-          <Icon className="size-4 text-basalt-primary" />
-          {title}
-        </>
-      }
-    >
+    <SectionCard icon={icon} title={title}>
       <TableScroll>
         <TableHeads
           cols={[

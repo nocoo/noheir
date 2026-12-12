@@ -9,15 +9,8 @@ import {
   DialogTrigger,
 } from "@nocoo/basalt/components/dialog";
 import { Empty } from "@nocoo/basalt/components/empty";
-import { Input } from "@nocoo/basalt/components/input";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import {
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@nocoo/basalt/components/table";
+import { TableBody, TableCell, TableRow } from "@nocoo/basalt/components/table";
 import { toast } from "@nocoo/basalt/components/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@nocoo/basalt/components/tooltip";
 import {
@@ -28,22 +21,22 @@ import {
   Plus,
   Trash2,
   Warehouse,
-  X,
 } from "@nocoo/basalt/icons";
 import { useMemo, useState, useTransition } from "react";
 import { Link, useLoaderData, useNavigate, useRevalidator, useSearchParams } from "react-router";
 import { createProduct, deleteProduct, updateProduct } from "@/app/actions";
 import { CategoryBadge, ChannelBadge, CurrencyBadge } from "@/components/shared/colored-badge";
 import {
-  Field,
+  FilterCard,
   FormActions,
   IconBtn,
+  InputField,
   ModalClose,
   PageTitle,
   SearchFilterActions,
   SectionCard,
   SelectField,
-  SortHead,
+  TableHeads,
   TableScroll,
   useRunAction,
   useSort,
@@ -205,47 +198,39 @@ export default function ProductsPage() {
       />
 
       {showFilters && (
-        <LayerCard>
-          <LayerCard.Body className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-basalt-sm font-medium text-basalt-foreground">筛选条件</span>
-              <Button variant="ghost" size="sm" onClick={() => setFilters(EMPTY_FILTERS)}>
-                <X className="mr-1 size-3.5" />
-                重置
-              </Button>
-            </div>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              {(
-                [
-                  ["channel", "销售渠道", "全部渠道", CHANNELS],
-                  ["category", "产品类别", "全部类别", PRODUCT_CATEGORIES],
-                  ["currency", "币种", "全部币种", CURRENCY_OPTS],
-                ] as const
-              ).map(([key, label, allLabel, options]) => (
-                <SelectField
-                  key={key}
-                  label={label}
-                  value={filters[key]}
-                  allOption={{ label: allLabel }}
-                  options={options}
-                  onChange={(v) => setFilters((f) => ({ ...f, [key]: v }))}
-                />
-              ))}
-              <div className="flex items-end">
-                <Button
-                  variant={filters.showArchived ? "secondary" : "outline"}
-                  aria-pressed={filters.showArchived}
-                  size="sm"
-                  className="w-full"
-                  onClick={() => setFilters((f) => ({ ...f, showArchived: !f.showArchived }))}
-                >
-                  <Archive className="mr-1 size-4" />
-                  {filters.showArchived ? "隐藏已存档" : "显示已存档"}
-                </Button>
-              </div>
-            </div>
-          </LayerCard.Body>
-        </LayerCard>
+        <FilterCard
+          onReset={() => setFilters(EMPTY_FILTERS)}
+          gridClassName="grid-cols-2 md:grid-cols-4"
+        >
+          {(
+            [
+              ["channel", "销售渠道", "全部渠道", CHANNELS],
+              ["category", "产品类别", "全部类别", PRODUCT_CATEGORIES],
+              ["currency", "币种", "全部币种", CURRENCY_OPTS],
+            ] as const
+          ).map(([key, label, allLabel, options]) => (
+            <SelectField
+              key={key}
+              label={label}
+              value={filters[key]}
+              allOption={{ label: allLabel }}
+              options={options}
+              onChange={(v) => setFilters((f) => ({ ...f, [key]: v }))}
+            />
+          ))}
+          <div className="flex items-end">
+            <Button
+              variant={filters.showArchived ? "secondary" : "outline"}
+              aria-pressed={filters.showArchived}
+              size="sm"
+              className="w-full"
+              onClick={() => setFilters((f) => ({ ...f, showArchived: !f.showArchived }))}
+            >
+              <Archive className="mr-1 size-4" />
+              {filters.showArchived ? "隐藏已存档" : "显示已存档"}
+            </Button>
+          </div>
+        </FilterCard>
       )}
 
       <SectionCard title="产品列表">
@@ -256,23 +241,20 @@ export default function ProductsPage() {
           />
         ) : (
           <TableScroll>
-            <TableHeader>
-              <TableRow>
-                <SortHead col="name" label="名称" sort={sort} onToggle={toggleSort} />
-                <TableHead>代码</TableHead>
-                <SortHead col="channel" label="渠道" sort={sort} onToggle={toggleSort} />
-                <SortHead col="category" label="类别" sort={sort} onToggle={toggleSort} />
-                <TableHead>币种</TableHead>
-                <SortHead col="lockPeriodDays" label="锁定期" sort={sort} onToggle={toggleSort} />
-                <SortHead
-                  col="annualReturnRate"
-                  label="预期收益"
-                  sort={sort}
-                  onToggle={toggleSort}
-                />
-                <TableHead className="w-24 text-right">操作</TableHead>
-              </TableRow>
-            </TableHeader>
+            <TableHeads
+              sort={sort}
+              onToggle={toggleSort}
+              cols={[
+                { col: "name", label: "名称" },
+                "代码",
+                { col: "channel", label: "渠道" },
+                { col: "category", label: "类别" },
+                "币种",
+                { col: "lockPeriodDays", label: "锁定期" },
+                { col: "annualReturnRate", label: "预期收益" },
+                ["操作", "w-24 text-right"],
+              ]}
+            />
             <TableBody>
               {filtered.map((p) => {
                 const count = unitCounts[p.id] ?? 0;
@@ -460,51 +442,46 @@ function ProductForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <Field label="名称" htmlFor="name" required>
-        <Input id="name" value={form.name} onChange={(e) => set("name", e.target.value)} required />
-      </Field>
+      <InputField
+        id="name"
+        label="名称"
+        value={form.name}
+        onChange={(v) => set("name", v)}
+        required
+      />
       <div className="grid grid-cols-2 gap-4">
-        <Field label="代码" htmlFor="code">
-          <Input id="code" value={form.code} onChange={(e) => set("code", e.target.value)} />
-        </Field>
-        <SelectField
-          label="币种"
-          value={form.currency}
-          placeholder="选择币种"
-          options={CURRENCY_OPTS.map((c) => c.value)}
-          onChange={(v) => set("currency", v)}
-        />
-        <SelectField
-          label="渠道"
-          value={form.channel}
-          placeholder="选择渠道"
-          options={CHANNELS}
-          onChange={(v) => set("channel", v)}
-        />
-        <SelectField
-          label="类别"
-          value={form.category}
-          placeholder="选择类别"
-          options={PRODUCT_CATEGORIES}
-          onChange={(v) => set("category", v)}
-        />
-        <Field label="锁定期 (天)" htmlFor="lockDays">
-          <Input
-            id="lockDays"
-            type="number"
-            value={form.lockDays}
-            onChange={(e) => set("lockDays", e.target.value)}
+        <InputField id="code" label="代码" value={form.code} onChange={(v) => set("code", v)} />
+        {(
+          [
+            ["currency", "币种", "选择币种", CURRENCY_OPTS.map((c) => c.value)],
+            ["channel", "渠道", "选择渠道", CHANNELS],
+            ["category", "类别", "选择类别", PRODUCT_CATEGORIES],
+          ] as const
+        ).map(([k, label, placeholder, options]) => (
+          <SelectField
+            key={k}
+            label={label}
+            value={form[k]}
+            placeholder={placeholder}
+            options={options}
+            onChange={(v) => set(k, v)}
           />
-        </Field>
-        <Field label="预期年化收益 (%)" htmlFor="rate">
-          <Input
-            id="rate"
-            type="number"
-            step="0.01"
-            value={form.rate}
-            onChange={(e) => set("rate", e.target.value)}
-          />
-        </Field>
+        ))}
+        <InputField
+          id="lockDays"
+          label="锁定期 (天)"
+          type="number"
+          value={form.lockDays}
+          onChange={(v) => set("lockDays", v)}
+        />
+        <InputField
+          id="rate"
+          label="预期年化收益 (%)"
+          type="number"
+          step="0.01"
+          value={form.rate}
+          onChange={(v) => set("rate", v)}
+        />
       </div>
       {Number(form.lockDays) > 0 && (
         <LayerCard.Well className="grid grid-cols-2 gap-4">
@@ -517,16 +494,16 @@ function ProductForm({
               ["cycleDays", "周期天数", "如 30"],
             ] as const
           ).map(([id, label, placeholder]) => (
-            <Field key={id} label={label} htmlFor={id}>
-              <Input
-                id={id}
-                type="number"
-                min="1"
-                placeholder={placeholder}
-                value={form[id]}
-                onChange={(e) => set(id, e.target.value)}
-              />
-            </Field>
+            <InputField
+              key={id}
+              id={id}
+              label={label}
+              type="number"
+              min="1"
+              placeholder={placeholder}
+              value={form[id]}
+              onChange={(v) => set(id, v)}
+            />
           ))}
         </LayerCard.Well>
       )}

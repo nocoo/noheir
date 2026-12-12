@@ -177,12 +177,8 @@ export default function ManagePage() {
 
       {hasData && (
         <SectionCard
-          title={
-            <>
-              <Activity className="size-4 text-basalt-primary" />
-              数据健康度
-            </>
-          }
+          icon={Activity}
+          title="数据健康度"
           description="数据完整性和有效性评估"
           bodyClassName="space-y-5"
         >
@@ -408,12 +404,9 @@ export default function ManagePage() {
       </SectionCard>
 
       <SectionCard
-        title={
-          <span className="flex items-center gap-2 text-basalt-destructive">
-            <AlertTriangle className="size-4" />
-            危险操作
-          </span>
-        }
+        icon={AlertTriangle}
+        iconClassName="text-basalt-destructive"
+        title={<span className="text-basalt-destructive">危险操作</span>}
         description="以下操作不可撤销，请谨慎操作"
       >
         <Button variant="destructive" onClick={() => setClearOpen(true)} disabled={isPending}>

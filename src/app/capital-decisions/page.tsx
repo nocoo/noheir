@@ -2,13 +2,7 @@ import { Button, LayerCard } from "@nocoo/basalt";
 import { Badge, type BadgeTone } from "@nocoo/basalt/components/badge";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import {
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@nocoo/basalt/components/table";
+import { TableBody, TableCell, TableRow } from "@nocoo/basalt/components/table";
 import { AlertTriangle, CheckCircle, Clock, Lightbulb } from "@nocoo/basalt/icons";
 import { useMemo, useState } from "react";
 import { useLoaderData } from "react-router";
@@ -22,7 +16,7 @@ import { StatRow } from "@/components/shared/stat-card";
 import {
   PageTitle,
   SectionCard,
-  SortHead,
+  TableHeads,
   TableScroll,
   useSort,
 } from "@/components/shared/ui-primitives";
@@ -179,42 +173,24 @@ export default function CapitalDecisionsPage() {
           <Empty title="该筛选条件下没有项目" />
         ) : (
           <TableScroll>
-            <TableHeader>
-              <TableRow>
-                <SortHead
-                  col="urgency"
-                  label="紧急度"
-                  sort={sort}
-                  onToggle={toggleSort}
-                  className={CAPITAL_TABLE_COLUMNS.urgency}
-                />
-                <SortHead
-                  col="unitCode"
-                  label="单位"
-                  sort={sort}
-                  onToggle={toggleSort}
-                  className={CAPITAL_TABLE_COLUMNS.unitCode}
-                />
-                <SortHead
-                  col="strategy"
-                  label="策略"
-                  sort={sort}
-                  onToggle={toggleSort}
-                  className={CAPITAL_TABLE_COLUMNS.strategy}
-                />
-                <SortHead
-                  col="amount"
-                  label="金额"
-                  sort={sort}
-                  onToggle={toggleSort}
-                  className={CAPITAL_TABLE_COLUMNS.amount}
-                  alignEnd
-                />
-                <TableHead className={CAPITAL_TABLE_COLUMNS.date}>到期</TableHead>
-                <TableHead className={CAPITAL_TABLE_COLUMNS.reason}>原因</TableHead>
-                <TableHead className={CAPITAL_TABLE_COLUMNS.reason}>建议操作</TableHead>
-              </TableRow>
-            </TableHeader>
+            <TableHeads
+              sort={sort}
+              onToggle={toggleSort}
+              cols={[
+                { col: "urgency", label: "紧急度", className: CAPITAL_TABLE_COLUMNS.urgency },
+                { col: "unitCode", label: "单位", className: CAPITAL_TABLE_COLUMNS.unitCode },
+                { col: "strategy", label: "策略", className: CAPITAL_TABLE_COLUMNS.strategy },
+                {
+                  col: "amount",
+                  label: "金额",
+                  className: CAPITAL_TABLE_COLUMNS.amount,
+                  alignEnd: true,
+                },
+                ["到期", CAPITAL_TABLE_COLUMNS.date],
+                ["原因", CAPITAL_TABLE_COLUMNS.reason],
+                ["建议操作", CAPITAL_TABLE_COLUMNS.reason],
+              ]}
+            />
             <TableBody>
               {rows.map((d) => {
                 const cfg = URGENCY_CONFIG[d.urgency];

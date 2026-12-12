@@ -18,6 +18,7 @@ import { UnitCommitDialog } from "@/components/capital/unit-commit-dialog";
 import {
   Field,
   FormActions,
+  InputField,
   ModalClose,
   SearchPicker,
   SelectField,
@@ -159,61 +160,43 @@ function CreateUnitForm({
       </DialogHeader>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
-          <Field label="编号" htmlFor="unitCode" required>
-            <Input
-              id="unitCode"
-              value={form.unitCode}
-              onChange={(e) => set("unitCode", e.target.value)}
-              placeholder="如 CU01-001"
-              required
+          <InputField
+            id="unitCode"
+            label="编号"
+            value={form.unitCode}
+            onChange={(v) => set("unitCode", v)}
+            placeholder="如 CU01-001"
+            required
+          />
+          <InputField
+            id="amount"
+            label="金额"
+            type="number"
+            step="0.01"
+            min="0"
+            value={form.amount}
+            onChange={(v) => set("amount", v)}
+            placeholder="10000"
+            required
+          />
+          {(
+            [
+              ["currency", "币种", undefined, CURRENCIES, false],
+              ["status", "状态", undefined, UNIT_STATUSES, false],
+              ["strategy", "策略", "选择策略", STRATEGIES, true],
+              ["tactics", "战术", "选择战术", TACTICS, true],
+            ] as const
+          ).map(([k, label, placeholder, options, required]) => (
+            <SelectField
+              key={k}
+              label={label}
+              required={required}
+              {...(placeholder ? { placeholder } : {})}
+              value={form[k]}
+              options={options}
+              onChange={(v) => set(k, v)}
             />
-          </Field>
-          <Field label="金额" htmlFor="amount" required>
-            <Input
-              id="amount"
-              type="number"
-              step="0.01"
-              min="0"
-              value={form.amount}
-              onChange={(e) => set("amount", e.target.value)}
-              placeholder="10000"
-              required
-            />
-          </Field>
-          <SelectField
-            label="币种"
-            value={form.currency}
-            options={CURRENCIES}
-            onChange={(v) => set("currency", v)}
-          />
-          <SelectField
-            label="状态"
-            value={form.status}
-            options={UNIT_STATUSES}
-            onChange={(v) => set("status", v)}
-          />
-          <SelectField
-            label={
-              <>
-                策略 <span className="text-basalt-destructive">*</span>
-              </>
-            }
-            placeholder="选择策略"
-            value={form.strategy}
-            options={STRATEGIES}
-            onChange={(v) => set("strategy", v)}
-          />
-          <SelectField
-            label={
-              <>
-                战术 <span className="text-basalt-destructive">*</span>
-              </>
-            }
-            placeholder="选择战术"
-            value={form.tactics}
-            options={TACTICS}
-            onChange={(v) => set("tactics", v)}
-          />
+          ))}
         </div>
         <Separator />
         <div className="space-y-2">
@@ -325,14 +308,13 @@ function CreateUnitForm({
         </div>
         <Separator />
         <div className="space-y-3">
-          <Field label="开始日期" htmlFor="startDate">
-            <Input
-              id="startDate"
-              type="date"
-              value={form.startDate}
-              onChange={(e) => set("startDate", e.target.value)}
-            />
-          </Field>
+          <InputField
+            id="startDate"
+            label="开始日期"
+            type="date"
+            value={form.startDate}
+            onChange={(v) => set("startDate", v)}
+          />
           <Field label="备注" htmlFor="note">
             <Textarea
               id="note"

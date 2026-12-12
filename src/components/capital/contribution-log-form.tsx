@@ -5,7 +5,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@nocoo/basalt/components/dialog";
-import { Input } from "@nocoo/basalt/components/input";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
 import { useState, useTransition } from "react";
@@ -13,6 +12,7 @@ import { createContributionLog, updateContributionLog } from "@/app/actions";
 import {
   Field,
   FormActions,
+  InputField,
   ModalClose,
   SearchPicker,
   SelectField,
@@ -164,50 +164,40 @@ function LogFormInner({
           onChange={(v) => set("productId", v)}
         />
         <SelectField
-          label={
-            <>
-              操作类型 <span className="text-basalt-destructive">*</span>
-            </>
-          }
+          label="操作类型"
+          required
           value={form.operationType}
           options={OPERATION_TYPES}
           onChange={(v) => set("operationType", v as ContributionOperationType)}
         />
-        <Field
+        <InputField
           label="金额（元）"
           required
           hint={form.operationType === "withdraw" ? "取出金额将自动记为负数" : "投入金额记为正数"}
-        >
-          <Input
-            type="number"
-            step="0.01"
-            min="0"
-            value={form.amount}
-            onChange={(e) => set("amount", e.target.value)}
-            placeholder="0.00"
-          />
-        </Field>
-        <Field
+          type="number"
+          step="0.01"
+          min="0"
+          value={form.amount}
+          onChange={(v) => set("amount", v)}
+          placeholder="0.00"
+        />
+        <InputField
+          id="log-pnl"
           label="损益（元，可选）"
-          htmlFor="log-pnl"
           hint="本金流动记在金额，已实现收益记在这里"
-        >
-          <Input
-            id="log-pnl"
-            type="number"
-            step="0.01"
-            value={form.pnl}
-            onChange={(e) => set("pnl", e.target.value)}
-            placeholder="如 500 或 -200"
-          />
-        </Field>
-        <Field label="操作日期" required>
-          <Input
-            type="date"
-            value={form.operationDate}
-            onChange={(e) => set("operationDate", e.target.value)}
-          />
-        </Field>
+          type="number"
+          step="0.01"
+          value={form.pnl}
+          onChange={(v) => set("pnl", v)}
+          placeholder="如 500 或 -200"
+        />
+        <InputField
+          label="操作日期"
+          required
+          type="date"
+          value={form.operationDate}
+          onChange={(v) => set("operationDate", v)}
+        />
         <Field label="备注">
           <Textarea
             value={form.note}

@@ -4,7 +4,7 @@ import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
 import * as React from "react";
 import { createRecurringExpense, updateRecurringExpense } from "@/app/actions";
-import { FormActions, SelectField } from "@/components/shared/ui-primitives";
+import { FormActions, InputField, SelectField } from "@/components/shared/ui-primitives";
 import { RECURRENCE_FREQUENCIES, type RecurrenceFrequency } from "@/lib/recurring-expense";
 
 export interface RecurringExpenseFormInitial {
@@ -135,30 +135,30 @@ export function RecurringExpenseForm({
       aria-label={isEdit ? "编辑周期支出" : "新建周期支出"}
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="名称" htmlFor="rx-name" error={errors.name ?? null}>
-          <Input
-            id="rx-name"
-            maxLength={200}
-            value={form.name}
-            disabled={isPending}
-            onChange={(e) => set("name", e.target.value)}
-            placeholder="例如：Netflix"
-            autoFocus
-          />
-        </Field>
-        <Field label="金额 (元)" htmlFor="rx-amount" error={errors.amount ?? null}>
-          <Input
-            id="rx-amount"
-            type="number"
-            min={0.01}
-            step={0.01}
-            inputMode="decimal"
-            value={form.amountText}
-            disabled={isPending}
-            onChange={(e) => set("amountText", e.target.value)}
-            placeholder="0.00"
-          />
-        </Field>
+        <InputField
+          id="rx-name"
+          label="名称"
+          error={errors.name ?? null}
+          maxLength={200}
+          value={form.name}
+          disabled={isPending}
+          onChange={(v) => set("name", v)}
+          placeholder="例如：Netflix"
+          autoFocus
+        />
+        <InputField
+          id="rx-amount"
+          label="金额 (元)"
+          error={errors.amount ?? null}
+          type="number"
+          min={0.01}
+          step={0.01}
+          inputMode="decimal"
+          value={form.amountText}
+          disabled={isPending}
+          onChange={(v) => set("amountText", v)}
+          placeholder="0.00"
+        />
         <SelectField
           label="分类"
           value={form.categoryId || "uncategorized"}
@@ -167,16 +167,15 @@ export function RecurringExpenseForm({
           options={categories.map((c) => ({ value: c.id, label: c.name }))}
           onChange={(v) => set("categoryId", v === "uncategorized" ? "" : v)}
         />
-        <Field label="账户" htmlFor="rx-account">
-          <Input
-            id="rx-account"
-            maxLength={100}
-            value={form.account}
-            disabled={isPending}
-            onChange={(e) => set("account", e.target.value)}
-            placeholder="可选"
-          />
-        </Field>
+        <InputField
+          id="rx-account"
+          label="账户"
+          maxLength={100}
+          value={form.account}
+          disabled={isPending}
+          onChange={(v) => set("account", v)}
+          placeholder="可选"
+        />
       </div>
 
       <div className="space-y-3">
@@ -225,38 +224,38 @@ export function RecurringExpenseForm({
             </div>
           </Field>
           {form.frequency === "yearly" && (
-            <Field label="月份" htmlFor="rx-freq-month" error={errors.monthOfYear ?? null}>
-              <Input
-                id="rx-freq-month"
-                type="number"
-                min={1}
-                max={12}
-                step={1}
-                inputMode="numeric"
-                placeholder="1-12"
-                value={form.monthOfYear?.toString() ?? ""}
-                disabled={isPending}
-                onChange={(e) => set("monthOfYear", parseIntInRange(e.target.value, 1, 12))}
-                className="w-24"
-              />
-            </Field>
+            <InputField
+              id="rx-freq-month"
+              label="月份"
+              error={errors.monthOfYear ?? null}
+              type="number"
+              min={1}
+              max={12}
+              step={1}
+              inputMode="numeric"
+              placeholder="1-12"
+              value={form.monthOfYear?.toString() ?? ""}
+              disabled={isPending}
+              onChange={(v) => set("monthOfYear", parseIntInRange(v, 1, 12))}
+              inputClassName="w-24"
+            />
           )}
           {(form.frequency === "monthly" || form.frequency === "yearly") && (
-            <Field label="日" htmlFor="rx-freq-day" error={errors.dayOfMonth ?? null}>
-              <Input
-                id="rx-freq-day"
-                type="number"
-                min={1}
-                max={31}
-                step={1}
-                inputMode="numeric"
-                placeholder="1-31"
-                value={form.dayOfMonth?.toString() ?? ""}
-                disabled={isPending}
-                onChange={(e) => set("dayOfMonth", parseIntInRange(e.target.value, 1, 31))}
-                className="w-24"
-              />
-            </Field>
+            <InputField
+              id="rx-freq-day"
+              label="日"
+              error={errors.dayOfMonth ?? null}
+              type="number"
+              min={1}
+              max={31}
+              step={1}
+              inputMode="numeric"
+              placeholder="1-31"
+              value={form.dayOfMonth?.toString() ?? ""}
+              disabled={isPending}
+              onChange={(v) => set("dayOfMonth", parseIntInRange(v, 1, 31))}
+              inputClassName="w-24"
+            />
           )}
         </div>
         {form.frequency === "weekly" && (
@@ -284,15 +283,16 @@ export function RecurringExpenseForm({
             ["endDate", "结束日期", "rx-end"],
           ] as const
         ).map(([k, label, id]) => (
-          <Field key={k} label={label} htmlFor={id} error={errors[k] ?? null}>
-            <Input
-              id={id}
-              type="date"
-              value={form[k]}
-              disabled={isPending}
-              onChange={(e) => set(k, e.target.value)}
-            />
-          </Field>
+          <InputField
+            key={k}
+            id={id}
+            label={label}
+            type="date"
+            error={errors[k] ?? null}
+            value={form[k]}
+            disabled={isPending}
+            onChange={(v) => set(k, v)}
+          />
         ))}
       </div>
       <Field label="备注" htmlFor="rx-note">

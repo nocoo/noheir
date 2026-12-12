@@ -103,44 +103,37 @@ export default function ImportPage() {
   );
 }
 
+const INITIAL_STATE: {
+  step: ImportStep;
+  fileName: string | null;
+  parsed: ParsedLedger | null;
+  csvYear: number | null;
+  existingCount: number | null;
+  progress: number;
+  imported: number;
+  error: string | null;
+} = {
+  step: "idle",
+  fileName: null,
+  parsed: null,
+  csvYear: null,
+  existingCount: null,
+  progress: 0,
+  imported: 0,
+  error: null,
+};
+
 function LedgerImport({ kind }: { kind: "transaction" | "transfer" }) {
   const cfg = CONFIG[kind];
   const revalidator = useRevalidator();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isPending, startTransition] = useTransition();
   const [isDragging, setIsDragging] = useState(false);
-  const [state, setState] = useState<{
-    step: ImportStep;
-    fileName: string | null;
-    parsed: ParsedLedger | null;
-    csvYear: number | null;
-    existingCount: number | null;
-    progress: number;
-    imported: number;
-    error: string | null;
-  }>({
-    step: "idle",
-    fileName: null,
-    parsed: null,
-    csvYear: null,
-    existingCount: null,
-    progress: 0,
-    imported: 0,
-    error: null,
-  });
+  const [state, setState] = useState(INITIAL_STATE);
 
   const fail = (error: string) => setState((s) => ({ ...s, step: "error", error }));
   const reset = () => {
-    setState({
-      step: "idle",
-      fileName: null,
-      parsed: null,
-      csvYear: null,
-      existingCount: null,
-      progress: 0,
-      imported: 0,
-      error: null,
-    });
+    setState(INITIAL_STATE);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 

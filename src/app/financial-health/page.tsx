@@ -211,16 +211,12 @@ export default function FinancialHealthPage() {
               : level === 1
                 ? "text-basalt-warning"
                 : "text-basalt-destructive";
-          const Icon = dim.icon;
           return (
             <SectionCard
               key={dim.key}
-              title={
-                <>
-                  <Icon className={cn("size-5", iconClass)} />
-                  {dim.name}
-                </>
-              }
+              icon={dim.icon}
+              iconClassName={cn("size-5", iconClass)}
+              title={dim.name}
               actions={
                 <span className="text-basalt-sm font-medium text-basalt-muted-foreground tabular-nums">
                   {result.score}/{result.maxScore}

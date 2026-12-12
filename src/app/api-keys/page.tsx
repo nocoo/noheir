@@ -1,4 +1,4 @@
-import { Badge, Button, Checkbox, ConfirmDialog, Field, Input, LayerCard } from "@nocoo/basalt";
+import { Badge, Button, Checkbox, ConfirmDialog, LayerCard } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
@@ -29,7 +29,7 @@ import {
 import { useEffect, useState } from "react";
 import { useLoaderData } from "react-router";
 import { currentEnvironment } from "@/components/environment-runtime";
-import { PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
+import { InputField, PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
 import type { ApiKeyInfo, ApiResource, ApiScope, AuditEvent } from "@/domain/api-contract";
 import { buildKeyInput, getKeyStatus, KEY_PRESETS, toggleScope } from "@/domain/settings";
 import { financeApi } from "@/lib/finance-api";
@@ -235,15 +235,7 @@ export default function ApiKeysPage() {
         </SectionCard>
       )}
 
-      <SectionCard
-        title={
-          <>
-            <PlugZap className="size-4 text-basalt-primary" />
-            连接与契约发现
-          </>
-        }
-        bodyClassName="space-y-2 text-basalt-sm"
-      >
+      <SectionCard icon={PlugZap} title="连接与契约发现" bodyClassName="space-y-2 text-basalt-sm">
         <p>
           API 地址：<code className="break-all">{window.location.origin}/api/v1</code>
         </p>
@@ -278,39 +270,31 @@ export default function ApiKeysPage() {
         </div>
       </SectionCard>
 
-      <SectionCard
-        title={
-          <>
-            <KeyRound className="size-4 text-basalt-warning" />
-            签发新密钥
-          </>
-        }
-      >
+      <SectionCard icon={KeyRound} iconClassName="text-basalt-warning" title="签发新密钥">
         <form onSubmit={onCreate} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="密钥名称" htmlFor="key-label">
-              <Input
-                id="key-label"
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                maxLength={100}
-                required
-                disabled={locked}
-              />
-            </Field>
-            <Field label="有效天数" htmlFor="key-days" hint="必填，1–365 天；到期必须重新签发。">
-              <Input
-                id="key-days"
-                type="number"
-                min={1}
-                max={365}
-                step={1}
-                value={days}
-                onChange={(e) => setDays(e.target.value)}
-                required
-                disabled={locked}
-              />
-            </Field>
+            <InputField
+              id="key-label"
+              label="密钥名称"
+              value={label}
+              onChange={setLabel}
+              maxLength={100}
+              required
+              disabled={locked}
+            />
+            <InputField
+              id="key-days"
+              label="有效天数"
+              hint="必填，1–365 天；到期必须重新签发。"
+              type="number"
+              min={1}
+              max={365}
+              step={1}
+              value={days}
+              onChange={setDays}
+              required
+              disabled={locked}
+            />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-basalt-sm text-basalt-muted-foreground">角色预设</span>
@@ -416,12 +400,8 @@ export default function ApiKeysPage() {
       </SectionCard>
 
       <SectionCard
-        title={
-          <>
-            <Fingerprint className="size-4 text-basalt-primary" />
-            已签发密钥与实时开关（{keys.length}）
-          </>
-        }
+        icon={Fingerprint}
+        title={`已签发密钥与实时开关（${keys.length}）`}
         description="随时暂停单个密钥拦截所有外部调用，或在确认风险后永久撤销。"
       >
         {keys.length === 0 ? (
@@ -496,12 +476,8 @@ export default function ApiKeysPage() {
       </SectionCard>
 
       <SectionCard
-        title={
-          <>
-            <Activity className="size-4 text-basalt-primary" />
-            实时操作审计（{audit.length}）
-          </>
-        }
+        icon={Activity}
+        title={`实时操作审计（${audit.length}）`}
         description="追踪所有人工与外部 API 密钥的变更操作，确保每笔改动可溯源。"
         actions={
           <div className="flex flex-wrap items-center gap-2">

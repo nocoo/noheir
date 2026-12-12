@@ -1,14 +1,8 @@
-import { Button, ConfirmDialog, LayerCard } from "@nocoo/basalt";
+import { ConfirmDialog } from "@nocoo/basalt";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import {
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@nocoo/basalt/components/table";
-import { Landmark, Pencil, Trash2, X } from "@nocoo/basalt/icons";
+import { TableBody, TableCell, TableRow } from "@nocoo/basalt/components/table";
+import { Landmark, Pencil, Trash2 } from "@nocoo/basalt/icons";
 import { useMemo, useState } from "react";
 import { useLoaderData, useRevalidator } from "react-router";
 import { deleteUnit } from "@/app/actions";
@@ -22,12 +16,13 @@ import {
   UnitCodeBadge,
 } from "@/components/shared/colored-badge";
 import {
+  FilterCard,
   IconBtn,
   PageTitle,
   SearchFilterActions,
   SectionCard,
   SelectField,
-  SortHead,
+  TableHeads,
   TableScroll,
   useRunAction,
   useSort,
@@ -117,35 +112,27 @@ export default function FundsPage() {
       />
 
       {showFilters && (
-        <LayerCard>
-          <LayerCard.Body className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-basalt-sm font-medium">筛选条件</span>
-              <Button variant="ghost" size="sm" onClick={() => setFilters(EMPTY_FILTERS)}>
-                <X className="mr-1 size-3.5" />
-                重置
-              </Button>
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {(
-                [
-                  ["status", "状态", "全部状态", UNIT_STATUSES],
-                  ["strategy", "策略", "全部策略", STRATEGIES],
-                  ["tactics", "战术", "全部战术", TACTICS],
-                ] as const
-              ).map(([key, label, allLabel, options]) => (
-                <SelectField
-                  key={key}
-                  label={label}
-                  value={filters[key]}
-                  allOption={{ label: allLabel }}
-                  options={options}
-                  onChange={(v) => setFilters((f) => ({ ...f, [key]: v }))}
-                />
-              ))}
-            </div>
-          </LayerCard.Body>
-        </LayerCard>
+        <FilterCard
+          onReset={() => setFilters(EMPTY_FILTERS)}
+          gridClassName="grid-cols-1 sm:grid-cols-3"
+        >
+          {(
+            [
+              ["status", "状态", "全部状态", UNIT_STATUSES],
+              ["strategy", "策略", "全部策略", STRATEGIES],
+              ["tactics", "战术", "全部战术", TACTICS],
+            ] as const
+          ).map(([key, label, allLabel, options]) => (
+            <SelectField
+              key={key}
+              label={label}
+              value={filters[key]}
+              allOption={{ label: allLabel }}
+              options={options}
+              onChange={(v) => setFilters((f) => ({ ...f, [key]: v }))}
+            />
+          ))}
+        </FilterCard>
       )}
 
       <SectionCard title="单位列表">
@@ -156,49 +143,25 @@ export default function FundsPage() {
           />
         ) : (
           <TableScroll>
-            <TableHeader>
-              <TableRow>
-                <SortHead
-                  col="unitCode"
-                  label="编号"
-                  sort={sort}
-                  onToggle={toggleSort}
-                  className={CAPITAL_TABLE_COLUMNS.unitCode}
-                />
-                <SortHead
-                  col="amount"
-                  label="金额"
-                  sort={sort}
-                  onToggle={toggleSort}
-                  className={CAPITAL_TABLE_COLUMNS.amount}
-                  alignEnd
-                />
-                <SortHead
-                  col="strategy"
-                  label="策略"
-                  sort={sort}
-                  onToggle={toggleSort}
-                  className={CAPITAL_TABLE_COLUMNS.strategy}
-                />
-                <TableHead className={CAPITAL_TABLE_COLUMNS.tactics}>战术</TableHead>
-                <TableHead className={CAPITAL_TABLE_COLUMNS.product}>产品</TableHead>
-                <SortHead
-                  col="status"
-                  label="状态"
-                  sort={sort}
-                  onToggle={toggleSort}
-                  className={CAPITAL_TABLE_COLUMNS.status}
-                />
-                <SortHead
-                  col="availableDate"
-                  label="可用日期"
-                  sort={sort}
-                  onToggle={toggleSort}
-                  className={CAPITAL_TABLE_COLUMNS.date}
-                />
-                <TableHead className={CAPITAL_TABLE_COLUMNS.actions}>操作</TableHead>
-              </TableRow>
-            </TableHeader>
+            <TableHeads
+              sort={sort}
+              onToggle={toggleSort}
+              cols={[
+                { col: "unitCode", label: "编号", className: CAPITAL_TABLE_COLUMNS.unitCode },
+                {
+                  col: "amount",
+                  label: "金额",
+                  className: CAPITAL_TABLE_COLUMNS.amount,
+                  alignEnd: true,
+                },
+                { col: "strategy", label: "策略", className: CAPITAL_TABLE_COLUMNS.strategy },
+                ["战术", CAPITAL_TABLE_COLUMNS.tactics],
+                ["产品", CAPITAL_TABLE_COLUMNS.product],
+                { col: "status", label: "状态", className: CAPITAL_TABLE_COLUMNS.status },
+                { col: "availableDate", label: "可用日期", className: CAPITAL_TABLE_COLUMNS.date },
+                ["操作", CAPITAL_TABLE_COLUMNS.actions],
+              ]}
+            />
             <TableBody>
               {filtered.map((unit) => (
                 <TableRow key={unit.id}>

@@ -144,15 +144,12 @@ export default function FreedomPage() {
       </LayerCard>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {incomeCards.map(({ title, description, emptyText, icon: Icon, iconClass, items }) => (
+        {incomeCards.map(({ title, description, emptyText, icon, iconClass, items }) => (
           <SectionCard
             key={title}
-            title={
-              <>
-                <Icon className={`size-5 ${iconClass}`} />
-                <span className="tabular-nums">{title}</span>
-              </>
-            }
+            icon={icon}
+            iconClassName={`size-5 ${iconClass}`}
+            title={<span className="tabular-nums">{title}</span>}
             description={description}
           >
             {items.length === 0 ? (
@@ -179,12 +176,8 @@ export default function FreedomPage() {
       </div>
 
       <SectionCard
-        title={
-          <>
-            <Lightbulb className="size-4 text-basalt-primary" />
-            假设场景分析
-          </>
-        }
+        icon={Lightbulb}
+        title="假设场景分析"
         description="调整滑块探索不同情境下的财务自由可能性"
       >
         <Tabs defaultValue="reduce" className="w-full">

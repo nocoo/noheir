@@ -31,49 +31,25 @@ import { useYear, YEAR_ENABLED_PATHS } from "./year-context";
 
 const ACCESS_LOGOUT_URL = "/cdn-cgi/access/logout";
 const SIDEBAR_COLLAPSED_KEY = "noheir:sidebar-collapsed";
-type SidebarCollapsedPreference = "false" | "true";
-
-function buildHrefWithYear(href: string, year: number): string {
-  return YEAR_ENABLED_PATHS.has(href) ? `${href}?year=${year}` : href;
-}
-
-function usePersistedSidebarCollapsed(
-  key: string,
-  defaultValue: SidebarCollapsedPreference,
-): [SidebarCollapsedPreference, (value: SidebarCollapsedPreference) => void] {
-  const [stored, setStored] = useState<SidebarCollapsedPreference>(() => {
-    if (typeof window === "undefined") return defaultValue;
-    try {
-      const value = localStorage.getItem(key);
-      return value === "true" || value === "false" ? value : defaultValue;
-    } catch {
-      return defaultValue;
-    }
-  });
-
-  const setValue = useCallback(
-    (next: SidebarCollapsedPreference) => {
-      setStored(next);
-      try {
-        localStorage.setItem(key, next);
-      } catch {}
-    },
-    [key],
-  );
-
-  return [stored, setValue];
-}
+const buildHrefWithYear = (href: string, year: number) =>
+  YEAR_ENABLED_PATHS.has(href) ? `${href}?year=${year}` : href;
 
 export function PersistedSidebarProvider({ children }: { children: ReactNode }) {
-  const [stored, setStored] = usePersistedSidebarCollapsed(SIDEBAR_COLLAPSED_KEY, "false");
-  const collapsed = stored === "true";
-  const onCollapsedChange = useCallback(
-    (next: boolean) => {
-      setStored(next ? "true" : "false");
-    },
-    [setStored],
-  );
-
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return (
+        typeof window !== "undefined" && localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true"
+      );
+    } catch {
+      return false;
+    }
+  });
+  const onCollapsedChange = useCallback((next: boolean) => {
+    setCollapsed(next);
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+    } catch {}
+  }, []);
   return (
     <SidebarProvider collapsed={collapsed} onCollapsedChange={onCollapsedChange}>
       {children}

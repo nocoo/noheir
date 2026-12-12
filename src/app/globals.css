@@ -8,11 +8,7 @@
   --basalt-font-display: "DM Sans Variable", system-ui, sans-serif;
   color-scheme: light;
   --income: 160 84% 39%;
-  --income-foreground: 210 40% 98%;
-  --income-bg: 160 84% 97%;
   --expense: 350 89% 60%;
-  --expense-foreground: 210 40% 98%;
-  --expense-bg: 350 89% 97%;
   --chart-1: 200 90% 55%;
   --chart-2: 186 80% 45%;
   --chart-3: 166 72% 44%;
@@ -37,26 +33,18 @@
   --chart-22: 350 65% 50%;
   --chart-23: 0 0% 25%;
   --chart-24: 217 91% 60%;
-  --chart-axis: 0 0% 40%;
-  --chart-muted: 0 0% 70%;
 }
 
 .color-scheme-swapped,
 :root.color-scheme-swapped {
   --income: 350 89% 60%;
-  --income-bg: 350 89% 97%;
   --expense: 160 84% 39%;
-  --expense-bg: 160 84% 97%;
 }
 
 .dark {
   color-scheme: dark;
   --income: 160 100% 50%;
-  --income-foreground: 160 100% 10%;
-  --income-bg: 160 84% 15%;
   --expense: 350 100% 65%;
-  --expense-foreground: 350 100% 15%;
-  --expense-bg: 350 89% 15%;
   --chart-1: 200 90% 60%;
   --chart-2: 186 80% 50%;
   --chart-3: 166 72% 50%;
@@ -81,18 +69,12 @@
   --chart-22: 350 65% 55%;
   --chart-23: 0 0% 65%;
   --chart-24: 217 91% 65%;
-  --chart-axis: 0 0% 50%;
-  --chart-muted: 0 0% 35%;
 }
 
 .dark.color-scheme-swapped,
 .dark .color-scheme-swapped {
   --income: 350 100% 65%;
-  --income-foreground: 350 100% 15%;
-  --income-bg: 350 89% 15%;
   --expense: 160 100% 50%;
-  --expense-foreground: 160 100% 10%;
-  --expense-bg: 160 84% 15%;
 }
 
 @theme inline {
@@ -100,37 +82,7 @@
   --breakpoint-3xl: 1800px;
   --breakpoint-4xl: 2400px;
   --color-income: hsl(var(--income));
-  --color-income-foreground: hsl(var(--income-foreground));
-  --color-income-bg: hsl(var(--income-bg));
   --color-expense: hsl(var(--expense));
-  --color-expense-foreground: hsl(var(--expense-foreground));
-  --color-expense-bg: hsl(var(--expense-bg));
-  --color-chart-1: hsl(var(--chart-1));
-  --color-chart-2: hsl(var(--chart-2));
-  --color-chart-3: hsl(var(--chart-3));
-  --color-chart-4: hsl(var(--chart-4));
-  --color-chart-5: hsl(var(--chart-5));
-  --color-chart-6: hsl(var(--chart-6));
-  --color-chart-7: hsl(var(--chart-7));
-  --color-chart-8: hsl(var(--chart-8));
-  --color-chart-9: hsl(var(--chart-9));
-  --color-chart-10: hsl(var(--chart-10));
-  --color-chart-11: hsl(var(--chart-11));
-  --color-chart-12: hsl(var(--chart-12));
-  --color-chart-13: hsl(var(--chart-13));
-  --color-chart-14: hsl(var(--chart-14));
-  --color-chart-15: hsl(var(--chart-15));
-  --color-chart-16: hsl(var(--chart-16));
-  --color-chart-17: hsl(var(--chart-17));
-  --color-chart-18: hsl(var(--chart-18));
-  --color-chart-19: hsl(var(--chart-19));
-  --color-chart-20: hsl(var(--chart-20));
-  --color-chart-21: hsl(var(--chart-21));
-  --color-chart-22: hsl(var(--chart-22));
-  --color-chart-23: hsl(var(--chart-23));
-  --color-chart-24: hsl(var(--chart-24));
-  --color-chart-axis: hsl(var(--chart-axis));
-  --color-chart-muted: hsl(var(--chart-muted));
   --animate-route-enter: route-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
   --font-sans: var(--basalt-font-sans);
   --font-serif: var(--basalt-font-display);

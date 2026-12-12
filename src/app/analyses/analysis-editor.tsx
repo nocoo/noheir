@@ -1,8 +1,8 @@
-import { Button, Checkbox, Field, Input, LayerCard } from "@nocoo/basalt";
+import { Button, Checkbox, Field, LayerCard } from "@nocoo/basalt";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { useState } from "react";
 import { ReportMarkdown } from "@/components/report-markdown";
-import { FormActions } from "@/components/shared/ui-primitives";
+import { FormActions, InputField } from "@/components/shared/ui-primitives";
 import { type AnalysisDraft, buildAnalysisInput, createAnalysisDraft } from "@/domain/analyses";
 import type { Analysis } from "@/domain/api-contract";
 import { financeApi } from "@/lib/finance-api";
@@ -64,49 +64,42 @@ export function AnalysisEditor({
             </p>
           )}
           <fieldset disabled={busy} className="space-y-3">
-            <Field label="报告标题" htmlFor="report-title">
-              <Input
-                id="report-title"
-                value={draft.title}
-                onChange={(e) => patch("title", e.target.value)}
-                required
-                maxLength={200}
-              />
-            </Field>
+            <InputField
+              id="report-title"
+              label="报告标题"
+              value={draft.title}
+              onChange={(v) => patch("title", v)}
+              required
+              maxLength={200}
+            />
             <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="期间开始" htmlFor="report-start">
-                <Input
-                  id="report-start"
-                  type="date"
-                  required
-                  value={draft.periodStart}
-                  onChange={(e) => patch("periodStart", e.target.value)}
-                />
-              </Field>
-              <Field label="期间结束" htmlFor="report-end">
-                <Input
-                  id="report-end"
-                  type="date"
-                  required
-                  value={draft.periodEnd}
-                  onChange={(e) => patch("periodEnd", e.target.value)}
-                />
-              </Field>
-              <Field
+              <InputField
+                id="report-start"
+                label="期间开始"
+                type="date"
+                required
+                value={draft.periodStart}
+                onChange={(v) => patch("periodStart", v)}
+              />
+              <InputField
+                id="report-end"
+                label="期间结束"
+                type="date"
+                required
+                value={draft.periodEnd}
+                onChange={(v) => patch("periodEnd", v)}
+              />
+              <InputField
+                id="report-revision"
                 label="来源数据修订"
-                htmlFor="report-revision"
                 hint={`当前财务修订 ${currentRevision}；此值是作者对所用数据的声明。`}
-              >
-                <Input
-                  id="report-revision"
-                  type="number"
-                  required
-                  min={0}
-                  step={1}
-                  value={draft.dataRevision}
-                  onChange={(e) => patch("dataRevision", e.target.value)}
-                />
-              </Field>
+                type="number"
+                required
+                min={0}
+                step={1}
+                value={draft.dataRevision}
+                onChange={(v) => patch("dataRevision", v)}
+              />
             </div>
             <fieldset className="flex flex-wrap items-center gap-4 text-basalt-sm">
               <legend className="mb-1 font-medium">涉及币种</legend>
@@ -161,40 +154,32 @@ export function AnalysisEditor({
               </Field>
             )}
             <div className="grid gap-3 sm:grid-cols-3">
-              <Field
-                label="外部标识"
-                htmlFor="report-external"
-                required={false}
-                hint={
-                  snapshot
-                    ? "创建后不可更改，包括原先未提供标识的报告。"
-                    : "用于外部系统去重，创建后不可更改。"
-                }
-              >
-                <Input
-                  id="report-external"
-                  value={draft.externalId}
-                  disabled={!!snapshot}
+              {(
+                [
+                  [
+                    "externalId",
+                    "report-external",
+                    "外部标识",
+                    !!snapshot,
+                    snapshot
+                      ? "创建后不可更改，包括原先未提供标识的报告。"
+                      : "用于外部系统去重，创建后不可更改。",
+                  ],
+                  ["author", "report-author", "作者标签（未经验证）", false, undefined],
+                  ["model", "report-model", "模型标签（未经验证）", false, undefined],
+                ] as const
+              ).map(([k, id, label, disabled, hint]) => (
+                <InputField
+                  key={k}
+                  id={id}
+                  label={label}
+                  hint={hint}
+                  value={draft[k]}
+                  disabled={disabled}
                   maxLength={200}
-                  onChange={(e) => patch("externalId", e.target.value)}
+                  onChange={(v) => patch(k, v)}
                 />
-              </Field>
-              <Field label="作者标签（未经验证）" htmlFor="report-author" required={false}>
-                <Input
-                  id="report-author"
-                  value={draft.author}
-                  maxLength={200}
-                  onChange={(e) => patch("author", e.target.value)}
-                />
-              </Field>
-              <Field label="模型标签（未经验证）" htmlFor="report-model" required={false}>
-                <Input
-                  id="report-model"
-                  value={draft.model}
-                  maxLength={200}
-                  onChange={(e) => patch("model", e.target.value)}
-                />
-              </Field>
+              ))}
             </div>
             <Field
               label="证据 JSON"
