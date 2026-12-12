@@ -115,10 +115,19 @@ const parseOr400 = <T>(schema: z.ZodType<T>, raw: unknown, code = "invalid_query
   return r.data;
 };
 const nowIso = () => new Date().toISOString();
+const nowSec = () => Math.floor(Date.now() / 1000);
 const result = (c: C, data: unknown, meta: Row = {}, status: 200 | 201 = 200) =>
   c.json({ data, meta: { requestId: requestId(c), ...meta } }, status);
 const revResult = (c: C, data: unknown, revision: number, extra: Row = {}) =>
   result(c, data, { dataRevision: revision, asOf: nowIso(), ...extra });
+const guardRow = (table: string, id: string, owner: string, data: Row, update = false) =>
+  rowStatement(table, id, owner, data, "$GUARD", guardArgs, update);
+const ownerRevPrecondition = (owner: string, version: number): Sql => ({
+  sql: "coalesce((SELECT revision FROM owner_revisions WHERE owner_id=?),0)=?",
+  params: [owner, version],
+});
+const pickPrefs = (raw: Row) =>
+  Object.fromEntries(Object.entries(raw).filter(([k]) => k in financialPreferencesSchema.shape));
 
 function requireScopes(c: C, scopes: readonly string[]) {
   const missing = scopes.filter((scope) => !principal(c).scopes.includes(scope as ApiScope));
@@ -459,48 +468,36 @@ const ledgerFilter = {
 };
 const txExtraFilter = { type: z.enum(["income", "expense"]).optional(), ...amountRange };
 
+const listQ = (extra: z.ZodRawShape = {}) => z.strictObject({ ...pageShape, ...extra });
+const statusQ = z.string().max(100).optional();
 const listQuerySchemas = {
-  transactions: z.strictObject({ ...pageShape, ...ledgerFilter, ...txExtraFilter }),
-  transfers: z.strictObject({ ...pageShape, ...ledgerFilter }),
-  products: z.strictObject({ ...pageShape, currency: currencyQ, q: textQ }),
-  units: z.strictObject({
-    ...pageShape,
-    currency: currencyQ,
-    status: z.string().max(100).optional(),
-    q: textQ,
-    ...amountRange,
-  }),
-  "contribution-logs": z.strictObject({
-    ...pageShape,
+  transactions: listQ({ ...ledgerFilter, ...txExtraFilter }),
+  transfers: listQ(ledgerFilter),
+  products: listQ({ currency: currencyQ, q: textQ }),
+  units: listQ({ currency: currencyQ, status: statusQ, q: textQ, ...amountRange }),
+  "contribution-logs": listQ({
     ...dateRange,
     q: textQ,
     ...amountRange,
     includeDeleted: z.enum(["true", "false"]).default("false"),
   }),
-  "expense-categories": z.strictObject({ ...pageShape, q: textQ }),
-  "recurring-expenses": z.strictObject({
-    ...pageShape,
+  "expense-categories": listQ({ q: textQ }),
+  "recurring-expenses": listQ({
     currency: currencyQ,
     account: textQ,
-    status: z.string().max(100).optional(),
+    status: statusQ,
     ...dateRange,
     q: textQ,
     ...amountRange,
   }),
-  "account-classifications": z.strictObject({
-    ...pageShape,
+  "account-classifications": listQ({
     account: textQ,
     type: accountClassificationSchema.shape.type.optional(),
     status: accountStatusSchema.optional(),
     includeInNetWorth: z.enum(["true", "false"]).optional(),
   }),
-  "balance-anchors": z.strictObject({
-    ...pageShape,
-    account: textQ,
-    currency: currencyQ,
-    ...dateRange,
-  }),
-  analyses: z.strictObject({ ...pageShape, currency: currencyQ, ...dateRange, q: textQ }),
+  "balance-anchors": listQ({ account: textQ, currency: currencyQ, ...dateRange }),
+  analyses: listQ({ currency: currencyQ, ...dateRange, q: textQ }),
 } satisfies Record<Exclude<ApiResource, "financial-preferences">, z.ZodObject>;
 
 const aggregateQuerySchemas = {
@@ -657,6 +654,27 @@ function filters(
   return { query: q, where: conditions.join(" AND "), params };
 }
 
+function paginate(
+  c: C,
+  all: Row[],
+  limit: number,
+  binding: string,
+  revision: number,
+  dataRev: number,
+  extra: Row = {},
+) {
+  const rows = all.slice(0, limit);
+  const hasMore = all.length > limit;
+  return revResult(c, rows.map(wire), dataRev, {
+    returned: rows.length,
+    hasMore,
+    nextCursor: hasMore
+      ? encodeCursor(JSON.stringify({ binding, revision, id: rows.at(-1)?.id }))
+      : null,
+    ...extra,
+  });
+}
+
 async function list(
   c: C,
   resource: Exclude<ApiResource, "financial-preferences">,
@@ -686,15 +704,7 @@ async function list(
   ];
   const read = await checkedRead(db(c), p.owner, statements, resource === "analyses");
   if (cursor && cursor.revision !== read.revision) throw new ApiError(409, "dataset_changed");
-  const all = read.results[0] ?? [];
-  const rows = all.slice(0, limit);
-  const hasMore = all.length > limit;
-  return revResult(c, rows.map(wire), read.revision, {
-    returned: rows.length,
-    hasMore,
-    nextCursor: hasMore
-      ? encodeCursor(JSON.stringify({ binding, revision: read.revision, id: rows.at(-1)?.id }))
-      : null,
+  return paginate(c, read.results[0] ?? [], limit, binding, read.revision, read.revision, {
     filters: normalized,
     ...(query.total === "true" ? { total: read.results[1]?.[0]?.total } : {}),
   });
@@ -765,32 +775,23 @@ async function save(
       const existing = update ? await owned(db(c), resource, p.owner, id) : undefined;
       await references(db(c), resource, p.owner, input, existing);
       const data = prepareFinancialData(resource, input, timestamp, !update, p);
-      const statements = [
-        rowStatement(resources[resource].table, id, p.owner, data, "$GUARD", guardArgs, update),
-      ];
+      const statements = [guardRow(resources[resource].table, id, p.owner, data, update)];
       if (resource === "units" && !update && input.productId && input.status === "已成立") {
         const product = await owned(db(c), "products", p.owner, String(input.productId));
         const sec = Math.floor(timestamp / 1000);
         statements.push(
-          rowStatement(
-            "contribution_logs",
-            crypto.randomUUID(),
-            p.owner,
-            {
-              unitId: id,
-              productId: input.productId,
-              productName: product.name,
-              operationType: "invest",
-              amountCents: input.amountCents,
-              operationDate: input.startDate ?? todayShanghai(),
-              source: "auto",
-              note: "Auto: initial investment on unit creation",
-              createdAt: sec,
-              updatedAt: sec,
-            },
-            "$GUARD",
-            guardArgs,
-          ),
+          guardRow("contribution_logs", crypto.randomUUID(), p.owner, {
+            unitId: id,
+            productId: input.productId,
+            productName: product.name,
+            operationType: "invest",
+            amountCents: input.amountCents,
+            operationDate: input.startDate ?? todayShanghai(),
+            source: "auto",
+            note: "Auto: initial investment on unit creation",
+            createdAt: sec,
+            updatedAt: sec,
+          }),
         );
       }
       if (resource === "analyses" && !update && typeof input.externalId === "string")
@@ -869,7 +870,7 @@ async function remove(c: C, resource: ApiResource): Promise<Response> {
         precondition.params.push(p.owner, id);
       }
     }
-    const sec = Math.floor(Date.now() / 1000);
+    const sec = nowSec();
     const statements: Sql[] = [
       resource === "contribution-logs"
         ? {
@@ -959,13 +960,11 @@ async function upsertCollection(
       if (existing) updated += 1;
       else created += 1;
       statements.push(
-        rowStatement(
+        guardRow(
           resources[resource].table,
           id,
           p.owner,
           prepareFinancialData(resource, item, now, !existing, p),
-          "$GUARD",
-          guardArgs,
           !!existing,
         ),
       );
@@ -979,10 +978,7 @@ async function upsertCollection(
         });
       return {
         statements,
-        precondition: {
-          sql: "coalesce((SELECT revision FROM owner_revisions WHERE owner_id=?),0)=?",
-          params: [p.owner, replaceMode.version],
-        },
+        precondition: ownerRevPrecondition(p.owner, replaceMode.version),
         data: {
           id: resource,
           version: replaceMode.version + items.length + removed.length,
@@ -999,27 +995,25 @@ async function upsertCollection(
 
 function registerResources(app: Hono<AppEnv>, human = false) {
   const api = human ? app : documented(app);
+  const deny405 =
+    (allow: string): Handler<AppEnv> =>
+    (c) => {
+      c.header("Allow", allow);
+      throw new ApiError(405, "method_not_allowed");
+    };
   for (const resource of API_RESOURCES) {
     if (resource === "financial-preferences") continue;
-    if (
-      human &&
-      !(["analyses", "account-classifications", "balance-anchors"] as string[]).includes(resource)
-    )
+    if (human && !["analyses", "account-classifications", "balance-anchors"].includes(resource))
       continue;
     api.get(`/${resource}`, (c) => list(c, resource));
     api.post(`/${resource}`, (c) => save(c, resource));
     api.get(`/${resource}/:id`, (c) => detail(c, resource));
     api.patch(`/${resource}/:id`, (c) => save(c, resource, true));
     api.delete(`/${resource}/:id`, (c) => remove(c, resource));
-    app.all(`/${resource}`, (c) => {
-      c.header("Allow", "GET, POST");
-      throw new ApiError(405, "method_not_allowed");
-    });
-    app.all(`/${resource}/:id`, (c) => {
-      c.header("Allow", "GET, PATCH, DELETE");
-      throw new ApiError(405, "method_not_allowed");
-    });
+    app.all(`/${resource}`, deny405("GET, POST"));
+    app.all(`/${resource}/:id`, deny405("GET, PATCH, DELETE"));
   }
+  const defaultPrefs = () => financialPreferencesSchema.parse({});
   api.get("/financial-preferences", async (c) => {
     requireScopes(c, ["financial-preferences:read"]);
     const p = principal(c);
@@ -1032,13 +1026,7 @@ function registerResources(app: Hono<AppEnv>, human = false) {
       c,
       row
         ? wire(row)
-        : {
-            ...financialPreferencesSchema.parse({}),
-            id: p.owner,
-            version: 0,
-            createdAt: nowIso(),
-            updatedAt: nowIso(),
-          },
+        : { ...defaultPrefs(), id: p.owner, version: 0, createdAt: nowIso(), updatedAt: nowIso() },
       { dataRevision: read.revision },
     );
   });
@@ -1053,24 +1041,16 @@ function registerResources(app: Hono<AppEnv>, human = false) {
         "SELECT * FROM financial_preferences WHERE user_id=?",
         p.owner,
       ).first<Row>();
-      const data = Object.fromEntries(
-        Object.entries({
-          ...financialPreferencesSchema.parse({}),
-          ...(exists ? wire(exists) : {}),
-          ...input,
-        }).filter(([key]) => key in financialPreferencesSchema.shape),
-      );
+      const data = pickPrefs({ ...defaultPrefs(), ...(exists ? wire(exists) : {}), ...input });
       if (!financialPreferencesSchema.safeParse(data).success)
         throw new ApiError(400, "invalid_preferences");
       return verPlan(
         [
-          rowStatement(
+          guardRow(
             "financial_preferences",
             p.owner,
             p.owner,
             prepareFinancialData("financial-preferences", data, Date.now(), !exists, p),
-            "$GUARD",
-            guardArgs,
             !!exists,
           ),
         ],
@@ -1095,13 +1075,11 @@ function registerResources(app: Hono<AppEnv>, human = false) {
       await owned(db(c), "financial-preferences", p.owner, p.owner);
       return verPlan(
         [
-          rowStatement(
+          guardRow(
             "financial_preferences",
             p.owner,
             p.owner,
-            { ...financialPreferencesSchema.parse({}), updatedAt: Date.now() },
-            "$GUARD",
-            guardArgs,
+            { ...defaultPrefs(), updatedAt: Date.now() },
             true,
           ),
         ],
@@ -1197,8 +1175,7 @@ export function createHumanApi() {
     return result(c, { ...keyInfo(row), token }, {}, 201);
   });
   const ownKey = async (c: C) => {
-    const id = c.req.param("id") as string;
-    const owner = principal(c).owner;
+    const [id, owner] = [c.req.param("id") as string, principal(c).owner];
     const row = await q1(
       c,
       "SELECT id,paused_at,revoked_at FROM api_keys WHERE owner_id=? AND id=?",
@@ -1240,10 +1217,10 @@ export function createHumanApi() {
   app.get("/audit-events", auditEventsHandler);
   for (const resource of ["account-classifications", "balance-anchors"] as const)
     app.put(`/${resource}`, async (c) => {
-      const schema =
+      const s =
         resource === "account-classifications" ? accountClassificationSchema : balanceAnchorSchema;
       const data = parseOr400(
-        z.strictObject({ items: z.array(schema).max(500) }),
+        z.strictObject({ items: z.array(s).max(500) }),
         await json(c),
         "invalid_collection",
       );
@@ -1291,16 +1268,17 @@ function operationFor(method: string, path: string): Operation {
     query?: z.ZodType,
     extra: Partial<Operation> = {},
   ): Operation => ({ scopes, ...(query ? { query } : {}), ...extra });
+  const yearOp = op(["transactions:read"], yearlySummaryQuerySchema);
   const specials: Record<string, Operation> = {
     "/openapi.json": { scopes: [], public: true },
     "/instructions": { scopes: [], public: true },
     "/me": { scopes: [] },
     "/capabilities": { scopes: [] },
     "/summaries/cash-flow": op(["transactions:read", "transfers:read"], cashFlowQuerySchema),
-    "/summaries/yearly": op(["transactions:read"], yearlySummaryQuerySchema),
+    "/summaries/yearly": yearOp,
     "/summaries/categories": op(["transactions:read"], categorySummaryQuerySchema),
-    "/summaries/accounts": op(["transactions:read"], yearlySummaryQuerySchema),
-    "/summaries/flow": op(["transactions:read"], yearlySummaryQuerySchema),
+    "/summaries/accounts": yearOp,
+    "/summaries/flow": yearOp,
     "/summaries/financial-health": op(
       ["transactions:read", "financial-preferences:read"],
       yearlySummaryQuerySchema,
@@ -1646,26 +1624,26 @@ async function auditEventsHandler(c: C) {
   ]);
   const revision = Number(read.results[0]?.[0]?.audit_revision);
   if (cursor && cursor.revision !== revision) throw new ApiError(409, "dataset_changed");
-  const rows = read.results[1] ?? [];
-  const data = rows.slice(0, q.limit);
-  const hasMore = rows.length > data.length;
-  return revResult(c, data.map(wire), read.revision, {
-    returned: data.length,
-    hasMore,
-    nextCursor: hasMore
-      ? encodeCursor(JSON.stringify({ binding, id: data.at(-1)?.id, revision }))
-      : null,
+  return paginate(c, read.results[1] ?? [], q.limit, binding, revision, read.revision, {
     auditRevision: revision,
   });
 }
 
 async function withRevision<T>(d1: D1Database, owner: string, fn: () => Promise<T>) {
-  const revSql =
-    "SELECT coalesce((SELECT revision FROM owner_revisions WHERE owner_id=?),0) revision";
-  const before = Number((await d1.prepare(revSql).bind(owner).first<Row>())?.revision ?? 0);
+  const rev = async () =>
+    Number(
+      (
+        await d1
+          .prepare(
+            "SELECT coalesce((SELECT revision FROM owner_revisions WHERE owner_id=?),0) revision",
+          )
+          .bind(owner)
+          .first<Row>()
+      )?.revision ?? 0,
+    );
+  const before = await rev();
   const value = await fn();
-  const after = Number((await d1.prepare(revSql).bind(owner).first<Row>())?.revision ?? 0);
-  if (before !== after) throw new ApiError(409, "dataset_changed");
+  if (before !== (await rev())) throw new ApiError(409, "dataset_changed");
   return { value, revision: before };
 }
 
@@ -1873,13 +1851,7 @@ function registerQueries(app: Hono<AppEnv>) {
       listByYear(d1, "transactions", owner, q.year),
       q1(c, "SELECT * FROM financial_preferences WHERE user_id=?", owner).first<Row>(),
     ]);
-    const prefs = financialPreferencesSchema.parse(
-      prefRow
-        ? Object.fromEntries(
-            Object.entries(wire(prefRow)).filter(([k]) => k in financialPreferencesSchema.shape),
-          )
-        : {},
-    );
+    const prefs = financialPreferencesSchema.parse(prefRow ? pickPrefs(wire(prefRow)) : {});
     const txs = rows
       .filter((r) => r.currency === q.currency)
       .map((r) => ({
@@ -2035,13 +2007,11 @@ function registerOperations(app: Hono<AppEnv>) {
         const ids = items.map(() => crypto.randomUUID());
         return {
           statements: items.map((item, i) =>
-            rowStatement(
+            guardRow(
               resources[resource].table,
               ids[i] as string,
               p.owner,
               prepareFinancialData(resource, item, now, true, p),
-              "$GUARD",
-              guardArgs,
             ),
           ),
           data: { ids, affected: items.length, version: 1 },
@@ -2154,10 +2124,7 @@ function registerOperations(app: Hono<AppEnv>) {
       if (payloadExceedsBodyMax(allChunks)) throw new ApiError(413, "request_body_too_large");
       return {
         statements,
-        precondition: {
-          sql: "coalesce((SELECT revision FROM owner_revisions WHERE owner_id=?),0)=?",
-          params: [p.owner, body.expectedDataRevision],
-        },
+        precondition: ownerRevPrecondition(p.owner, body.expectedDataRevision),
         data: {
           id: digest,
           version: body.expectedDataRevision,
@@ -2254,33 +2221,38 @@ export async function commit(c: C, provided?: unknown): Promise<Response> {
       )
     )
       throw new ApiError(400, "empty_commit");
-    const from = row.product_id
-      ? await owned(db(c), "products", p.owner, String(row.product_id))
-      : null;
+    const prodRef = async (pid: unknown) => {
+      if (!pid) return null;
+      const prod = await owned(db(c), "products", p.owner, String(pid));
+      return {
+        id: String(prod.id),
+        name: prod.name as string | null,
+        currency: String(prod.currency),
+      };
+    };
+    const from = await prodRef(row.product_id);
     let swapTarget: SwapTarget | undefined;
     let toProduct: { id: string; name: string | null } | null = null;
     for (const op of body.operations) {
       if (op.kind === "swap_unit_code") {
         if (op.targetUnitId === id) throw new ApiError(400, "invalid_swap");
         const target = await owned(db(c), "units", p.owner, op.targetUnitId);
-        const product = target.product_id
-          ? await owned(db(c), "products", p.owner, String(target.product_id))
-          : null;
+        const targetProd = await prodRef(target.product_id);
         swapTarget = {
           id: op.targetUnitId,
           unitCode: String(target.unit_code),
           productId: target.product_id as string | null,
-          productName: (product?.name ?? null) as string | null,
+          productName: targetProd?.name ?? null,
         };
       }
       if (op.kind === "switch_product") {
         if (op.toProductId === row.product_id) throw new ApiError(400, "unchanged_product");
         if (op.pnlCents != null && !row.product_id) throw new ApiError(400, "pnl_requires_product");
-        if (op.toProductId) {
-          const product = await owned(db(c), "products", p.owner, op.toProductId);
-          if (product.currency !== (body.metadata?.currency ?? row.currency))
+        const targetProd = await prodRef(op.toProductId);
+        if (targetProd) {
+          if (targetProd.currency !== (body.metadata?.currency ?? row.currency))
             throw new ApiError(409, "currency_mismatch");
-          toProduct = { id: String(product.id), name: product.name as string | null };
+          toProduct = { id: targetProd.id, name: targetProd.name };
         }
       }
     }
@@ -2295,9 +2267,9 @@ export async function commit(c: C, provided?: unknown): Promise<Response> {
       today,
       commitNote: body.commitNote,
       swapTarget,
-      fromProduct: from ? { id: String(from.id), name: from.name as string | null } : null,
+      fromProduct: from ? { id: from.id, name: from.name } : null,
       toProduct,
-      now: Math.floor(Date.now() / 1000),
+      now: nowSec(),
       commitToken: token,
       newId: () => crypto.randomUUID(),
     });
@@ -2326,7 +2298,7 @@ export async function restoreLog(c: C): Promise<Response> {
       [
         {
           sql: "UPDATE contribution_logs SET deleted_at=NULL,updated_at=? WHERE user_id=? AND id=? AND $GUARD",
-          params: [Math.floor(Date.now() / 1000), p.owner, id, ...guardArgs],
+          params: [nowSec(), p.owner, id, ...guardArgs],
         },
       ],
       versionPrecondition("contribution-logs", p.owner, id, version),
@@ -2349,17 +2321,11 @@ export async function changeRecurringState(c: C): Promise<Response> {
     if (!patch.ok) throw new ApiError(409, "invalid_transition");
     return verPlan(
       [
-        rowStatement(
+        guardRow(
           "recurring_expenses",
           id,
           p.owner,
-          {
-            status: patch.status,
-            endedAt: patch.endedAt,
-            updatedAt: Math.floor(Date.now() / 1000),
-          },
-          "$GUARD",
-          guardArgs,
+          { status: patch.status, endedAt: patch.endedAt, updatedAt: nowSec() },
           true,
         ),
       ],

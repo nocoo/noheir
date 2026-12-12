@@ -26,16 +26,20 @@ const check = (name: string, ok: boolean, detail = "") => {
 };
 const runGit = (args: string[], cwd = clone) =>
   execFileSync("git", args, { cwd, encoding: "utf8" });
-const runHook = (env: Record<string, string> = {}): HookResult => {
+const runSync = (
+  cmd: string,
+  args: string[],
+  cwd = clone,
+  env: Record<string, string | undefined> = process.env,
+  timeout = 180_000,
+): HookResult => {
+  const c = spawnSync(cmd, args, { cwd, env, encoding: "utf8", timeout });
+  return { status: c.status, output: `${c.stdout ?? ""}\n${c.stderr ?? ""}` };
+};
+const runHook = (env: Record<string, string> = {}) => {
   const scratch = join(clone, ".l1-scratch");
   mkdirSync(scratch, { recursive: true });
-  const c = spawnSync("sh", [".husky/pre-commit"], {
-    cwd: clone,
-    env: { ...process.env, TMPDIR: scratch, ...env },
-    encoding: "utf8",
-    timeout: 180_000,
-  });
-  return { status: c.status, output: `${c.stdout ?? ""}\n${c.stderr ?? ""}` };
+  return runSync("sh", [".husky/pre-commit"], clone, { ...process.env, TMPDIR: scratch, ...env });
 };
 const resetTree = () => {
   runGit(["reset", "--hard", "HEAD"]);
@@ -54,9 +58,8 @@ function cloneFixture() {
   execFileSync("git", ["clone", "--no-hardlinks", "--quiet", `file://${repo}`, clone], {
     encoding: "utf8",
   });
-  for (const rel of ["node_modules", "worker/node_modules"]) {
+  for (const rel of ["node_modules", "worker/node_modules"])
     if (existsSync(join(repo, rel))) symlinkSync(join(repo, rel), join(clone, rel));
-  }
   runGit(["checkout", "-B", "l1-gate-fixture"]);
   runGit(["config", "user.email", "l1-gate@example.test"]);
   runGit(["config", "user.name", "L1 Gate Fixture"]);
@@ -76,22 +79,17 @@ function benchHealthy() {
   const times: number[] = [];
   for (const label of ["cold", "warm"]) {
     const start = performance.now();
-    const child = spawnSync("sh", [".husky/pre-commit"], {
-      cwd: repo,
-      env: { ...process.env, TMPDIR: scratch },
-      encoding: "utf8",
-      timeout: 180_000,
-    });
+    const res = runSync("sh", [".husky/pre-commit"], repo, { ...process.env, TMPDIR: scratch });
     const elapsed = (performance.now() - start) / 1000;
     times.push(elapsed);
-    check(`benchmark ${label} pre-commit exit 0`, child.status === 0, child.stderr);
+    check(`benchmark ${label} pre-commit exit 0`, res.status === 0, res.output);
     console.log(`METRIC precommit_${label}_s=${elapsed.toFixed(2)}`);
-    const match = child.stdout.match(
+    const m = res.output.match(
       /app-coverage coverage: statements=([\d.]+)%, branches=([\d.]+)%, functions=([\d.]+)%, lines=([\d.]+)%[\s\S]*?worker-coverage coverage: statements=([\d.]+)%, branches=([\d.]+)%, functions=([\d.]+)%, lines=([\d.]+)%/,
     );
-    if (match)
+    if (m)
       console.log(
-        `METRIC app_coverage=${match.slice(1, 5).join(",")} worker_coverage=${match.slice(5, 9).join(",")}`,
+        `METRIC app_coverage=${m.slice(1, 5).join(",")} worker_coverage=${m.slice(5, 9).join(",")}`,
       );
   }
   console.log(
@@ -110,12 +108,11 @@ async function runInterruptProbe() {
       stdio: ["ignore", "pipe", "pipe"],
     });
     let output = "";
-    child.stdout?.on("data", (c) => {
+    const add = (c: Buffer) => {
       output += String(c);
-    });
-    child.stderr?.on("data", (c) => {
-      output += String(c);
-    });
+    };
+    child.stdout?.on("data", add);
+    child.stderr?.on("data", add);
     setTimeout(() => {
       try {
         if (child.pid) process.kill(-child.pid, "SIGINT");
@@ -133,12 +130,8 @@ try {
     ["pre-commit helper self-test", "--self-test"],
     ["process-group cleanup", "--cleanup-test"],
   ] as const) {
-    const r = spawnSync("python3", ["-B", "scripts/pre-commit.py", flag], {
-      cwd: clone,
-      encoding: "utf8",
-      timeout: 15_000,
-    });
-    check(label, r.status === 0, `${r.stdout ?? ""}${r.stderr ?? ""}`);
+    const r = runSync("python3", ["-B", "scripts/pre-commit.py", flag], clone, process.env, 15_000);
+    check(label, r.status === 0, r.output);
   }
   resetTree();
   writeFileSync(join(clone, "src/l1-probe-lint.ts"), "export function probe() {\n  debugger;\n}\n");
@@ -146,15 +139,12 @@ try {
   writeFileSync(join(clone, "src/l1-probe-lint.ts"), "export function probe() {\n  return 1;\n}\n");
   const commitScratch = join(clone, ".l1-scratch");
   mkdirSync(commitScratch, { recursive: true });
-  const cc = spawnSync("git", ["commit", "--allow-empty", "-m", "l1 staged probe"], {
-    cwd: clone,
-    env: { ...process.env, TMPDIR: commitScratch },
-    encoding: "utf8",
-    timeout: 180_000,
-  });
   expectReject(
     "staged lint error with clean worktree rejects via Husky",
-    { status: cc.status, output: `${cc.stdout ?? ""}\n${cc.stderr ?? ""}` },
+    runSync("git", ["commit", "--allow-empty", "-m", "l1 staged probe"], clone, {
+      ...process.env,
+      TMPDIR: commitScratch,
+    }),
     "noDebugger",
   );
   check(

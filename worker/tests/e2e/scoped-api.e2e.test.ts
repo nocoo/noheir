@@ -5,9 +5,16 @@ import {
   type ApiMutation,
   type ApiScope,
 } from "../../../src/domain/api-contract";
-import { cleanupUser } from "./helpers/cleanup";
-import { BASE_URL, delA, postA, rawFetch, TEST_USER_A, TEST_USER_B } from "./helpers/client";
-import { makeProduct } from "./helpers/seed";
+import {
+  BASE_URL,
+  cleanupUser,
+  delA,
+  makeProduct,
+  postA,
+  rawFetch,
+  TEST_USER_A,
+  TEST_USER_B,
+} from "./helpers";
 
 const issue = async (scopes: readonly ApiScope[] = API_SCOPES, userId = TEST_USER_A) =>
   (

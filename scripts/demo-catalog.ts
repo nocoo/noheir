@@ -23,14 +23,14 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
   await db.exec("CREATE TABLE IF NOT EXISTS _demo_catalog (version INTEGER, anchor TEXT)");
   if (await db.prepare("SELECT version FROM _demo_catalog").first()) return;
   const owner = TEST_USERS[0];
-  const statements = [
+  const stmts = [
     db
       .prepare("UPDATE users SET name = ?, image = ? WHERE id = ?")
       .bind("林晓 · 演示账户", "/demo/avatar.svg", owner),
   ];
   const insert = (table: string, row: Record<string, string | number | null | undefined>) => {
     const keys = Object.keys(row);
-    statements.push(
+    stmts.push(
       db
         .prepare(
           `INSERT INTO ${table} (${keys.join(",")}) VALUES (${keys.map(() => "?").join(",")})`,
@@ -40,8 +40,14 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
   };
   for (const year of [2024, 2025, 2026]) {
     for (let month = 1; month <= (year === 2026 ? 9 : 12); month++) {
-      const date = `${year}-${String(month).padStart(2, "0")}-15`;
-      const ymd = { user_id: owner, date, year, month, day: 15, currency: "CNY" };
+      const ymd = {
+        user_id: owner,
+        date: `${year}-${String(month).padStart(2, "0")}-15`,
+        year,
+        month,
+        day: 15,
+        currency: "CNY",
+      };
       const rows = [
         [
           "income",
@@ -69,22 +75,22 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
         ["expense", "医疗", "保障", "健康保险", 35000, "工资账户", "保障"],
       ] as const;
       for (const [
-        index,
-        [type, primary, secondary, tertiary, amount, account, tag],
+        i,
+        [type, primary_category, sec, tertiary_category, amount_cents, account, tag],
       ] of rows.entries()) {
-        const unmapped = year === 2026 && month === 9 && index === 6;
+        const unmapped = year === 2026 && month === 9 && i === 6;
         insert("transactions", {
           ...ymd,
-          id: fixtureId(year * 10000 + month * 100 + index),
+          id: fixtureId(year * 10000 + month * 100 + i),
           type,
-          primary_category: primary,
-          secondary_category: unmapped ? null : secondary,
+          primary_category,
+          secondary_category: unmapped ? null : sec,
           has_secondary_mapping: unmapped ? 0 : 1,
-          tertiary_category: tertiary,
-          amount_cents: amount,
+          tertiary_category,
+          amount_cents,
           account,
           tags: JSON.stringify([tag, "合成演示"]),
-          note: `${tertiary} · 合成数据，不对应真实财务记录`,
+          note: `${tertiary_category} · 合成数据，不对应真实财务记录`,
         });
       }
       for (const [i, account] of ["工资账户", "日常钱包"].entries())
@@ -154,14 +160,14 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
       });
     }
   }
-  for (const [i, operation] of ["withdraw", "adjust"].entries()) {
+  for (const [i, operation_type] of ["withdraw", "adjust"].entries())
     insert("contribution_logs", {
       id: fixtureId(3100 + i),
       user_id: owner,
       unit_id: fixtureId(2000),
       product_id: fixtureId(1000),
       product_name: NAMES[0],
-      operation_type: operation,
+      operation_type,
       amount_cents: 10000,
       balance_after_cents: 2000000,
       pnl_cents: i ? -500 : 800,
@@ -172,8 +178,7 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
       created_at: 1790000000000,
       updated_at: 1790000000000,
     });
-  }
-  for (const [i, name] of ["居住与保障", "生活与出行", "订阅与成长", "旅行与休闲"].entries()) {
+  for (const [i, name] of ["居住与保障", "生活与出行", "订阅与成长", "旅行与休闲"].entries())
     insert("expense_categories", {
       id: fixtureId(4000 + i),
       user_id: owner,
@@ -181,16 +186,16 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
       color_token: `chart-${i * 4 + 1}`,
       sort_order: i,
     });
-  }
-  const recurring = [
-    ["通勤预算", "daily", 2400, "active"],
-    ["周末采购", "weekly", 36000, "active"],
-    ["房屋租金", "monthly", 620000, "active"],
-    ["健康保险续保", "yearly", 420000, "active"],
-    ["暂停的健身课程", "monthly", 19900, "paused"],
-    ["已结束的语言课程", "monthly", 39900, "ended"],
-  ] as const;
-  for (const [i, [name, frequency, amount_cents, status]] of recurring.entries()) {
+  for (const [i, [name, frequency, amount_cents, status]] of (
+    [
+      ["通勤预算", "daily", 2400, "active"],
+      ["周末采购", "weekly", 36000, "active"],
+      ["房屋租金", "monthly", 620000, "active"],
+      ["健康保险续保", "yearly", 420000, "active"],
+      ["暂停的健身课程", "monthly", 19900, "paused"],
+      ["已结束的语言课程", "monthly", 39900, "ended"],
+    ] as const
+  ).entries())
     insert("recurring_expenses", {
       id: fixtureId(5000 + i),
       user_id: owner,
@@ -210,7 +215,6 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
       ended_at: status === "ended" ? "2026-08-31T00:00:00.000Z" : null,
       note: "合成计划，可编辑、暂停、恢复及结束",
     });
-  }
   insert("settings", { owner_id: owner, site_name: "山海生活账本", settings: "{}" });
   const ts = new Date(DEMO_ANCHOR).getTime();
   const timestamps = { created_at: ts, updated_at: ts };
@@ -225,26 +229,26 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
     fixed_expense_categories: '["居住","医疗"]',
     ...timestamps,
   });
-  for (const [index, [account, type, cents]] of [
+  for (const [i, [account_name, type, balance_cents]] of [
     ["工资账户", "debit", 8000000],
     ["日常钱包", "prepaid", 600000],
     ["储蓄账户", "financial", 25000000],
     ["旅行账户", "credit", 0],
   ].entries()) {
     insert("account_classifications", {
-      id: fixtureId(6100 + index),
+      id: fixtureId(6100 + i),
       user_id: owner,
-      account_name: account,
+      account_name,
       type,
       ...timestamps,
     });
     insert("balance_anchors", {
-      id: fixtureId(6200 + index),
+      id: fixtureId(6200 + i),
       user_id: owner,
-      account_name: account,
+      account_name,
       currency: "CNY",
       date: "2024-01-01",
-      balance_cents: cents,
+      balance_cents,
       ...timestamps,
     });
   }
@@ -254,7 +258,7 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
     name: "另一合成账户的私有资产",
     currency: "CNY",
   });
-  statements.push(
+  stmts.push(
     db
       .prepare(
         "INSERT INTO analyses (id,user_id,title,markdown,external_id,period_start,period_end,currencies,data_revision,evidence,created_by,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,coalesce((SELECT revision FROM owner_revisions WHERE owner_id=?),0),?,?,?,?",
@@ -277,5 +281,5 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
   );
   insert("_demo_catalog", { version: CATALOG_VERSION, anchor: DEMO_ANCHOR });
   await fixture.assertMarker();
-  await db.batch(statements);
+  await db.batch(stmts);
 }

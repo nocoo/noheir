@@ -41,13 +41,23 @@ function whereBuilder(initSql: string, ...initParams: unknown[]) {
     conds.push(sql);
     binds.push(...params);
   };
+  const eq = (col: string, val: unknown) => val !== undefined && val !== "" && add(`${col}=?`, val);
+  const cmp = (col: string, op: ">=" | "<=", val: unknown) =>
+    val !== undefined && val !== "" && add(`${col}${op}?`, val);
+  const inList = (col: string, vals?: readonly string[]) =>
+    vals?.length && add(`${col} IN (${ph(vals)})`, ...vals);
   return {
     raw: add,
-    eq: (col: string, val: unknown) => val !== undefined && val !== "" && add(`${col}=?`, val),
-    cmp: (col: string, op: ">=" | "<=", val: unknown) =>
-      val !== undefined && val !== "" && add(`${col}${op}?`, val),
-    inList: (col: string, vals?: readonly string[]) =>
-      vals?.length && add(`${col} IN (${ph(vals)})`, ...vals),
+    eq,
+    eqs: (pairs: Record<string, unknown>) => {
+      for (const [k, v] of Object.entries(pairs)) eq(k, v);
+    },
+    inLists: (pairs: Record<string, readonly string[] | undefined>) => {
+      for (const [k, v] of Object.entries(pairs)) inList(k, v);
+    },
+    cmps: (items: readonly (readonly [string, ">=" | "<=", unknown])[]) => {
+      for (const [col, op, v] of items) cmp(col, op, v);
+    },
     tags: (vals?: readonly string[]) =>
       vals?.length &&
       add(`EXISTS(SELECT 1 FROM json_each(tags) WHERE value IN (${ph(vals)}))`, ...vals),
@@ -90,19 +100,15 @@ export async function upsertSettings(
 ) {
   const existing = await oneRow(d1, "SELECT id FROM settings WHERE owner_id=?", ownerId);
   if (existing) {
-    const pairs: [string, string][] = [
-      ...(data.siteName !== undefined
-        ? ([["site_name=?", data.siteName]] as [string, string][])
-        : []),
-      ...(data.settings !== undefined
-        ? ([["settings=?", data.settings]] as [string, string][])
-        : []),
-    ];
-    if (pairs.length)
+    const sets = [
+      ["site_name", data.siteName],
+      ["settings", data.settings],
+    ].filter((e): e is [string, string] => e[1] !== undefined);
+    if (sets.length)
       await prep(
         d1,
-        `UPDATE settings SET ${pairs.map((p) => p[0]).join(",")} WHERE id=? AND owner_id=?`,
-        ...pairs.map((p) => p[1]),
+        `UPDATE settings SET ${sets.map(([c]) => `${c}=?`).join(",")} WHERE id=? AND owner_id=?`,
+        ...sets.map(([, v]) => v),
         existing.id,
         ownerId,
       ).run();
@@ -181,28 +187,26 @@ export async function getYearlySummary(
     year,
     currency,
   );
-  const map = new Map(
-    rows.map((r) => [
-      Number(r.month),
-      {
-        month: Number(r.month),
-        income: Number(r.income),
-        expense: Number(r.expense),
-        count: Number(r.count),
-      },
-    ]),
-  );
+  const totals = { income: 0, expense: 0, count: 0 };
+  const byMonth = new Map<
+    number,
+    { month: number; income: number; expense: number; count: number }
+  >();
+  for (const r of rows) {
+    const m = {
+      month: Number(r.month),
+      income: Number(r.income),
+      expense: Number(r.expense),
+      count: Number(r.count),
+    };
+    byMonth.set(m.month, m);
+    totals.income += m.income;
+    totals.expense += m.expense;
+    totals.count += m.count;
+  }
   const months = Array.from(
     { length: 12 },
-    (_, i) => map.get(i + 1) ?? { month: i + 1, income: 0, expense: 0, count: 0 },
-  );
-  const totals = months.reduce(
-    (a, m) => ({
-      income: a.income + m.income,
-      expense: a.expense + m.expense,
-      count: a.count + m.count,
-    }),
-    { income: 0, expense: 0, count: 0 },
+    (_, i) => byMonth.get(i + 1) ?? { month: i + 1, income: 0, expense: 0, count: 0 },
   );
   return { months, totals };
 }
@@ -216,8 +220,7 @@ export async function getCategorySummary(
   currency = "CNY",
 ) {
   const w = whereBuilder("user_id=? AND year=? AND currency=?", userId, year, currency);
-  w.eq("month", month);
-  w.eq("type", type);
+  w.eqs({ month, type });
   const rows = await allRows(
     d1,
     `SELECT primary_category,secondary_category,tertiary_category,sum(amount_cents) total,count(*) count FROM transactions WHERE ${w.sql()} GROUP BY primary_category,secondary_category,tertiary_category ORDER BY total DESC`,
@@ -329,19 +332,20 @@ export async function searchTransactions(
       ...Array(5).fill(p),
     );
   }
-  w.inList("primary_category", params.categories);
-  w.inList("secondary_category", params.secondary_categories);
-  w.inList("tertiary_category", params.tertiary_categories);
-  w.eq("type", params.type);
-  w.inList("account", params.accounts);
+  w.inLists({
+    primary_category: params.categories,
+    secondary_category: params.secondary_categories,
+    tertiary_category: params.tertiary_categories,
+    account: params.accounts,
+  });
+  w.eqs({ type: params.type, year: params.year, month: params.month, currency: params.currency });
   w.tags(params.tags);
-  w.cmp("date", ">=", params.start_date);
-  w.cmp("date", "<=", params.end_date);
-  w.cmp("amount_cents", ">=", params.min_amount_cents);
-  w.cmp("amount_cents", "<=", params.max_amount_cents);
-  w.eq("year", params.year);
-  w.eq("month", params.month);
-  w.eq("currency", params.currency);
+  w.cmps([
+    ["date", ">=", params.start_date],
+    ["date", "<=", params.end_date],
+    ["amount_cents", ">=", params.min_amount_cents],
+    ["amount_cents", "<=", params.max_amount_cents],
+  ]);
 
   const results = await allRows(
     d1,
@@ -403,9 +407,7 @@ export async function listProducts(
 ) {
   const w = whereBuilder("user_id=?", userId);
   if (!filters.includeArchived) w.raw("coalesce(is_archived,0)=0");
-  w.eq("channel", filters.channel);
-  w.eq("category", filters.category);
-  w.eq("currency", filters.currency);
+  w.eqs({ channel: filters.channel, category: filters.category, currency: filters.currency });
   return (
     await allRows(
       d1,
@@ -432,10 +434,12 @@ export async function listUnits(
   withProducts = false,
 ) {
   const w = whereBuilder("u.user_id=?", userId);
-  w.eq("u.status", filters.status);
-  w.eq("u.strategy", filters.strategy);
-  w.eq("u.tactics", filters.tactics);
-  w.eq("u.currency", filters.currency);
+  w.eqs({
+    "u.status": filters.status,
+    "u.strategy": filters.strategy,
+    "u.tactics": filters.tactics,
+    "u.currency": filters.currency,
+  });
   const sql = withProducts
     ? `SELECT u.*,${PRODUCT_JOIN_COLS} FROM capital_units u LEFT JOIN financial_products p ON p.id=u.product_id AND p.user_id=u.user_id WHERE ${w.sql()} ORDER BY u.created_at DESC`
     : `SELECT u.* FROM capital_units u WHERE ${w.sql()} ORDER BY u.created_at DESC`;
@@ -539,12 +543,16 @@ export async function searchContributionLogs(
 ) {
   const w = whereBuilder("l.user_id=?", userId);
   if (!params.includeDeleted) w.raw("l.deleted_at IS NULL");
-  w.eq("l.unit_id", params.unitId);
-  w.eq("l.product_id", params.productId);
-  w.eq("l.operation_type", params.operationType);
-  w.eq("l.source", params.source);
-  w.cmp("substr(l.operation_date,1,10)", ">=", params.startDate);
-  w.cmp("substr(l.operation_date,1,10)", "<=", params.endDate);
+  w.eqs({
+    "l.unit_id": params.unitId,
+    "l.product_id": params.productId,
+    "l.operation_type": params.operationType,
+    "l.source": params.source,
+  });
+  w.cmps([
+    ["substr(l.operation_date,1,10)", ">=", params.startDate],
+    ["substr(l.operation_date,1,10)", "<=", params.endDate],
+  ]);
   const rows = await allRows(
     d1,
     `SELECT l.*,l.created_at raw_created_at,${UNIT_JOIN_COLS},${PRODUCT_JOIN_COLS} FROM contribution_logs l LEFT JOIN capital_units u ON u.id=l.unit_id AND u.user_id=l.user_id LEFT JOIN financial_products p ON p.id=l.product_id AND p.user_id=l.user_id WHERE ${w.sql()} ORDER BY substr(l.operation_date,1,10) DESC LIMIT ? OFFSET ?`,
@@ -574,8 +582,7 @@ export async function summarizeContributionLogs(
   filter: { unitId?: string; productId?: string },
 ) {
   const w = whereBuilder("user_id=? AND deleted_at IS NULL", userId);
-  w.eq("unit_id", filter.unitId);
-  w.eq("product_id", filter.productId);
+  w.eqs({ unit_id: filter.unitId, product_id: filter.productId });
   const rows = await allRows(
     d1,
     `SELECT unit_id,amount_cents,pnl_cents FROM contribution_logs WHERE ${w.sql()}`,

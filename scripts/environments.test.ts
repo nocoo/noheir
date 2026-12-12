@@ -23,6 +23,8 @@ const req = (path: string, body?: unknown, id?: string, origin = LOCAL_ORIGIN) =
 const ctrl = (body: unknown) => req("/__local/environment", body);
 const js = async (p: Promise<Response | null>) => (await p)!.json();
 const st = async (p: Promise<Response | null>) => (await p)?.status;
+const eqSt = async (p: Promise<Response | null>, code: number, msg?: string) =>
+  assert.equal(await st(p), code, msg);
 
 test("fixture migrations preserve trigger bodies and SQL text", () => {
   const db = new DatabaseSync(":memory:");
@@ -59,15 +61,17 @@ test("originless API requests still require a bound local instance", async () =>
       ["/api/v10/transactions", undefined, 403],
       ["/api/api-keys", undefined, 403],
       ["/__local/environment", undefined, 403],
-    ] as const) {
-      const r = await c.handle(
-        new Request(`${LOCAL_ORIGIN}${path}`, {
-          method: "POST",
-          headers: origin ? { Origin: origin } : {},
-        }),
+    ] as const)
+      await eqSt(
+        c.handle(
+          new Request(`${LOCAL_ORIGIN}${path}`, {
+            method: "POST",
+            headers: origin ? { Origin: origin } : {},
+          }),
+        ),
+        expected,
+        path,
       );
-      assert.equal(r?.status, expected, path);
-    }
   } finally {
     await c.close();
   }
@@ -83,12 +87,8 @@ test("manual E2E is switchable, fresh on reentry; stale requests never retarget"
   });
   try {
     const started = await js(c.handle(ctrl({ action: "start", mode: "demo" })));
-    assert.equal(started.mode, "e2e");
-    assert.equal(started.locked, false);
-    assert.equal(
-      await st(c.handle(req("/api/products", { name: "Ephemeral product" }, started.id))),
-      201,
-    );
+    assert.deepEqual([started.mode, started.locked], ["e2e", false]);
+    await eqSt(c.handle(req("/api/products", { name: "Ephemeral product" }, started.id)), 201);
     const other = await js(c.handle(ctrl({ action: "start", mode: "e2e" })));
     assert.equal(
       (await js(c.handle(req("/api/products", undefined, other.id)))).products.length,
@@ -101,21 +101,15 @@ test("manual E2E is switchable, fresh on reentry; stale requests never retarget"
       c.handle(ctrl({ action: "switch", instance: started.id, mode: "demo" })),
     );
     assert.equal(switched.mode, "demo");
-    assert.equal(await st(pendingWrite), 201);
+    await eqSt(pendingWrite, 201);
     const demoProds = await js(c.handle(req("/api/products", undefined, switched.id)));
     assert.equal(
       demoProds.products.some((p: { name: string }) => p.name === "In-flight old write"),
       false,
     );
-    assert.equal(
-      await st(c.handle(ctrl({ action: "switch", instance: switched.id, mode: "prod" }))),
-      503,
-    );
-    assert.equal(await st(c.handle(req("/api/products", undefined, switched.id))), 200);
-    assert.equal(
-      await st(c.handle(req("/api/products", { name: "Stale write" }, started.id))),
-      410,
-    );
+    await eqSt(c.handle(ctrl({ action: "switch", instance: switched.id, mode: "prod" })), 503);
+    await eqSt(c.handle(req("/api/products", undefined, switched.id)), 200);
+    await eqSt(c.handle(req("/api/products", { name: "Stale write" }, started.id)), 410);
     const reentry = await js(
       c.handle(ctrl({ action: "switch", instance: switched.id, mode: "e2e" })),
     );
@@ -124,16 +118,12 @@ test("manual E2E is switchable, fresh on reentry; stale requests never retarget"
       (await js(c.handle(req("/api/products", undefined, reentry.id)))).products.length,
       0,
     );
-    assert.equal(
-      await st(
-        c.handle(ctrl({ action: "switch", instance: reentry.id, mode: "https://example.com" })),
-      ),
+    await eqSt(
+      c.handle(ctrl({ action: "switch", instance: reentry.id, mode: "https://example.com" })),
       400,
     );
-    assert.equal(
-      await st(
-        c.handle(req("/api/products", { name: "Cross origin" }, reentry.id, "https://example.com")),
-      ),
+    await eqSt(
+      c.handle(req("/api/products", { name: "Cross origin" }, reentry.id, "https://example.com")),
       403,
     );
   } finally {
@@ -148,8 +138,7 @@ test("remembered manual E2E starts fresh; automated E2E enforces lock and hides 
     const selected = await js(
       manual.handle(ctrl({ action: "start", mode: "e2e", instance: "expired" })),
     );
-    assert.equal(selected.mode, "e2e");
-    assert.equal(selected.locked, false);
+    assert.deepEqual([selected.mode, selected.locked], ["e2e", false]);
   } finally {
     await manual.close();
   }
@@ -158,12 +147,9 @@ test("remembered manual E2E starts fresh; automated E2E enforces lock and hides 
     try {
       const started = await js(c.handle(ctrl({ action: "start" })));
       assert.deepEqual([started.mode, started.locked, started.visible], ["e2e", true, !ci]);
-      assert.equal(
-        await st(c.handle(ctrl({ action: "switch", instance: started.id, mode: "prod" }))),
-        409,
-      );
-      assert.equal(await st(c.handle(ctrl({ action: "start", mode: "demo" }))), 409);
-      assert.equal(await st(c.handle(req("/api/auth/me"))), 401);
+      await eqSt(c.handle(ctrl({ action: "switch", instance: started.id, mode: "prod" })), 409);
+      await eqSt(c.handle(ctrl({ action: "start", mode: "demo" })), 409);
+      await eqSt(c.handle(req("/api/auth/me")), 401);
       const f = c.lockedFixture!;
       for (const [k, code] of [
         ["expired", 401],
@@ -173,7 +159,7 @@ test("remembered manual E2E starts fresh; automated E2E enforces lock and hides 
       ] as const) {
         const r = req("/api/auth/me");
         r.headers.set("Cf-Access-Jwt-Assertion", f.tokens[k]!);
-        assert.equal(await st(c.handle(r)), code);
+        await eqSt(c.handle(r), code);
       }
     } finally {
       await c.close();
@@ -228,8 +214,13 @@ test("production edge credentials replace browser identity and cookies", () => {
     "Cf-Access-Token": "untrusted",
     "Content-Type": "application/json",
   });
-  assert.equal(headers.get("cookie"), "CF_Authorization=server-token");
-  assert.equal(headers.get("Cf-Access-Jwt-Assertion"), "server-token");
-  assert.equal(headers.has("Cf-Access-Token"), false);
-  assert.equal(headers.get("Content-Type"), "application/json");
+  assert.deepEqual(
+    [
+      headers.get("cookie"),
+      headers.get("Cf-Access-Jwt-Assertion"),
+      headers.has("Cf-Access-Token"),
+      headers.get("Content-Type"),
+    ],
+    ["CF_Authorization=server-token", "server-token", false, "application/json"],
+  );
 });

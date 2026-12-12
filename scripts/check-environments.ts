@@ -100,8 +100,7 @@ try {
     await input.fill("synthetic-unsaved-label");
     page.once("dialog", (d) => d.dismiss());
     await radio(page, "Demo").click();
-    assert.equal(await getInst(), original);
-    assert.equal(await getMode(), "e2e");
+    assert.deepEqual([await getInst(), await getMode()], [original, "e2e"]);
     await expect(input).toHaveValue("synthetic-unsaved-label");
     page.once("dialog", (d) => d.accept());
     await radio(page, "Demo").click();
@@ -152,13 +151,10 @@ try {
   }
   const notFoundPath = "/__environment-unknown-route";
   const routes = [...readFileSync("src/routes.tsx", "utf8").matchAll(/path: "([^"]+)"/g)].flatMap(
-    (match) =>
-      match[1] && !match[1].includes(":") ? [match[1] === "*" ? notFoundPath : match[1]] : [],
+    (m) => (m[1] && !m[1].includes(":") ? [m[1] === "*" ? notFoundPath : m[1]] : []),
   );
   assert.ok(routes.includes("/api-keys") && routes.includes("/analyses"));
-  assert.ok(
-    !routes.some((route) => ["/ai-settings", "/ai-insight", "/mcp-tokens"].includes(route)),
-  );
+  assert.ok(!routes.some((r) => ["/ai-settings", "/ai-insight", "/mcp-tokens"].includes(r)));
   await page.goto(`${origin}/analyses`);
   const detailPath = await page.locator('a[href^="/analyses/"]').first().getAttribute("href");
   assert.ok(detailPath, "Seeded report must have a reachable detail page");
@@ -166,9 +162,8 @@ try {
   const directory = `test-results/environments-${new Date().toISOString().replace(/[:.]/g, "-")}`;
   mkdirSync(directory, { recursive: true });
   const failed: string[] = [];
-  page.on("response", (response) => {
-    if (response.url().includes("/api/") && response.status() >= 400)
-      failed.push(`${response.status()} ${response.url()}`);
+  page.on("response", (r) => {
+    if (r.url().includes("/api/") && r.status() >= 400) failed.push(`${r.status()} ${r.url()}`);
   });
   for (const route of routes) {
     await page.goto(`${origin}${route}`);
@@ -188,10 +183,8 @@ try {
   await page.waitForLoadState("networkidle");
   const brokenImages = await page
     .locator("img")
-    .evaluateAll((images: HTMLImageElement[]) =>
-      images
-        .filter((image) => !image.complete || image.naturalWidth === 0)
-        .map((image) => image.src),
+    .evaluateAll((imgs: HTMLImageElement[]) =>
+      imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.src),
     );
   assert.deepEqual(brokenImages, []);
   if (!capture) {
@@ -206,23 +199,14 @@ try {
     });
     const isolatedPage = await restricted.newPage();
     await isolatedPage.goto(origin);
-    await expect(isolatedPage.getByRole("radio", { name: "Demo", exact: true })).toHaveAttribute(
-      "data-state",
-      "on",
-    );
+    await expectOn(isolatedPage, "Demo");
     await isolatedPage.getByRole("button", { name: "收起侧边栏", exact: true }).click();
-    const restrictedSidebar = isolatedPage.getByRole("complementary", {
-      name: "主导航",
-      exact: true,
-    });
-    await expect(restrictedSidebar).toHaveCSS("width", "68px");
+    const sidebar = isolatedPage.getByRole("complementary", { name: "主导航", exact: true });
+    await expect(sidebar).toHaveCSS("width", "68px");
     await isolatedPage.getByRole("button", { name: "展开侧边栏", exact: true }).click();
-    await expect(restrictedSidebar).toHaveCSS("width", "260px");
-    await isolatedPage.getByRole("radio", { name: "E2E", exact: true }).click();
-    await expect(isolatedPage.getByRole("radio", { name: "E2E", exact: true })).toHaveAttribute(
-      "data-state",
-      "on",
-    );
+    await expect(sidebar).toHaveCSS("width", "260px");
+    await radio(isolatedPage, "E2E").click();
+    await expectOn(isolatedPage, "E2E");
     await expect(isolatedPage).toHaveURL(`${origin}/`);
     await restricted.close();
     hosted = true;
@@ -231,10 +215,7 @@ try {
     await deployedPage.goto(origin);
     await expect(deployedPage.getByText("财务概览", { exact: true })).toBeVisible();
     await expect(deployedPage.locator('[aria-label="环境"]')).toHaveCount(0);
-    assert.equal(
-      await deployedPage.evaluate(() => localStorage.getItem("noheir:environment-mode")),
-      "prod",
-    );
+    assert.equal(await getMode(deployedPage), "prod");
     await deployedPage.close();
     console.log("存储禁用切换和无本地能力的 hosted 页面验证通过。");
   }

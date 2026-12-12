@@ -27,30 +27,7 @@ import {
 import { authenticateRequest } from "./access";
 import type { Env } from "./env";
 import { ApiError } from "./financial-service";
-import {
-  countByYear,
-  deleteSettings,
-  enrichUnitsWithAvailability,
-  exportUserData,
-  findUsersByNormalizedEmail,
-  getAccountSummary,
-  getCategorySummary,
-  getFlowSummary,
-  getLatestInvestLogs,
-  getMetadata,
-  getSettings,
-  getUnitWithProduct,
-  getYearlySummary,
-  listByYear,
-  listExpenseCategories,
-  listLogsByUnit,
-  listProducts,
-  listRecurringExpenses,
-  listUnits,
-  searchContributionLogs,
-  searchTransactions,
-  upsertSettings,
-} from "./queries";
+import * as q from "./queries";
 import {
   beginApiRequest,
   browserCommit,
@@ -69,30 +46,32 @@ export type AppEnv = {
   Variables: { userId: string; user: ExistingUser; d1: D1Database };
 };
 type C = Context<AppEnv>;
-
+const du = (c: C) => [c.get("d1"), c.get("userId")] as const;
 const stripUndefined = <T extends Record<string, unknown>>(obj: T) =>
   Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as {
     [K in keyof T]: Exclude<T[K], undefined>;
   };
-
 const execBatch = async (d1: D1Database, stmts: SqlStatement[]) => {
   if (stmts.length) await d1.batch(stmts.map((s) => d1.prepare(s.sql).bind(...s.params)));
 };
-
-function parseReportParams(c: C) {
-  const { year, month, type, currency = "CNY" } = c.req.query();
-  if (!VALID_CURRENCIES.has(currency)) return { err: c.json({ error: "Invalid currency" }, 400) };
-  if (!year) return { err: c.json({ error: "year is required" }, 400) };
-  return {
-    year: parseInt(year, 10),
-    month: month ? parseInt(month, 10) : undefined,
-    type: type || undefined,
-    currency,
-  };
-}
+const parseBody = async <T>(
+  c: C,
+  schema: {
+    safeParse: (
+      v: unknown,
+    ) => { success: true; data: T } | { success: false; error: { issues: { message: string }[] } };
+  },
+) => {
+  const r = schema.safeParse(await c.req.json());
+  return r.success
+    ? { ok: true as const, data: r.data }
+    : {
+        ok: false as const,
+        res: c.json({ error: r.error.issues.map((i) => i.message).join("; ") }, 400),
+      };
+};
 
 const app = new Hono<AppEnv>();
-
 app.use("*", async (c, next) => {
   beginApiRequest(c);
   await next();
@@ -113,7 +92,7 @@ app.use(
 app.use(
   "*",
   cors({
-    origin: (origin, c) => (!origin ? origin : originOf(c.env.SITE_URL) === origin ? origin : ""),
+    origin: (origin, c) => (!origin || originOf(c.env.SITE_URL) === origin ? origin : ""),
     allowHeaders: ["Content-Type", "Authorization"],
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
   }),
@@ -124,16 +103,14 @@ app.use("*", async (c, next) => {
 });
 
 app.get("/api/live", async (c) => {
-  const headers = liveHeaders();
   const buildSha = resolveBuildSha(c.env.BUILD_SHA);
+  let connected = false;
   try {
     await c.env.DB.prepare("SELECT 1 AS probe").first();
-    return c.json(livePayload({ connected: true, buildSha }), liveStatus(true), headers);
-  } catch {
-    return c.json(livePayload({ connected: false, buildSha }), liveStatus(false), headers);
-  }
+    connected = true;
+  } catch {}
+  return c.json(livePayload({ connected, buildSha }), liveStatus(connected), liveHeaders());
 });
-
 app.get("/.well-known/api-catalog", (c) =>
   c.json({ api: "/api/v1", openapi: "/api/v1/openapi.json", instructions: "/api/v1/instructions" }),
 );
@@ -144,7 +121,7 @@ app.use("*", async (c, next) => {
     return next();
   if (c.req.header("Authorization")) return c.json({ error: "Human authentication required" }, 401);
   const res = await authenticateRequest(c.req.raw, c.env, (email) =>
-    findUsersByNormalizedEmail(c.get("d1"), email),
+    q.findUsersByNormalizedEmail(c.get("d1"), email),
   );
   if (!res.ok)
     return c.json(
@@ -161,8 +138,6 @@ app.get("/api/auth/me", (c) => {
   return c.json({ user: { id, email, name, image } });
 });
 app.route("/api", createHumanApi());
-
-// ── Transactions & Transfers ──
 
 for (const [table, parseRow, toJson] of [
   ["transactions", parseTransactionImportRow, transactionJsonRow],
@@ -184,11 +159,12 @@ for (const [table, parseRow, toJson] of [
     const chunks = chunkJsonArrays(parsed.rows.map((r) => toJson(r as never)));
     if (!chunks.ok || payloadExceedsBodyMax(chunks.chunks))
       return c.json({ error: "Import too large" }, 413);
+    const [d1, userId] = du(c);
     await execBatch(
-      c.get("d1"),
+      d1,
       buildYearReplaceStatements({
         table,
-        userId: c.get("userId"),
+        userId,
         year: body.data.year,
         chunks: chunks.chunks,
         createdAt: Math.floor(Date.now() / 1000),
@@ -197,19 +173,19 @@ for (const [table, parseRow, toJson] of [
     return c.json({ imported: parsed.rows.length });
   });
   app.get(`/api/${table}/years/:year/count`, async (c) =>
-    c.json({ count: await countByYear(c.get("d1"), table, c.get("userId"), +c.req.param("year")) }),
+    c.json({
+      count: await q.countByYear(c.get("d1"), table, c.get("userId"), +c.req.param("year")),
+    }),
   );
   app.get(`/api/${table}/years/:year`, async (c) => {
-    const rows = await listByYear(c.get("d1"), table, c.get("userId"), +c.req.param("year"));
+    const rows = await q.listByYear(c.get("d1"), table, c.get("userId"), +c.req.param("year"));
     return c.json({ [table]: rows, total_returned: rows.length });
   });
 }
 
 app.post("/api/transactions/search", async (c) =>
-  c.json(await searchTransactions(c.get("d1"), c.get("userId"), await c.req.json())),
+  c.json(await q.searchTransactions(...du(c), await c.req.json())),
 );
-
-// ── Browser CRUD & Capital ──
 
 for (const res of [
   "products",
@@ -225,28 +201,26 @@ for (const res of [
 
 app.get("/api/products", async (c) => {
   const { channel, category, currency, includeArchived } = c.req.query();
-  const products = await listProducts(c.get("d1"), c.get("userId"), {
+  const products = await q.listProducts(...du(c), {
     ...stripUndefined({ channel, category, currency }),
     includeArchived: includeArchived === "true",
   });
   return c.json({ products, total_returned: products.length, total_count: products.length });
 });
-
 app.get("/api/units", async (c) => {
-  const d1 = c.get("d1");
-  const userId = c.get("userId");
+  const [d1, userId] = du(c);
   const { status, strategy, tactics, currency, with_products } = c.req.query();
   const withProducts = with_products === "true";
-  const all = await listUnits(
+  const all = await q.listUnits(
     d1,
     userId,
     stripUndefined({ status, strategy, tactics, currency }),
     withProducts,
   );
   const units = withProducts
-    ? enrichUnitsWithAvailability(
+    ? q.enrichUnitsWithAvailability(
         all,
-        await getLatestInvestLogs(
+        await q.getLatestInvestLogs(
           d1,
           userId,
           all.map((u) => String(u.id)),
@@ -255,18 +229,16 @@ app.get("/api/units", async (c) => {
     : all;
   return c.json({ units, total_returned: units.length, total_count: units.length });
 });
-
 app.get("/api/units/:id/logs", async (c) => {
-  const d1 = c.get("d1");
-  const userId = c.get("userId");
+  const [d1, userId] = du(c);
   const id = c.req.param("id");
-  const unit = await getUnitWithProduct(d1, userId, id);
+  const unit = await q.getUnitWithProduct(d1, userId, id);
   if (!unit) return c.json({ error: "Not found" }, 404);
   const [logs, latest] = await Promise.all([
-    listLogsByUnit(d1, userId, id),
-    getLatestInvestLogs(d1, userId, [id]),
+    q.listLogsByUnit(d1, userId, id),
+    q.getLatestInvestLogs(d1, userId, [id]),
   ]);
-  const [enriched] = enrichUnitsWithAvailability([unit], latest);
+  const [enriched] = q.enrichUnitsWithAvailability([unit], latest);
   const product = unit.product as { name?: string | null } | null;
   return c.json({
     logs,
@@ -280,88 +252,82 @@ app.get("/api/units/:id/logs", async (c) => {
 app.post("/api/units/:id/commit", browserCommit);
 
 app.post("/api/contribution-logs/search", async (c) => {
-  const parsed = searchContributionLogsSchema.safeParse(await c.req.json());
-  if (!parsed.success)
-    return c.json({ error: parsed.error.issues.map((i) => i.message).join("; ") }, 400);
-  return c.json(
-    await searchContributionLogs(c.get("d1"), c.get("userId"), stripUndefined(parsed.data)),
-  );
+  const parsed = await parseBody(c, searchContributionLogsSchema);
+  return parsed.ok
+    ? c.json(await q.searchContributionLogs(...du(c), stripUndefined(parsed.data)))
+    : parsed.res;
 });
 app.post("/api/contribution-logs/:id/restore", browserRestore);
 
-app.get("/api/settings", async (c) =>
-  c.json({ settings: await getSettings(c.get("d1"), c.get("userId")) }),
-);
+app.get("/api/settings", async (c) => c.json({ settings: await q.getSettings(...du(c)) }));
 app.put("/api/settings", async (c) => {
-  const parsed = updateSettingsSchema.safeParse(await c.req.json());
-  if (!parsed.success)
-    return c.json({ error: parsed.error.issues.map((i) => i.message).join("; ") }, 400);
-  return c.json({
-    settings: await upsertSettings(c.get("d1"), c.get("userId"), stripUndefined(parsed.data)),
-  });
+  const parsed = await parseBody(c, updateSettingsSchema);
+  return parsed.ok
+    ? c.json({ settings: await q.upsertSettings(...du(c), stripUndefined(parsed.data)) })
+    : parsed.res;
 });
 app.delete("/api/settings", async (c) =>
-  (await deleteSettings(c.get("d1"), c.get("userId")))
+  (await q.deleteSettings(...du(c)))
     ? c.json({ success: true })
     : c.json({ error: "Not found" }, 404),
 );
 
-app.get("/api/reports/metadata", async (c) =>
-  c.json(await getMetadata(c.get("d1"), c.get("userId"))),
-);
-type ReportParams = {
-  year: number;
-  month: number | undefined;
-  type: string | undefined;
-  currency: string;
-};
-const REPORT_ROUTES: readonly [
-  string,
-  (d: D1Database, u: string, p: ReportParams) => Promise<object>,
-][] = [
-  ["/api/reports/yearly-summary", (d, u, p) => getYearlySummary(d, u, p.year, p.currency)],
+app.get("/api/reports/metadata", async (c) => c.json(await q.getMetadata(...du(c))));
+for (const [path, query] of [
+  ["/api/reports/yearly-summary", (d, u, p) => q.getYearlySummary(d, u, p.year, p.currency)],
   [
     "/api/reports/category-summary",
-    (d, u, p) => getCategorySummary(d, u, p.year, p.month, p.type, p.currency),
+    (d, u, p) => q.getCategorySummary(d, u, p.year, p.month, p.type, p.currency),
   ],
-  ["/api/reports/account-summary", (d, u, p) => getAccountSummary(d, u, p.year, p.currency)],
-  ["/api/reports/flow-summary", (d, u, p) => getFlowSummary(d, u, p.year, p.currency)],
-];
-for (const [path, query] of REPORT_ROUTES) {
+  ["/api/reports/account-summary", (d, u, p) => q.getAccountSummary(d, u, p.year, p.currency)],
+  ["/api/reports/flow-summary", (d, u, p) => q.getFlowSummary(d, u, p.year, p.currency)],
+] as readonly [
+  string,
+  (
+    d: D1Database,
+    u: string,
+    p: { year: number; month: number | undefined; type: string | undefined; currency: string },
+  ) => Promise<object>,
+][]) {
   app.get(path, async (c) => {
-    const p = parseReportParams(c);
-    if ("err" in p) return p.err;
-    return c.json({ ...(await query(c.get("d1"), c.get("userId"), p)), currency: p.currency });
+    const { year, month, type, currency = "CNY" } = c.req.query();
+    if (!VALID_CURRENCIES.has(currency)) return c.json({ error: "Invalid currency" }, 400);
+    if (!year) return c.json({ error: "year is required" }, 400);
+    const p = {
+      year: parseInt(year, 10),
+      month: month ? parseInt(month, 10) : undefined,
+      type: type || undefined,
+      currency,
+    };
+    return c.json({ ...(await query(...du(c), p)), currency });
   });
 }
 
 app.get("/api/expense-categories", async (c) =>
-  c.json({ categories: await listExpenseCategories(c.get("d1"), c.get("userId")) }),
+  c.json({ categories: await q.listExpenseCategories(...du(c)) }),
 );
 app.get("/api/recurring-expenses", async (c) =>
-  c.json({ rules: await listRecurringExpenses(c.get("d1"), c.get("userId")) }),
+  c.json({ rules: await q.listRecurringExpenses(...du(c)) }),
 );
 app.post("/api/recurring-expenses/:id/state", browserState);
 
-app.get("/api/data/export", async (c) =>
-  c.json(await exportUserData(c.get("d1"), c.get("userId"))),
-);
+app.get("/api/data/export", async (c) => c.json(await q.exportUserData(...du(c))));
 app.post("/api/data/import", async (c) => {
   const body = await c.req.json<{ transactions?: unknown; transfers?: unknown }>();
-  const transactions = validateRowList(body?.transactions, parseTransactionImportRow);
-  const transfers = validateRowList(body?.transfers, parseTransferImportRow);
-  if (!transactions.ok || !transfers.ok) return c.json({ error: "Invalid backup records" }, 400);
-  const txChunks = chunkJsonArrays(transactions.rows.map(transactionJsonRow));
-  const trChunks = chunkJsonArrays(transfers.rows.map(transferJsonRow));
+  const txs = validateRowList(body?.transactions, parseTransactionImportRow);
+  const trs = validateRowList(body?.transfers, parseTransferImportRow);
+  if (!txs.ok || !trs.ok) return c.json({ error: "Invalid backup records" }, 400);
+  const txChunks = chunkJsonArrays(txs.rows.map(transactionJsonRow));
+  const trChunks = chunkJsonArrays(trs.rows.map(transferJsonRow));
   if (
     !txChunks.ok ||
     !trChunks.ok ||
     payloadExceedsBodyMax([...txChunks.chunks, ...trChunks.chunks])
   )
     return c.json({ error: "Backup too large" }, 413);
-  const userId = c.get("userId");
+  const [d1, userId] = du(c);
   const createdAt = Math.floor(Date.now() / 1000);
-  await execBatch(c.get("d1"), [
+  await execBatch(d1, [
     ...buildUserReplaceStatements({
       table: "transactions",
       userId,
@@ -376,17 +342,18 @@ app.post("/api/data/import", async (c) => {
     }),
   ]);
   return c.json(
-    { transactions_imported: transactions.rows.length, transfers_imported: transfers.rows.length },
+    { transactions_imported: txs.rows.length, transfers_imported: trs.rows.length },
     201,
   );
 });
 
-app.get("*", async (c) => {
-  if (isApiPath(c.req.path)) return c.json({ error: "Not found" }, 404);
-  return c.env.ASSETS
-    ? c.env.ASSETS.fetch(c.req.raw)
-    : c.json({ error: "Assets unavailable" }, 503);
-});
+app.get("*", async (c) =>
+  isApiPath(c.req.path)
+    ? c.json({ error: "Not found" }, 404)
+    : c.env.ASSETS
+      ? c.env.ASSETS.fetch(c.req.raw)
+      : c.json({ error: "Assets unavailable" }, 503),
+);
 app.notFound((c) => c.json({ error: "Not found" }, 404));
 app.onError((err, c) => {
   if (err instanceof ApiError) return problem(c, err);

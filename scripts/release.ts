@@ -12,9 +12,8 @@ const CHANGELOG = pathResolve(ROOT, "CHANGELOG.md");
 function run(
   cmd: string,
   args: string[],
-  opts: { cwd?: string; dryRun?: boolean; capture?: boolean } = {},
+  { cwd = ROOT, dryRun = false, capture = false } = {},
 ): Promise<string> {
-  const { cwd = ROOT, dryRun = false, capture = false } = opts;
   if (dryRun) {
     console.log(`  [dry-run] ${cmd} ${args.join(" ")}`);
     return Promise.resolve("");
@@ -68,9 +67,7 @@ async function buildChangelogEntry(version: string, lastTag: string | null): Pro
   const raw = await run(
     "git",
     ["log", lastTag ? `${lastTag}..HEAD` : "HEAD", "--pretty=format:%H %s"],
-    {
-      capture: true,
-    },
+    { capture: true },
   );
   const lines = [`## [${version}] - ${new Date().toISOString().slice(0, 10)}`, ""];
   const groups = new Map<string, string[]>();
@@ -95,10 +92,8 @@ async function buildChangelogEntry(version: string, lastTag: string | null): Pro
 
 function updateChangelog(entry: string): void {
   const marker = "All notable changes to this project will be documented in this file.";
-  if (!existsSync(CHANGELOG)) {
-    writeFileSync(CHANGELOG, `# Changelog\n\n${marker}\n\n${entry}`);
-    return;
-  }
+  if (!existsSync(CHANGELOG))
+    return void writeFileSync(CHANGELOG, `# Changelog\n\n${marker}\n\n${entry}`);
   const content = readFileSync(CHANGELOG, "utf-8");
   const idx = content.indexOf(marker);
   const at = idx !== -1 ? idx + marker.length : content.indexOf("\n") + 1;
@@ -135,8 +130,7 @@ async function waitWorkflow(workflow: string, sha: string): Promise<void> {
     const r = runs.find((x) => x.event === (workflow === "ci.yml" ? "push" : "workflow_run"));
     if (r?.status === "completed") {
       if (r.conclusion !== "success") throw new Error(`${workflow} failed: ${r.databaseId}`);
-      console.log(`Verified ${workflow}: ${r.databaseId}`);
-      return;
+      return void console.log(`Verified ${workflow}: ${r.databaseId}`);
     }
     await setTimeout(10_000);
   }
@@ -147,9 +141,8 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2).filter((a) => a !== "--");
   const dryRun = args.includes("--dry-run");
   const versionArg = args.find((a) => a !== "--dry-run") ?? "patch";
-  if (!dryRun && (await run("git", ["status", "--porcelain"], { capture: true }))) {
+  if (!dryRun && (await run("git", ["status", "--porcelain"], { capture: true })))
     throw new Error("Release requires a clean working tree");
-  }
 
   const pkg = JSON.parse(readFileSync(PACKAGE_JSON, "utf-8")) as Record<string, unknown> & {
     version: string;
