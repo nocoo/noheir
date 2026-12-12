@@ -1,5 +1,6 @@
 import { LayerCard } from "@nocoo/basalt";
 import { ChartTooltip } from "@nocoo/basalt/components/chart";
+import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import {
   Select,
@@ -27,72 +28,73 @@ import { buildMonthVsMonthData, buildYearVsYearData } from "@/domain/dashboard/y
 import type { MonthlyData } from "@/domain/types";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { MONTH_NAMES } from "@/lib/constants";
+import { chart, withAlpha } from "@/lib/palette";
 
-// ── Color constants ──
-
-const SAVINGS_HEX = "#8b5cf6";
-const SAVINGS_B_HEX = "#8b5cf699"; // 60% opacity
-const TARGET_HEX = "#f59e0b";
-
-// ── Props ──
-
-interface YearComparisonClientProps {
-  yearlyMonthlyData: Record<number, MonthlyData[]>;
-  availableYears: number[];
-  targetSavingsRate: number;
-}
+const SAVINGS_COLOR = chart.purple;
+const SAVINGS_B_COLOR = withAlpha("chart-13", 0.55);
+const TARGET_COLOR = chart.amber;
 
 export function YearComparisonClient({
   yearlyMonthlyData,
   availableYears,
   targetSavingsRate,
-}: YearComparisonClientProps) {
-  // Default to last 2 available years (descending), or same year if only 1
+}: {
+  yearlyMonthlyData: Record<number, MonthlyData[]>;
+  availableYears: number[];
+  targetSavingsRate: number;
+}) {
   const descYears = useMemo(() => [...availableYears].sort((a, b) => b - a), [availableYears]);
-  const [yearA, setYearA] = useState<number>(descYears[1] ?? descYears[0] ?? 2024);
-  const [yearB, setYearB] = useState<number>(descYears[0] ?? 2025);
+  const [yearA, setYearA] = useState(descYears[1] ?? descYears[0] ?? 2024);
+  const [yearB, setYearB] = useState(descYears[0] ?? 2025);
+  const [monthYearA, setMonthYearA] = useState(descYears[1] ?? descYears[0] ?? 2024);
+  const [monthIdxA, setMonthIdxA] = useState(0);
+  const [monthYearB, setMonthYearB] = useState(descYears[0] ?? 2025);
+  const [monthIdxB, setMonthIdxB] = useState(0);
 
-  // Month comparison state
-  const [monthYearA, setMonthYearA] = useState<number>(descYears[1] ?? descYears[0] ?? 2024);
-  const [monthIdxA, setMonthIdxA] = useState<number>(0); // 0-indexed
-  const [monthYearB, setMonthYearB] = useState<number>(descYears[0] ?? 2025);
-  const [monthIdxB, setMonthIdxB] = useState<number>(0);
-
-  // ── Year comparison data ──
   const yearCompData = useMemo(
     () => buildYearVsYearData(yearlyMonthlyData[yearA] ?? [], yearlyMonthlyData[yearB] ?? []),
     [yearlyMonthlyData, yearA, yearB],
   );
-
-  // Averages for reference lines
-  const avgIncomeA = useMemo(() => {
+  const { avgIncomeA, avgExpenseA } = useMemo(() => {
     const months = yearlyMonthlyData[yearA] ?? [];
-    if (months.length === 0) return 0;
-    return months.reduce((s, m) => s + m.income, 0) / months.length;
+    if (!months.length) return { avgIncomeA: 0, avgExpenseA: 0 };
+    return {
+      avgIncomeA: months.reduce((s, m) => s + m.income, 0) / months.length,
+      avgExpenseA: months.reduce((s, m) => s + m.expense, 0) / months.length,
+    };
   }, [yearlyMonthlyData, yearA]);
 
-  const avgExpenseA = useMemo(() => {
-    const months = yearlyMonthlyData[yearA] ?? [];
-    if (months.length === 0) return 0;
-    return months.reduce((s, m) => s + m.expense, 0) / months.length;
-  }, [yearlyMonthlyData, yearA]);
-
-  // ── Month comparison data ──
   const monthCompData = useMemo(() => {
     const dataA = yearlyMonthlyData[monthYearA]?.find((m) => m.month === MONTH_NAMES[monthIdxA]);
     const dataB = yearlyMonthlyData[monthYearB]?.find((m) => m.month === MONTH_NAMES[monthIdxB]);
-    const labelA = `${monthYearA}-${String(monthIdxA + 1).padStart(2, "0")}`;
-    const labelB = `${monthYearB}-${String(monthIdxB + 1).padStart(2, "0")}`;
-    return buildMonthVsMonthData(labelA, dataA, labelB, dataB);
+    const fmt = (y: number, i: number) => `${y}-${String(i + 1).padStart(2, "0")}`;
+    return buildMonthVsMonthData(
+      fmt(monthYearA, monthIdxA),
+      dataA,
+      fmt(monthYearB, monthIdxB),
+      dataB,
+    );
   }, [yearlyMonthlyData, monthYearA, monthIdxA, monthYearB, monthIdxB]);
+
+  const header = (
+    <PageHeader
+      title={
+        <span className="flex items-center gap-2">
+          <GitCompare className="size-5 text-basalt-primary" />
+          年度对比分析
+        </span>
+      }
+      description="多维度收支趋势与储蓄率对比"
+    />
+  );
 
   if (availableYears.length === 0) {
     return (
-      <div className="space-y-6">
-        <Header />
+      <div className="space-y-basalt-layout">
+        {header}
         <LayerCard>
-          <LayerCard.Body className="min-h-0 flex-1 py-12 text-center">
-            <p className="text-basalt-muted-foreground">暂无数据</p>
+          <LayerCard.Body className="py-12">
+            <Empty title="暂无数据" description="导入多年账单后即可按年或按月对比趋势" />
           </LayerCard.Body>
         </LayerCard>
       </div>
@@ -100,8 +102,8 @@ export function YearComparisonClient({
   }
 
   return (
-    <div className="space-y-6">
-      <Header />
+    <div className="space-y-basalt-layout">
+      {header}
 
       <Tabs defaultValue="year">
         <TabsList>
@@ -109,38 +111,35 @@ export function YearComparisonClient({
           <TabsTrigger value="month">月对比</TabsTrigger>
         </TabsList>
 
-        {/* ── Year-vs-Year Tab ── */}
         <TabsContent value="year">
           <LayerCard>
-            <LayerCard.Header className="items-stretch flex-col gap-1.5">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h3 className="text-lg font-semibold leading-none tracking-tight text-basalt-foreground">
-                    年度收支对比
-                  </h3>
-                  <p className="text-sm text-basalt-muted-foreground">
-                    选择两个年份，按月对比收支与储蓄率
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <YearSelect
-                    value={yearA}
-                    onChange={setYearA}
-                    years={availableYears}
-                    label="年份 A"
-                  />
-                  <span className="text-basalt-muted-foreground text-sm font-medium">vs</span>
-                  <YearSelect
-                    value={yearB}
-                    onChange={setYearB}
-                    years={availableYears}
-                    label="年份 B"
-                  />
-                </div>
+            <LayerCard.Header className="flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="text-basalt-base font-semibold tracking-tight text-basalt-foreground">
+                  年度收支对比
+                </h3>
+                <p className="text-basalt-xs text-basalt-muted-foreground">
+                  选择两个年份，按月对比收支与储蓄率
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <NumSelect
+                  value={yearA}
+                  onChange={setYearA}
+                  options={availableYears.map((y) => [y, String(y)])}
+                  placeholder="年份 A"
+                />
+                <span className="text-basalt-sm font-medium text-basalt-muted-foreground">vs</span>
+                <NumSelect
+                  value={yearB}
+                  onChange={setYearB}
+                  options={availableYears.map((y) => [y, String(y)])}
+                  placeholder="年份 B"
+                />
               </div>
             </LayerCard.Header>
             <LayerCard.Body className="min-h-0 flex-1">
-              <div className="h-[450px]">
+              <div className="h-[440px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart
                     data={yearCompData}
@@ -152,19 +151,13 @@ export function YearComparisonClient({
                       tick={{ fontSize: 12 }}
                       className="text-basalt-muted-foreground"
                     />
-                    <YAxis
-                      yAxisId="left"
-                      tick={{ fontSize: 12 }}
-                      className="text-basalt-muted-foreground"
-                      tickFormatter={formatCurrencyK}
-                    />
+                    <YAxis yAxisId="left" tick={{ fontSize: 12 }} tickFormatter={formatCurrencyK} />
                     <YAxis
                       yAxisId="right"
                       orientation="right"
                       width={50}
                       tick={{ fontSize: 12 }}
-                      className="text-basalt-muted-foreground"
-                      tickFormatter={(value: number) => `${value}%`}
+                      tickFormatter={(v: number) => `${v}%`}
                       domain={[-50, 100]}
                     />
                     <Tooltip
@@ -176,28 +169,29 @@ export function YearComparisonClient({
                             {payload.map((entry) => {
                               const key = String(entry.dataKey ?? "");
                               const val = Number(entry.value ?? 0);
-                              if (key.startsWith("savingsRate")) {
-                                const yr = key === "savingsRateA" ? yearA : yearB;
-                                return (
-                                  <p
-                                    key={key}
-                                    style={{
-                                      color: key === "savingsRateA" ? SAVINGS_HEX : SAVINGS_B_HEX,
-                                    }}
-                                  >
-                                    {yr} 储蓄率: {val.toFixed(1)}%
-                                  </p>
-                                );
-                              }
-                              return (
-                                <p key={key} style={{ color: String(entry.color ?? "") }}>
+                              return key.startsWith("savingsRate") ? (
+                                <p
+                                  key={key}
+                                  className="tabular-nums"
+                                  style={{
+                                    color: key === "savingsRateA" ? SAVINGS_COLOR : SAVINGS_B_COLOR,
+                                  }}
+                                >
+                                  {key === "savingsRateA" ? yearA : yearB} 储蓄率: {val.toFixed(1)}%
+                                </p>
+                              ) : (
+                                <p
+                                  key={key}
+                                  className="tabular-nums"
+                                  style={{ color: String(entry.color ?? "") }}
+                                >
                                   {entry.name}: {formatCurrencyFull(val)}
                                 </p>
                               );
                             })}
                             <p
-                              className="mt-1 border-t border-basalt-border/50 pt-1"
-                              style={{ color: TARGET_HEX }}
+                              className="mt-1 border-t border-basalt-border/50 pt-1 tabular-nums"
+                              style={{ color: TARGET_COLOR }}
                             >
                               目标储蓄率: {targetSavingsRate}%
                             </p>
@@ -206,8 +200,6 @@ export function YearComparisonClient({
                       }}
                     />
                     <Legend />
-
-                    {/* Reference lines */}
                     <ReferenceLine
                       yAxisId="left"
                       y={avgIncomeA}
@@ -237,24 +229,23 @@ export function YearComparisonClient({
                     <ReferenceLine
                       yAxisId="right"
                       y={targetSavingsRate}
-                      stroke={TARGET_HEX}
+                      stroke={TARGET_COLOR}
                       strokeDasharray="5 5"
                       strokeWidth={2}
                       label={{
                         value: `目标 ${targetSavingsRate}%`,
-                        fill: TARGET_HEX,
+                        fill: TARGET_COLOR,
                         fontSize: 11,
                         position: "insideTopRight",
                       }}
                     />
-
-                    {/* Year A bars (solid) */}
                     <Bar
                       yAxisId="left"
                       dataKey="incomeA"
                       name={`${yearA} 收入`}
                       fill="var(--color-income)"
                       radius={[4, 4, 0, 0]}
+                      isAnimationActive={false}
                     />
                     <Bar
                       yAxisId="left"
@@ -262,8 +253,8 @@ export function YearComparisonClient({
                       name={`${yearA} 支出`}
                       fill="var(--color-expense)"
                       radius={[4, 4, 0, 0]}
+                      isAnimationActive={false}
                     />
-                    {/* Year B bars (lighter) */}
                     <Bar
                       yAxisId="left"
                       dataKey="incomeB"
@@ -271,6 +262,7 @@ export function YearComparisonClient({
                       fill="var(--color-income)"
                       fillOpacity={0.5}
                       radius={[4, 4, 0, 0]}
+                      isAnimationActive={false}
                     />
                     <Bar
                       yAxisId="left"
@@ -279,29 +271,28 @@ export function YearComparisonClient({
                       fill="var(--color-expense)"
                       fillOpacity={0.5}
                       radius={[4, 4, 0, 0]}
+                      isAnimationActive={false}
                     />
-
-                    {/* Savings rate lines */}
                     <Line
                       yAxisId="right"
                       type="monotone"
                       dataKey="savingsRateA"
                       name={`${yearA} 储蓄率`}
-                      stroke={SAVINGS_HEX}
+                      stroke={SAVINGS_COLOR}
                       strokeWidth={2.5}
-                      dot={{ fill: SAVINGS_HEX, r: 3, strokeWidth: 0 }}
-                      activeDot={{ r: 5, stroke: SAVINGS_HEX, strokeWidth: 2 }}
+                      dot={{ fill: SAVINGS_COLOR, r: 3, strokeWidth: 0 }}
+                      isAnimationActive={false}
                     />
                     <Line
                       yAxisId="right"
                       type="monotone"
                       dataKey="savingsRateB"
                       name={`${yearB} 储蓄率`}
-                      stroke={SAVINGS_B_HEX}
+                      stroke={SAVINGS_B_COLOR}
                       strokeWidth={2.5}
                       strokeDasharray="5 5"
-                      dot={{ fill: SAVINGS_B_HEX, r: 3, strokeWidth: 0 }}
-                      activeDot={{ r: 5, stroke: SAVINGS_B_HEX, strokeWidth: 2 }}
+                      dot={{ fill: SAVINGS_B_COLOR, r: 3, strokeWidth: 0 }}
+                      isAnimationActive={false}
                     />
                   </ComposedChart>
                 </ResponsiveContainer>
@@ -310,36 +301,45 @@ export function YearComparisonClient({
           </LayerCard>
         </TabsContent>
 
-        {/* ── Month-vs-Month Tab ── */}
         <TabsContent value="month">
           <LayerCard>
-            <LayerCard.Header className="items-stretch flex-col gap-1.5">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h3 className="text-lg font-semibold leading-none tracking-tight text-basalt-foreground">
-                    月度收支对比
-                  </h3>
-                  <p className="text-sm text-basalt-muted-foreground">
-                    选择两个月份，对比收支与储蓄率
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <YearSelect
-                    value={monthYearA}
-                    onChange={setMonthYearA}
-                    years={availableYears}
-                    label="年份"
-                  />
-                  <MonthSelect value={monthIdxA} onChange={setMonthIdxA} label="月份" />
-                  <span className="text-basalt-muted-foreground text-sm font-medium">vs</span>
-                  <YearSelect
-                    value={monthYearB}
-                    onChange={setMonthYearB}
-                    years={availableYears}
-                    label="年份"
-                  />
-                  <MonthSelect value={monthIdxB} onChange={setMonthIdxB} label="月份" />
-                </div>
+            <LayerCard.Header className="flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="text-basalt-base font-semibold tracking-tight text-basalt-foreground">
+                  月度收支对比
+                </h3>
+                <p className="text-basalt-xs text-basalt-muted-foreground">
+                  选择两个月份，对比收支与储蓄率
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <NumSelect
+                  value={monthYearA}
+                  onChange={setMonthYearA}
+                  options={availableYears.map((y) => [y, String(y)])}
+                  placeholder="年份"
+                />
+                <NumSelect
+                  value={monthIdxA}
+                  onChange={setMonthIdxA}
+                  options={MONTH_NAMES.map((n, i) => [i, n])}
+                  placeholder="月份"
+                  width="w-[90px]"
+                />
+                <span className="text-basalt-sm font-medium text-basalt-muted-foreground">vs</span>
+                <NumSelect
+                  value={monthYearB}
+                  onChange={setMonthYearB}
+                  options={availableYears.map((y) => [y, String(y)])}
+                  placeholder="年份"
+                />
+                <NumSelect
+                  value={monthIdxB}
+                  onChange={setMonthIdxB}
+                  options={MONTH_NAMES.map((n, i) => [i, n])}
+                  placeholder="月份"
+                  width="w-[90px]"
+                />
               </div>
             </LayerCard.Header>
             <LayerCard.Body className="min-h-0 flex-1">
@@ -351,24 +351,14 @@ export function YearComparisonClient({
                     barCategoryGap="25%"
                   >
                     <CartesianGrid strokeDasharray="3 3" className="stroke-basalt-border/50" />
-                    <XAxis
-                      dataKey="label"
-                      tick={{ fontSize: 13 }}
-                      className="text-basalt-muted-foreground"
-                    />
-                    <YAxis
-                      yAxisId="left"
-                      tick={{ fontSize: 12 }}
-                      className="text-basalt-muted-foreground"
-                      tickFormatter={formatCurrencyK}
-                    />
+                    <XAxis dataKey="label" tick={{ fontSize: 13 }} />
+                    <YAxis yAxisId="left" tick={{ fontSize: 12 }} tickFormatter={formatCurrencyK} />
                     <YAxis
                       yAxisId="right"
                       orientation="right"
                       width={50}
                       tick={{ fontSize: 12 }}
-                      className="text-basalt-muted-foreground"
-                      tickFormatter={(value: number) => `${value}%`}
+                      tickFormatter={(v: number) => `${v}%`}
                       domain={[-50, 100]}
                     />
                     <Tooltip
@@ -380,22 +370,27 @@ export function YearComparisonClient({
                             {payload.map((entry) => {
                               const key = String(entry.dataKey ?? "");
                               const val = Number(entry.value ?? 0);
-                              if (key === "savingsRate") {
-                                return (
-                                  <p key={key} style={{ color: SAVINGS_HEX }}>
-                                    储蓄率: {val.toFixed(1)}%
-                                  </p>
-                                );
-                              }
-                              return (
-                                <p key={key} style={{ color: String(entry.color ?? "") }}>
+                              return key === "savingsRate" ? (
+                                <p
+                                  key={key}
+                                  className="tabular-nums"
+                                  style={{ color: SAVINGS_COLOR }}
+                                >
+                                  储蓄率: {val.toFixed(1)}%
+                                </p>
+                              ) : (
+                                <p
+                                  key={key}
+                                  className="tabular-nums"
+                                  style={{ color: String(entry.color ?? "") }}
+                                >
                                   {entry.name}: {formatCurrencyFull(val)}
                                 </p>
                               );
                             })}
                             <p
-                              className="mt-1 border-t border-basalt-border/50 pt-1"
-                              style={{ color: TARGET_HEX }}
+                              className="mt-1 border-t border-basalt-border/50 pt-1 tabular-nums"
+                              style={{ color: TARGET_COLOR }}
                             >
                               目标储蓄率: {targetSavingsRate}%
                             </p>
@@ -407,12 +402,12 @@ export function YearComparisonClient({
                     <ReferenceLine
                       yAxisId="right"
                       y={targetSavingsRate}
-                      stroke={TARGET_HEX}
+                      stroke={TARGET_COLOR}
                       strokeDasharray="5 5"
                       strokeWidth={2}
                       label={{
                         value: `目标 ${targetSavingsRate}%`,
-                        fill: TARGET_HEX,
+                        fill: TARGET_COLOR,
                         fontSize: 11,
                         position: "insideTopRight",
                       }}
@@ -423,6 +418,7 @@ export function YearComparisonClient({
                       name="收入"
                       fill="var(--color-income)"
                       radius={[4, 4, 0, 0]}
+                      isAnimationActive={false}
                     />
                     <Bar
                       yAxisId="left"
@@ -430,16 +426,17 @@ export function YearComparisonClient({
                       name="支出"
                       fill="var(--color-expense)"
                       radius={[4, 4, 0, 0]}
+                      isAnimationActive={false}
                     />
                     <Line
                       yAxisId="right"
                       type="monotone"
                       dataKey="savingsRate"
                       name="储蓄率"
-                      stroke={SAVINGS_HEX}
+                      stroke={SAVINGS_COLOR}
                       strokeWidth={2.5}
-                      dot={{ fill: SAVINGS_HEX, r: 5, strokeWidth: 0 }}
-                      activeDot={{ r: 7, stroke: SAVINGS_HEX, strokeWidth: 2 }}
+                      dot={{ fill: SAVINGS_COLOR, r: 5, strokeWidth: 0 }}
+                      isAnimationActive={false}
                     />
                   </ComposedChart>
                 </ResponsiveContainer>
@@ -452,67 +449,28 @@ export function YearComparisonClient({
   );
 }
 
-// ── Sub-components ──
-
-function Header() {
-  return (
-    <PageHeader
-      title={
-        <span className="flex items-center gap-2">
-          <GitCompare className="text-basalt-primary size-6" />
-          年度对比分析
-        </span>
-      }
-      description="多维度收支趋势与储蓄率对比"
-    />
-  );
-}
-
-function YearSelect({
+function NumSelect({
   value,
   onChange,
-  years,
-  label,
+  options,
+  placeholder,
+  width = "w-[100px]",
 }: {
   value: number;
   onChange: (v: number) => void;
-  years: number[];
-  label: string;
+  options: [number, string][];
+  placeholder: string;
+  width?: string;
 }) {
   return (
     <Select value={String(value)} onValueChange={(v) => onChange(Number(v))}>
-      <SelectTrigger className="w-[100px]">
-        <SelectValue placeholder={label} />
+      <SelectTrigger className={width}>
+        <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
-        {years.map((y) => (
-          <SelectItem key={y} value={String(y)}>
-            {y}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
-
-function MonthSelect({
-  value,
-  onChange,
-  label,
-}: {
-  value: number;
-  onChange: (v: number) => void;
-  label: string;
-}) {
-  return (
-    <Select value={String(value)} onValueChange={(v) => onChange(Number(v))}>
-      <SelectTrigger className="w-[90px]">
-        <SelectValue placeholder={label} />
-      </SelectTrigger>
-      <SelectContent>
-        {MONTH_NAMES.map((name, idx) => (
-          <SelectItem key={name} value={String(idx)}>
-            {name}
+        {options.map(([v, label]) => (
+          <SelectItem key={v} value={String(v)}>
+            {label}
           </SelectItem>
         ))}
       </SelectContent>

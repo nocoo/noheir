@@ -1,5 +1,6 @@
 import { Button, ConfirmDialog, LayerCard, Meter } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
+import { Banner } from "@nocoo/basalt/components/banner";
 import {
   Collapsible,
   CollapsibleContent,
@@ -14,7 +15,6 @@ import {
   Calendar,
   CheckCircle,
   ChevronDown,
-  ChevronUp,
   Database,
   Download,
   FileText,
@@ -35,45 +35,42 @@ import {
   getHealthLabel,
   getHealthScore,
 } from "@/domain/data-management";
+import { cn } from "@/lib/utils";
 
-interface ManageClientProps {
+export function ManageClient({
+  dataSummary,
+  healthMetrics,
+}: {
   dataSummary: DataSummary;
   healthMetrics: DataHealthMetrics;
-}
-
-export function ManageClient({ dataSummary, healthMetrics }: ManageClientProps) {
+}) {
   const revalidator = useRevalidator();
   const navigate = useNavigate();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [exporting, setExporting] = useState(false);
-  const [importing, setImporting] = useState(false);
+  const [busy, setBusy] = useState<"idle" | "export" | "import">("idle");
   const [clearOpen, setClearOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
-  const [expandedYears, setExpandedYears] = useState<Set<number>>(new Set());
+  const [expandedYears, setExpandedYears] = useState<Set<number>>(() => new Set());
 
   const healthScore = getHealthScore(healthMetrics);
   const healthLabel = getHealthLabel(healthScore);
   const healthColor = getHealthColorClass(healthScore);
+  const hasData = dataSummary.totalTransactions > 0 || dataSummary.totalTransfers > 0;
 
-  const toggleYear = (year: number) => {
+  const toggleYear = (year: number) =>
     setExpandedYears((prev) => {
       const next = new Set(prev);
-      if (next.has(year)) {
-        next.delete(year);
-      } else {
-        next.add(year);
-      }
+      if (next.has(year)) next.delete(year);
+      else next.add(year);
       return next;
     });
-  };
 
   const handleExport = async () => {
-    setExporting(true);
+    setBusy("export");
     try {
-      const result = await exportBackup();
-      if (result.success) {
-        const json = JSON.stringify(result.data, null, 2);
-        const blob = new Blob([json], { type: "application/json" });
+      const res = await exportBackup();
+      if (res.success) {
+        const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: "application/json" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
@@ -82,198 +79,140 @@ export function ManageClient({ dataSummary, healthMetrics }: ManageClientProps) 
         URL.revokeObjectURL(url);
         toast.success("数据已导出");
       } else {
-        toast.danger(result.error);
+        toast.danger(res.error);
       }
     } finally {
-      setExporting(false);
+      setBusy("idle");
     }
-  };
-
-  const handleImportClick = () => {
-    fileRef.current?.click();
   };
 
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setImporting(true);
+    setBusy("import");
     try {
-      const text = await file.text();
-      const data = JSON.parse(text) as Record<string, unknown>;
-      const transactions = Array.isArray(data.transactions) ? data.transactions : [];
-      const transfers = Array.isArray(data.transfers) ? data.transfers : [];
-
-      const result = await restoreBackup({ transactions, transfers });
-      if (result.success) {
-        toast.success(
-          `导入完成: ${result.data.transactions}条交易, ${result.data.transfers}条转账`,
-        );
+      const data = JSON.parse(await file.text()) as Record<string, unknown>;
+      const res = await restoreBackup({
+        transactions: Array.isArray(data.transactions) ? data.transactions : [],
+        transfers: Array.isArray(data.transfers) ? data.transfers : [],
+      });
+      if (res.success) {
+        toast.success(`导入完成: ${res.data.transactions}条交易, ${res.data.transfers}条转账`);
         revalidator.revalidate();
       } else {
-        toast.danger(result.error);
+        toast.danger(res.error);
       }
     } catch {
       toast.danger("文件解析失败，请确保是有效的 JSON 备份文件");
     } finally {
-      setImporting(false);
+      setBusy("idle");
       if (fileRef.current) fileRef.current.value = "";
     }
   };
 
-  const handleClear = () => {
-    setClearOpen(true);
-  };
-
-  const confirmClear = () => {
-    startTransition(async () => {
-      const result = await clearAllData();
-      if (result.success) {
-        toast.success("所有数据已清除");
-        revalidator.revalidate();
-      } else {
-        toast.danger(result.error);
-      }
-      setClearOpen(false);
-    });
-  };
-
-  const hasData = dataSummary.totalTransactions > 0 || dataSummary.totalTransfers > 0;
-
   return (
-    <div className="space-y-6">
+    <div className="space-y-basalt-layout">
       <PageHeader
         title={
           <span className="flex items-center gap-2">
-            <Database className="text-basalt-primary size-6" />
+            <Database className="size-5 text-basalt-primary" />
             数据管理
           </span>
         }
         description="查看数据概览、导出备份与管理数据"
       />
 
-      {/* Overall Summary Card */}
       <LayerCard>
-        <LayerCard.Header className="items-stretch flex-col gap-1.5">
-          <h3 className="font-semibold leading-none tracking-tight text-basalt-foreground text-base">
+        <LayerCard.Header className="flex-col items-stretch gap-1">
+          <h3 className="text-basalt-base font-semibold tracking-tight text-basalt-foreground">
             数据总览
           </h3>
         </LayerCard.Header>
-        <LayerCard.Body className="min-h-0 flex-1">
+        <LayerCard.Body className="min-h-0 flex-1 space-y-4">
           <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
-            <div>
-              <p className="text-xs text-basalt-muted-foreground">覆盖年份</p>
-              <p className="text-2xl font-semibold font-display">{dataSummary.years.length}</p>
-            </div>
-            <div>
-              <p className="text-xs text-basalt-muted-foreground">交易记录</p>
-              <p className="text-2xl font-semibold font-display">
-                {dataSummary.totalTransactions.toLocaleString()}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-basalt-muted-foreground">转账记录</p>
-              <p className="text-2xl font-semibold font-display">
-                {dataSummary.totalTransfers.toLocaleString()}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-basalt-muted-foreground">总收入</p>
-              <p className="text-xl font-semibold font-display text-income">
-                {formatCurrency(dataSummary.totalIncome)}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-basalt-muted-foreground">总支出</p>
-              <p className="text-xl font-semibold font-display text-expense">
-                {formatCurrency(dataSummary.totalExpense)}
-              </p>
-            </div>
+            {[
+              { label: "覆盖年份", value: String(dataSummary.years.length) },
+              { label: "交易记录", value: dataSummary.totalTransactions.toLocaleString() },
+              { label: "转账记录", value: dataSummary.totalTransfers.toLocaleString() },
+              {
+                label: "总收入",
+                value: formatCurrency(dataSummary.totalIncome),
+                tone: "text-income",
+              },
+              {
+                label: "总支出",
+                value: formatCurrency(dataSummary.totalExpense),
+                tone: "text-expense",
+              },
+            ].map((m) => (
+              <div key={m.label}>
+                <p className="text-basalt-xs text-basalt-muted-foreground">{m.label}</p>
+                <p className={cn("font-display text-basalt-xl font-semibold tabular-nums", m.tone)}>
+                  {m.value}
+                </p>
+              </div>
+            ))}
           </div>
-
           {dataSummary.totalAccounts.length > 0 && (
             <>
-              <Separator className="my-4" />
+              <Separator />
               <div className="space-y-3">
-                <div>
-                  <p className="text-xs text-basalt-muted-foreground mb-2">
-                    资金账户 ({dataSummary.totalAccounts.length})
-                  </p>
-                  <div className="flex flex-wrap gap-1">
-                    {dataSummary.totalAccounts.slice(0, 10).map((acc) => (
-                      <Badge key={acc} variant="soft" className="text-xs">
-                        {acc}
-                      </Badge>
-                    ))}
-                    {dataSummary.totalAccounts.length > 10 && (
-                      <Badge variant="outline" className="text-xs">
-                        +{dataSummary.totalAccounts.length - 10}
-                      </Badge>
-                    )}
-                  </div>
-                </div>
-                <div>
-                  <p className="text-xs text-basalt-muted-foreground mb-2">
-                    一级分类 ({dataSummary.totalCategories.length})
-                  </p>
-                  <div className="flex flex-wrap gap-1">
-                    {dataSummary.totalCategories.slice(0, 12).map((cat) => (
-                      <Badge key={cat} variant="outline" className="text-xs">
-                        {cat}
-                      </Badge>
-                    ))}
-                    {dataSummary.totalCategories.length > 12 && (
-                      <Badge variant="outline" className="text-xs">
-                        +{dataSummary.totalCategories.length - 12}
-                      </Badge>
-                    )}
-                  </div>
-                </div>
+                <ChipPreview
+                  label="资金账户"
+                  items={dataSummary.totalAccounts}
+                  max={10}
+                  variant="soft"
+                />
+                <ChipPreview
+                  label="一级分类"
+                  items={dataSummary.totalCategories}
+                  max={12}
+                  variant="outline"
+                />
               </div>
             </>
           )}
         </LayerCard.Body>
       </LayerCard>
 
-      {/* Data Health Card */}
       {hasData && (
         <LayerCard>
-          <LayerCard.Header className="items-stretch flex-col gap-1.5">
-            <h3 className="font-semibold leading-none tracking-tight text-basalt-foreground flex items-center gap-2 text-base">
-              <Activity className="size-4" />
+          <LayerCard.Header className="flex-col items-stretch gap-1">
+            <h3 className="flex items-center gap-2 text-basalt-base font-semibold tracking-tight text-basalt-foreground">
+              <Activity className="size-4 text-basalt-primary" />
               数据健康度
             </h3>
-            <p className="text-sm text-basalt-muted-foreground">数据完整性和有效性评估</p>
+            <p className="text-basalt-sm text-basalt-muted-foreground">数据完整性和有效性评估</p>
           </LayerCard.Header>
-          <LayerCard.Body className="min-h-0 flex-1">
-            <div className="flex items-center gap-6 mb-6">
-              <div className={`text-5xl font-semibold font-display ${healthColor}`}>
+          <LayerCard.Body className="min-h-0 flex-1 space-y-5">
+            <div className="flex items-center gap-6">
+              <div className={cn("font-display text-4xl font-semibold tabular-nums", healthColor)}>
                 {healthScore.toFixed(0)}%
               </div>
               <div className="flex-1 space-y-2">
                 <Meter hideValue value={healthScore} aria-label="数据健康度" />
-                <p className={`text-sm font-medium ${healthColor}`}>数据质量{healthLabel}</p>
-                <div className="flex gap-2 flex-wrap">
-                  <Badge variant="outline" className="gap-1 text-xs">
+                <p className={cn("text-basalt-sm font-medium", healthColor)}>
+                  数据质量{healthLabel}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Badge variant="outline" className="gap-1">
                     <FileText className="size-3" />
                     {healthMetrics.totalRecords} 条记录
                   </Badge>
                   {healthMetrics.missingDates > 0 && (
-                    <Badge tone="danger" className="gap-1 text-xs">
+                    <Badge tone="danger" className="gap-1">
                       <XCircle className="size-3" />
                       {healthMetrics.missingDates} 无效日期
                     </Badge>
                   )}
                   {healthMetrics.zeroAmounts > 0 && (
-                    <Badge variant="soft" className="gap-1 text-xs">
+                    <Badge tone="warning" className="gap-1">
                       <AlertTriangle className="size-3" />
                       {healthMetrics.zeroAmounts} 零金额
                     </Badge>
                   )}
                   {healthMetrics.missingDates === 0 && healthMetrics.zeroAmounts === 0 && (
-                    <Badge
-                      variant="outline"
-                      className="gap-1 text-xs text-green-600 dark:text-green-400"
-                    >
+                    <Badge tone="success" className="gap-1">
                       <CheckCircle className="size-3" />
                       无异常
                     </Badge>
@@ -282,232 +221,214 @@ export function ManageClient({ dataSummary, healthMetrics }: ManageClientProps) 
               </div>
             </div>
 
-            {/* Completeness Bars */}
             <div className="grid gap-3 md:grid-cols-2">
-              <CompletenessBar
-                name="日期完整性"
-                percentage={healthMetrics.dateCompleteness}
-                icon={Calendar}
-              />
-              <CompletenessBar
-                name="分类完整性"
-                percentage={healthMetrics.categoryCompleteness}
-                icon={Tag}
-              />
-              <CompletenessBar
-                name="金额有效性"
-                percentage={healthMetrics.amountCompleteness}
-                icon={FileText}
-              />
-              <CompletenessBar
-                name="账户信息"
-                percentage={healthMetrics.accountCompleteness}
-                icon={Wallet}
-              />
+              {(
+                [
+                  ["日期完整性", healthMetrics.dateCompleteness, Calendar],
+                  ["分类完整性", healthMetrics.categoryCompleteness, Tag],
+                  ["金额有效性", healthMetrics.amountCompleteness, FileText],
+                  ["账户信息", healthMetrics.accountCompleteness, Wallet],
+                ] as const
+              ).map(([name, pct, Icon]) => (
+                <div key={name} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-basalt-xs">
+                    <span className="flex items-center gap-1.5 text-basalt-muted-foreground">
+                      <Icon className="size-3.5" />
+                      {name}
+                    </span>
+                    <span className="font-medium tabular-nums">{pct.toFixed(1)}%</span>
+                  </div>
+                  <Meter
+                    hideValue
+                    value={pct}
+                    tone={pct >= 95 ? "success" : pct >= 80 ? "warning" : "danger"}
+                    aria-label={name}
+                  />
+                </div>
+              ))}
             </div>
 
-            {/* Category Mapping Warning */}
             {healthMetrics.missingSecondaryMappings > 0 && (
-              <div className="mt-4 p-3 rounded-[var(--basalt-radius-card)] bg-basalt-secondary border border-yellow-500/50">
-                <div className="flex items-center gap-2 text-yellow-700 dark:text-yellow-400 font-medium mb-2">
-                  <AlertTriangle className="size-4" />
-                  分类映射缺失
-                </div>
-                <p className="text-sm text-basalt-muted-foreground mb-2">
-                  {healthMetrics.missingSecondaryMappings} 条记录的三级分类未找到对应的二级分类映射
-                </p>
-                <div className="flex flex-wrap gap-1">
-                  {healthMetrics.unmappedTertiaryCategories.slice(0, 8).map((cat) => (
-                    <Badge
-                      key={cat}
-                      variant="outline"
-                      className="text-xs border-yellow-500/50 text-yellow-700 dark:text-yellow-400"
-                    >
-                      {cat}
-                    </Badge>
-                  ))}
-                  {healthMetrics.unmappedTertiaryCategories.length > 8 && (
-                    <Badge variant="outline" className="text-xs">
-                      +{healthMetrics.unmappedTertiaryCategories.length - 8}
-                    </Badge>
-                  )}
-                </div>
-              </div>
+              <Banner
+                tone="warning"
+                icon={<AlertTriangle className="size-4" />}
+                title="分类映射缺失"
+                description={
+                  <div className="space-y-2">
+                    <p>
+                      {healthMetrics.missingSecondaryMappings}{" "}
+                      条记录的三级分类未找到对应的二级分类映射
+                    </p>
+                    <div className="flex flex-wrap gap-1">
+                      {healthMetrics.unmappedTertiaryCategories.slice(0, 8).map((cat) => (
+                        <Badge key={cat} tone="warning" variant="outline">
+                          {cat}
+                        </Badge>
+                      ))}
+                      {healthMetrics.unmappedTertiaryCategories.length > 8 && (
+                        <Badge variant="outline">
+                          +{healthMetrics.unmappedTertiaryCategories.length - 8}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                }
+              />
             )}
           </LayerCard.Body>
         </LayerCard>
       )}
 
-      {/* Yearly Breakdown */}
       {dataSummary.yearlyStats.length > 0 && (
         <LayerCard>
-          <LayerCard.Header className="items-stretch flex-col gap-1.5">
-            <h3 className="font-semibold leading-none tracking-tight text-basalt-foreground text-base">
+          <LayerCard.Header className="flex-col items-stretch gap-1">
+            <h3 className="text-basalt-base font-semibold tracking-tight text-basalt-foreground">
               年度数据明细
             </h3>
-            <p className="text-sm text-basalt-muted-foreground">点击展开查看每年详细统计</p>
+            <p className="text-basalt-sm text-basalt-muted-foreground">点击展开查看每年详细统计</p>
           </LayerCard.Header>
           <LayerCard.Body className="min-h-0 flex-1 space-y-2">
-            {dataSummary.yearlyStats.map((stats) => (
-              <Collapsible
-                key={stats.year}
-                open={expandedYears.has(stats.year)}
-                onOpenChange={() => toggleYear(stats.year)}
-              >
-                <CollapsibleTrigger asChild>
-                  <Button variant="outline" className="w-full justify-between">
-                    <div className="flex items-center gap-3">
-                      <Badge variant="solid" className="text-sm font-semibold">
-                        {stats.year}
-                      </Badge>
-                      <span className="text-sm text-basalt-muted-foreground">
-                        {stats.transactionCount} 条交易
-                        {stats.transferCount > 0 && ` / ${stats.transferCount} 条转账`}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <span className="text-sm font-medium text-income">
-                        +{formatCurrency(stats.totalIncome)}
-                      </span>
-                      <span className="text-sm font-medium text-expense">
-                        -{formatCurrency(stats.totalExpense)}
-                      </span>
-                      {expandedYears.has(stats.year) ? (
-                        <ChevronUp className="size-4 text-basalt-muted-foreground" />
-                      ) : (
-                        <ChevronDown className="size-4 text-basalt-muted-foreground" />
-                      )}
-                    </div>
-                  </Button>
-                </CollapsibleTrigger>
-                <CollapsibleContent unstyled>
-                  <div className="mt-2 p-4 rounded-[var(--basalt-radius-card)] bg-basalt-secondary space-y-4">
-                    {/* Year Stats Grid */}
-                    <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-                      <div>
-                        <p className="text-xs text-basalt-muted-foreground">收入笔数</p>
-                        <p className="text-lg font-semibold font-display text-income">
-                          {stats.incomeCount}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-basalt-muted-foreground">支出笔数</p>
-                        <p className="text-lg font-semibold font-display text-expense">
-                          {stats.expenseCount}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-basalt-muted-foreground">净收入</p>
-                        <p
-                          className={`text-lg font-semibold font-display ${stats.netAmount >= 0 ? "text-income" : "text-expense"}`}
-                        >
-                          {formatCurrency(stats.netAmount)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-basalt-muted-foreground">覆盖月份</p>
-                        <p className="text-lg font-semibold font-display">
-                          {stats.monthsCovered.length}/12
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Date Range */}
-                    {stats.dateRange && (
-                      <div className="flex items-center gap-2 text-sm text-basalt-muted-foreground">
-                        <Calendar className="size-4" />
-                        <span>
-                          数据范围: {stats.dateRange.start} ~ {stats.dateRange.end}
+            {dataSummary.yearlyStats.map((stats) => {
+              const open = expandedYears.has(stats.year);
+              return (
+                <Collapsible
+                  key={stats.year}
+                  open={open}
+                  onOpenChange={() => toggleYear(stats.year)}
+                >
+                  <CollapsibleTrigger asChild>
+                    <Button variant="outline" className="w-full justify-between">
+                      <span className="flex items-center gap-3">
+                        <Badge variant="solid" className="font-semibold tabular-nums">
+                          {stats.year}
+                        </Badge>
+                        <span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
+                          {stats.transactionCount} 条交易
+                          {stats.transferCount > 0 && ` / ${stats.transferCount} 条转账`}
                         </span>
-                      </div>
-                    )}
-
-                    {/* Accounts & Categories */}
-                    <div className="space-y-2">
-                      <div>
-                        <p className="text-xs text-basalt-muted-foreground mb-1">
-                          涉及账户 ({stats.accountCount})
-                        </p>
-                        <div className="flex flex-wrap gap-1">
-                          {stats.accounts.slice(0, 6).map((acc) => (
-                            <Badge key={acc} variant="soft" className="text-xs">
-                              {acc}
-                            </Badge>
-                          ))}
-                          {stats.accounts.length > 6 && (
-                            <Badge variant="outline" className="text-xs">
-                              +{stats.accounts.length - 6}
-                            </Badge>
+                      </span>
+                      <span className="flex items-center gap-4 tabular-nums">
+                        <span className="text-basalt-sm font-medium text-income">
+                          +{formatCurrency(stats.totalIncome)}
+                        </span>
+                        <span className="text-basalt-sm font-medium text-expense">
+                          -{formatCurrency(stats.totalExpense)}
+                        </span>
+                        <ChevronDown
+                          className={cn(
+                            "size-4 text-basalt-muted-foreground transition-transform duration-150",
+                            open && "rotate-180",
                           )}
-                        </div>
-                      </div>
-                      <div>
-                        <p className="text-xs text-basalt-muted-foreground mb-1">
-                          一级分类 ({stats.categoryCount})
-                        </p>
-                        <div className="flex flex-wrap gap-1">
-                          {stats.categories.slice(0, 8).map((cat) => (
-                            <Badge key={cat} variant="outline" className="text-xs">
-                              {cat}
-                            </Badge>
-                          ))}
-                          {stats.categories.length > 8 && (
-                            <Badge variant="outline" className="text-xs">
-                              +{stats.categories.length - 8}
-                            </Badge>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Months Heatmap */}
-                    <div>
-                      <p className="text-xs text-basalt-muted-foreground mb-2">月份覆盖情况</p>
-                      <div className="flex gap-1">
-                        {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
-                          <div
-                            key={month}
-                            className={`w-6 h-6 rounded text-xs flex items-center justify-center ${
-                              stats.monthsCovered.includes(month)
-                                ? "bg-basalt-primary text-basalt-primary-foreground"
-                                : "bg-basalt-muted text-basalt-muted-foreground"
-                            }`}
-                          >
-                            {month}
+                        />
+                      </span>
+                    </Button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent unstyled className="pt-2">
+                    <LayerCard.Well className="space-y-4">
+                      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+                        {[
+                          {
+                            label: "收入笔数",
+                            value: String(stats.incomeCount),
+                            tone: "text-income",
+                          },
+                          {
+                            label: "支出笔数",
+                            value: String(stats.expenseCount),
+                            tone: "text-expense",
+                          },
+                          {
+                            label: "净收入",
+                            value: formatCurrency(stats.netAmount),
+                            tone: stats.netAmount >= 0 ? "text-income" : "text-expense",
+                          },
+                          { label: "覆盖月份", value: `${stats.monthsCovered.length}/12` },
+                        ].map((m) => (
+                          <div key={m.label}>
+                            <p className="text-basalt-xs text-basalt-muted-foreground">{m.label}</p>
+                            <p
+                              className={cn(
+                                "font-display text-basalt-lg font-semibold tabular-nums",
+                                m.tone,
+                              )}
+                            >
+                              {m.value}
+                            </p>
                           </div>
                         ))}
                       </div>
-                    </div>
-                  </div>
-                </CollapsibleContent>
-              </Collapsible>
-            ))}
+                      {stats.dateRange && (
+                        <div className="flex items-center gap-2 text-basalt-sm text-basalt-muted-foreground tabular-nums">
+                          <Calendar className="size-4" />
+                          <span>
+                            数据范围: {stats.dateRange.start} ~ {stats.dateRange.end}
+                          </span>
+                        </div>
+                      )}
+                      <div className="space-y-2">
+                        <ChipPreview
+                          label="涉及账户"
+                          items={stats.accounts}
+                          max={6}
+                          variant="soft"
+                        />
+                        <ChipPreview
+                          label="一级分类"
+                          items={stats.categories}
+                          max={8}
+                          variant="outline"
+                        />
+                      </div>
+                      <div>
+                        <p className="mb-2 text-basalt-xs text-basalt-muted-foreground">
+                          月份覆盖情况
+                        </p>
+                        <div className="flex gap-1">
+                          {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
+                            <div
+                              key={month}
+                              className={cn(
+                                "flex size-6 items-center justify-center rounded-basalt-sm text-basalt-xs tabular-nums",
+                                stats.monthsCovered.includes(month)
+                                  ? "bg-basalt-primary text-basalt-primary-foreground"
+                                  : "bg-basalt-muted text-basalt-muted-foreground",
+                              )}
+                            >
+                              {month}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </LayerCard.Well>
+                  </CollapsibleContent>
+                </Collapsible>
+              );
+            })}
           </LayerCard.Body>
         </LayerCard>
       )}
 
-      {/* Action Buttons - 3 columns */}
       <LayerCard>
-        <LayerCard.Header className="items-stretch flex-col gap-1.5">
-          <h3 className="font-semibold leading-none tracking-tight text-basalt-foreground text-base">
+        <LayerCard.Header className="flex-col items-stretch gap-1">
+          <h3 className="text-basalt-base font-semibold tracking-tight text-basalt-foreground">
             数据操作
           </h3>
-          <p className="text-sm text-basalt-muted-foreground">导出备份、导入数据</p>
+          <p className="text-basalt-sm text-basalt-muted-foreground">导出备份、导入数据</p>
         </LayerCard.Header>
         <LayerCard.Body className="min-h-0 flex-1">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Button onClick={handleExport} disabled={exporting} className="w-full">
+            <Button onClick={handleExport} disabled={busy === "export"} className="w-full">
               <Download className="mr-2 size-4" />
-              {exporting ? "导出中..." : "导出 JSON 备份"}
+              {busy === "export" ? "导出中..." : "导出 JSON 备份"}
             </Button>
             <Button
               variant="outline"
-              onClick={handleImportClick}
-              disabled={importing}
+              onClick={() => fileRef.current?.click()}
+              disabled={busy === "import"}
               className="w-full"
             >
               <Upload className="mr-2 size-4" />
-              {importing ? "导入中..." : "导入备份文件"}
+              {busy === "import" ? "导入中..." : "导入备份文件"}
             </Button>
             <input
               ref={fileRef}
@@ -524,24 +445,24 @@ export function ManageClient({ dataSummary, healthMetrics }: ManageClientProps) 
         </LayerCard.Body>
       </LayerCard>
 
-      {/* Danger Zone */}
       <LayerCard>
-        <LayerCard.Header className="items-stretch flex-col gap-1.5">
-          <h3 className="font-semibold leading-none tracking-tight text-basalt-foreground flex items-center gap-2 text-base text-basalt-destructive">
+        <LayerCard.Header className="flex-col items-stretch gap-1">
+          <h3 className="flex items-center gap-2 text-basalt-base font-semibold tracking-tight text-basalt-destructive">
             <AlertTriangle className="size-4" />
             危险操作
           </h3>
-          <p className="text-sm text-basalt-muted-foreground">以下操作不可撤销，请谨慎操作</p>
+          <p className="text-basalt-sm text-basalt-muted-foreground">
+            以下操作不可撤销，请谨慎操作
+          </p>
         </LayerCard.Header>
         <LayerCard.Body className="min-h-0 flex-1">
-          <Button variant="destructive" onClick={handleClear} disabled={isPending}>
+          <Button variant="destructive" onClick={() => setClearOpen(true)} disabled={isPending}>
             <Trash2 className="mr-2 size-4" />
             清除所有数据
           </Button>
         </LayerCard.Body>
       </LayerCard>
 
-      {/* Clear Confirmation */}
       <ConfirmDialog
         open={clearOpen}
         onOpenChange={setClearOpen}
@@ -550,46 +471,47 @@ export function ManageClient({ dataSummary, healthMetrics }: ManageClientProps) 
         confirmLabel="确认清除"
         cancelLabel="取消"
         variant="destructive"
-        onConfirm={confirmClear}
+        onConfirm={() =>
+          startTransition(async () => {
+            const res = await clearAllData();
+            if (res.success) {
+              toast.success("所有数据已清除");
+              revalidator.revalidate();
+            } else {
+              toast.danger(res.error);
+            }
+            setClearOpen(false);
+          })
+        }
         loading={isPending}
       />
     </div>
   );
 }
 
-// ── Helper Components ──
-
-function CompletenessBar({
-  name,
-  percentage,
-  icon: Icon,
+function ChipPreview({
+  label,
+  items,
+  max,
+  variant,
 }: {
-  name: string;
-  percentage: number;
-  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  items: string[];
+  max: number;
+  variant: "soft" | "outline";
 }) {
-  // Use fixed colors: green=good, yellow=warning, red=bad
-  // (not semantic income/expense which can swap)
-  const getColor = (p: number) => {
-    if (p >= 95) return "bg-green-500";
-    if (p >= 80) return "bg-yellow-500";
-    return "bg-red-500";
-  };
-
   return (
     <div>
-      <div className="flex items-center justify-between mb-1">
-        <div className="flex items-center gap-2">
-          <Icon className="size-3 text-basalt-muted-foreground" />
-          <span className="text-xs">{name}</span>
-        </div>
-        <span className="text-xs font-medium">{percentage.toFixed(1)}%</span>
-      </div>
-      <div className="h-1.5 bg-basalt-muted rounded-full overflow-hidden">
-        <div
-          className={`h-full ${getColor(percentage)} transition-all`}
-          style={{ width: `${percentage}%` }}
-        />
+      <p className="mb-1.5 text-basalt-xs text-basalt-muted-foreground">
+        {label} ({items.length})
+      </p>
+      <div className="flex flex-wrap gap-1">
+        {items.slice(0, max).map((item) => (
+          <Badge key={item} variant={variant}>
+            {item}
+          </Badge>
+        ))}
+        {items.length > max && <Badge variant="outline">+{items.length - max}</Badge>}
       </div>
     </div>
   );

@@ -1,24 +1,3 @@
-// FrequencyPicker — controlled multi-field picker for a recurring
-// expense rule's recurrence shape. Spec: docs/002-recurring-expense-calendar.md.
-//
-// The picker owns four logically-coupled fields:
-//   frequency:    "daily" | "weekly" | "monthly" | "yearly"
-//   interval:     integer ≥ 1 (every N units of the frequency)
-//   dayOfMonth:   1..31 (used by monthly / yearly)
-//   monthOfYear:  1..12 (used by yearly only)
-//   weekday:      0..6 (used by weekly only; 0 = Sunday)
-//
-// Switching frequency CLEARS unrelated fields (e.g. switching from
-// weekly → monthly nulls `weekday` and asks for `dayOfMonth`) so a
-// stale value never sneaks past the Zod superRefine in
-// recurringExpenseInputSchema. The schema is the canonical contract;
-// this picker is the UX that helps users satisfy it.
-//
-// Frequency selection uses a WAI-ARIA radiogroup (same pattern as
-// ColorTokenPicker) — 4 visible buttons, exactly one focusable,
-// arrow-key navigation. Conditional fields render inline below and
-// are wired to Input components consistent with the rest of Noheir.
-
 import { Button } from "@nocoo/basalt/components/button";
 import { Input } from "@nocoo/basalt/components/input";
 import { Label } from "@nocoo/basalt/components/label";
@@ -30,13 +9,9 @@ export type Frequency = (typeof FREQUENCIES)[number];
 
 export interface FrequencyValue {
   frequency: Frequency;
-  /** Every N units of the chosen frequency. ≥ 1. */
   interval: number;
-  /** 1..31 — used by monthly + yearly. */
   dayOfMonth: number | null;
-  /** 1..12 — used by yearly only. */
   monthOfYear: number | null;
-  /** 0..6 (Sunday..Saturday) — used by weekly only. */
   weekday: number | null;
 }
 
@@ -52,8 +27,6 @@ export interface FrequencyPickerProps {
   onChange: (next: FrequencyValue) => void;
   disabled?: boolean;
   errors?: FrequencyPickerErrors;
-  /** Prefix for generated input ids — defaults to `freq`. Useful when
-   *  the form has multiple pickers on the same page. */
   idPrefix?: string;
   className?: string;
 }
@@ -64,83 +37,42 @@ const FREQ_LABEL: Record<Frequency, string> = {
   monthly: "每月",
   yearly: "每年",
 };
-
 const FREQ_UNIT: Record<Frequency, string> = {
   daily: "天",
   weekly: "周",
   monthly: "月",
   yearly: "年",
 };
+const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
-const WEEKDAY_LABELS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-
-/** Apply a frequency change while wiping fields that don't apply.
- *  Exported for unit tests; pure function. */
 export function applyFrequencyChange(prev: FrequencyValue, next: Frequency): FrequencyValue {
   if (prev.frequency === next) return prev;
-  // Keep interval (semantically meaningful in every mode).
-  const base: FrequencyValue = {
+  return {
     frequency: next,
     interval: prev.interval,
-    dayOfMonth: null,
-    monthOfYear: null,
-    weekday: null,
+    dayOfMonth: next === "monthly" || next === "yearly" ? prev.dayOfMonth : null,
+    monthOfYear: next === "yearly" ? prev.monthOfYear : null,
+    weekday: next === "weekly" ? prev.weekday : null,
   };
-  // Preserve fields that still apply in the new mode, so users who flip
-  // back and forth don't lose their input.
-  if (next === "monthly" || next === "yearly") {
-    base.dayOfMonth = prev.dayOfMonth;
-  }
-  if (next === "yearly") {
-    base.monthOfYear = prev.monthOfYear;
-  }
-  if (next === "weekly") {
-    base.weekday = prev.weekday;
-  }
-  return base;
 }
 
 function arrowToIndex(current: number, key: string, count: number): number | null {
-  switch (key) {
-    case "ArrowRight":
-    case "ArrowDown":
-      return (current + 1) % count;
-    case "ArrowLeft":
-    case "ArrowUp":
-      return (current - 1 + count) % count;
-    case "Home":
-      return 0;
-    case "End":
-      return count - 1;
-    default:
-      return null;
-  }
+  if (key === "ArrowRight" || key === "ArrowDown") return (current + 1) % count;
+  if (key === "ArrowLeft" || key === "ArrowUp") return (current - 1 + count) % count;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  return null;
 }
 
-/** Parse a number input value into an integer in a domain range,
- *  or null if the field is empty / unparseable / out of range.
- *  Returning null (instead of clamping) lets the caller distinguish
- *  "user hasn't filled this" from "user typed a valid value" — the
- *  form layer treats null as missing and surfaces a required-field
- *  error rather than silently storing 1. */
 function parseIntInRange(raw: string, min: number, max: number): number | null {
-  if (raw.trim() === "") return null;
-  const n = Number(raw);
-  if (!Number.isFinite(n)) return null;
-  const trunc = Math.trunc(n);
-  if (trunc < min || trunc > max) return null;
-  return trunc;
+  if (!raw.trim()) return null;
+  const n = Math.trunc(Number(raw));
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
 }
 
-/** Same as parseIntInRange but for interval, which has no upper bound
- *  in the domain and must coerce to ≥ 1 (never null) because the
- *  base shape's Zod default is 1 and there is no "no interval" state. */
 function parseIntervalOrOne(raw: string): number {
-  if (raw.trim() === "") return 1;
-  const n = Number(raw);
-  if (!Number.isFinite(n)) return 1;
-  const trunc = Math.trunc(n);
-  return Math.max(trunc, 1);
+  const n = Math.trunc(Number(raw));
+  return raw.trim() && Number.isFinite(n) ? Math.max(n, 1) : 1;
 }
 
 export function FrequencyPicker({
@@ -151,108 +83,35 @@ export function FrequencyPicker({
   idPrefix = "freq",
   className,
 }: FrequencyPickerProps): React.ReactElement {
-  const buttonRef = React.useRef<(HTMLButtonElement | null)[]>([]);
-  const selectedIdx = FREQUENCIES.indexOf(value.frequency);
-  const [tabIdx, setTabIdx] = React.useState<number>(Math.max(selectedIdx, 0));
-  React.useEffect(() => {
-    if (selectedIdx >= 0) setTabIdx(selectedIdx);
-  }, [selectedIdx]);
-
-  const setFrequency = (next: Frequency) => {
-    onChange(applyFrequencyChange(value, next));
-  };
-
-  const handleKey = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
-    if (disabled) return;
-    const target = arrowToIndex(idx, e.key, FREQUENCIES.length);
-    if (target === null) return;
-    e.preventDefault();
-    setTabIdx(target);
-    buttonRef.current[target]?.focus();
-    const f = FREQUENCIES[target];
-    if (f) setFrequency(f);
-  };
+  const [intervalText, setIntervalText] = React.useState(value.interval.toString());
+  React.useEffect(() => setIntervalText(value.interval.toString()), [value.interval]);
 
   const intervalId = `${idPrefix}-interval`;
   const dayId = `${idPrefix}-day`;
   const monthId = `${idPrefix}-month`;
   const weekdayGroupId = `${idPrefix}-weekday-group`;
 
-  // Interval input: we keep a local string so the user can transiently
-  // clear the field (showing empty) without us snapping the underlying
-  // value back to 1 mid-keystroke. The committed value still flows
-  // through onChange — empty parses as 1 (the domain min) so a partially
-  // typed state never produces an invalid value upstream.
-  const [intervalText, setIntervalText] = React.useState<string>(value.interval.toString());
-  // External value changes (e.g. parent reset) re-sync the text.
-  React.useEffect(() => {
-    setIntervalText(value.interval.toString());
-  }, [value.interval]);
-
-  // Weekday radiogroup roving tab stop. Defaults to the selected weekday
-  // (or 0 = Sunday) and follows the user's arrow-key navigation. Same
-  // contract as the frequency selector and ColorTokenPicker.
-  const weekdayRef = React.useRef<(HTMLButtonElement | null)[]>([]);
-  const [weekdayTabIdx, setWeekdayTabIdx] = React.useState<number>(value.weekday ?? 0);
-  React.useEffect(() => {
-    if (value.weekday != null) setWeekdayTabIdx(value.weekday);
-  }, [value.weekday]);
-
-  const handleWeekdayKey = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
-    if (disabled) return;
-    const target = arrowToIndex(idx, e.key, WEEKDAY_LABELS.length);
-    if (target === null) return;
-    e.preventDefault();
-    setWeekdayTabIdx(target);
-    weekdayRef.current[target]?.focus();
-    onChange({ ...value, weekday: target });
-  };
-
   return (
     <div className={cn("space-y-4", className)}>
-      {/* Frequency selector */}
       <div className="space-y-2">
         <Label htmlFor={`${idPrefix}-radiogroup`}>频率</Label>
-        <div
+        <RadioButtons
           id={`${idPrefix}-radiogroup`}
-          role="radiogroup"
-          aria-label="频率"
-          aria-disabled={disabled || undefined}
-          className="inline-flex flex-wrap gap-basalt-space-sm"
-        >
-          {FREQUENCIES.map((f, idx) => {
-            const selected = f === value.frequency;
-            const isTabStop = idx === tabIdx;
-            return (
-              <Button
-                key={f}
-                ref={(el) => {
-                  buttonRef.current[idx] = el;
-                }}
-                type="button"
-                variant="outline"
-                role="radio"
-                aria-checked={selected}
-                data-state={selected ? "checked" : "unchecked"}
-                aria-label={FREQ_LABEL[f]}
-                data-frequency={f}
-                tabIndex={disabled ? -1 : isTabStop ? 0 : -1}
-                disabled={disabled}
-                onClick={() => {
-                  if (disabled) return;
-                  setTabIdx(idx);
-                  setFrequency(f);
-                }}
-                onKeyDown={(e) => handleKey(e, idx)}
-              >
-                {FREQ_LABEL[f]}
-              </Button>
-            );
-          })}
-        </div>
+          ariaLabel="频率"
+          items={FREQUENCIES.map((f) => ({
+            key: f,
+            label: FREQ_LABEL[f],
+            dataAttr: { "data-frequency": f },
+          }))}
+          selectedIdx={FREQUENCIES.indexOf(value.frequency)}
+          disabled={disabled}
+          onSelect={(idx) => {
+            const f = FREQUENCIES[idx];
+            if (f) onChange(applyFrequencyChange(value, f));
+          }}
+        />
       </div>
 
-      {/* Interval — present in every mode */}
       <div className="space-y-2">
         <Label htmlFor={intervalId}>每隔</Label>
         <div className="flex items-center gap-2">
@@ -267,129 +126,207 @@ export function FrequencyPicker({
             aria-invalid={errors?.interval ? true : undefined}
             aria-describedby={errors?.interval ? `${intervalId}-error` : undefined}
             onChange={(e) => {
-              const raw = e.target.value;
-              setIntervalText(raw);
-              onChange({ ...value, interval: parseIntervalOrOne(raw) });
+              setIntervalText(e.target.value);
+              onChange({ ...value, interval: parseIntervalOrOne(e.target.value) });
             }}
             className="w-24"
           />
-          <span className="text-sm text-basalt-muted-foreground">{FREQ_UNIT[value.frequency]}</span>
+          <span className="text-basalt-sm text-basalt-muted-foreground">
+            {FREQ_UNIT[value.frequency]}
+          </span>
         </div>
-        {errors?.interval ? (
-          <p id={`${intervalId}-error`} role="alert" className="text-sm text-basalt-destructive">
+        {errors?.interval && (
+          <p
+            id={`${intervalId}-error`}
+            role="alert"
+            className="text-basalt-sm text-basalt-destructive"
+          >
             {errors.interval}
           </p>
-        ) : null}
+        )}
       </div>
 
-      {/* Conditional fields */}
-      {value.frequency === "weekly" ? (
+      {value.frequency === "weekly" && (
         <div className="space-y-2">
           <Label id={`${weekdayGroupId}-label`}>周几</Label>
-          <div
-            role="radiogroup"
-            aria-labelledby={`${weekdayGroupId}-label`}
-            aria-invalid={errors?.weekday ? true : undefined}
-            aria-describedby={errors?.weekday ? `${weekdayGroupId}-error` : undefined}
-            className="flex flex-wrap gap-2"
-          >
-            {WEEKDAY_LABELS.map((label, w) => {
-              const selected = value.weekday === w;
-              const isTabStop = w === weekdayTabIdx;
-              return (
-                <Button
-                  key={label}
-                  ref={(el) => {
-                    weekdayRef.current[w] = el;
-                  }}
-                  type="button"
-                  variant="outline"
-                  role="radio"
-                  aria-checked={selected}
-                  data-state={selected ? "checked" : "unchecked"}
-                  aria-label={label}
-                  disabled={disabled}
-                  tabIndex={disabled ? -1 : isTabStop ? 0 : -1}
-                  data-weekday={w}
-                  onClick={() => {
-                    if (disabled) return;
-                    setWeekdayTabIdx(w);
-                    onChange({ ...value, weekday: w });
-                  }}
-                  onKeyDown={(e) => handleWeekdayKey(e, w)}
-                >
-                  {label}
-                </Button>
-              );
-            })}
-          </div>
-          {errors?.weekday ? (
+          <RadioButtons
+            ariaLabelledBy={`${weekdayGroupId}-label`}
+            ariaInvalid={Boolean(errors?.weekday)}
+            ariaDescribedBy={errors?.weekday ? `${weekdayGroupId}-error` : undefined}
+            items={WEEKDAYS.map((label, w) => ({
+              key: label,
+              label,
+              dataAttr: { "data-weekday": w },
+            }))}
+            selectedIdx={value.weekday ?? -1}
+            disabled={disabled}
+            onSelect={(w) => onChange({ ...value, weekday: w })}
+          />
+          {errors?.weekday && (
             <p
               id={`${weekdayGroupId}-error`}
               role="alert"
-              className="text-sm text-basalt-destructive"
+              className="text-basalt-sm text-basalt-destructive"
             >
               {errors.weekday}
             </p>
-          ) : null}
+          )}
         </div>
-      ) : null}
+      )}
 
-      {value.frequency === "yearly" ? (
-        <div className="space-y-2">
-          <Label htmlFor={monthId}>月份</Label>
-          <Input
-            id={monthId}
-            type="number"
-            min={1}
-            max={12}
-            step={1}
-            inputMode="numeric"
-            value={value.monthOfYear?.toString() ?? ""}
-            disabled={disabled}
-            aria-invalid={errors?.monthOfYear ? true : undefined}
-            aria-describedby={errors?.monthOfYear ? `${monthId}-error` : undefined}
-            placeholder="1-12"
-            onChange={(e) => {
-              onChange({ ...value, monthOfYear: parseIntInRange(e.target.value, 1, 12) });
-            }}
-            className="w-24"
-          />
-          {errors?.monthOfYear ? (
-            <p id={`${monthId}-error`} role="alert" className="text-sm text-basalt-destructive">
-              {errors.monthOfYear}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+      {value.frequency === "yearly" && (
+        <NumberField
+          id={monthId}
+          label="月份"
+          min={1}
+          max={12}
+          placeholder="1-12"
+          value={value.monthOfYear}
+          disabled={disabled}
+          error={errors?.monthOfYear}
+          onChange={(monthOfYear) => onChange({ ...value, monthOfYear })}
+        />
+      )}
 
-      {value.frequency === "monthly" || value.frequency === "yearly" ? (
-        <div className="space-y-2">
-          <Label htmlFor={dayId}>日</Label>
-          <Input
-            id={dayId}
-            type="number"
-            min={1}
-            max={31}
-            step={1}
-            inputMode="numeric"
-            value={value.dayOfMonth?.toString() ?? ""}
-            disabled={disabled}
-            aria-invalid={errors?.dayOfMonth ? true : undefined}
-            aria-describedby={errors?.dayOfMonth ? `${dayId}-error` : undefined}
-            placeholder="1-31"
-            onChange={(e) => {
-              onChange({ ...value, dayOfMonth: parseIntInRange(e.target.value, 1, 31) });
+      {(value.frequency === "monthly" || value.frequency === "yearly") && (
+        <NumberField
+          id={dayId}
+          label="日"
+          min={1}
+          max={31}
+          placeholder="1-31"
+          value={value.dayOfMonth}
+          disabled={disabled}
+          error={errors?.dayOfMonth}
+          onChange={(dayOfMonth) => onChange({ ...value, dayOfMonth })}
+        />
+      )}
+    </div>
+  );
+}
+
+function RadioButtons({
+  id,
+  ariaLabel,
+  ariaLabelledBy,
+  ariaInvalid,
+  ariaDescribedBy,
+  items,
+  selectedIdx,
+  disabled,
+  onSelect,
+}: {
+  id?: string;
+  ariaLabel?: string;
+  ariaLabelledBy?: string;
+  ariaInvalid?: boolean;
+  ariaDescribedBy?: string | undefined;
+  items: { key: string; label: string; dataAttr: Record<string, string | number> }[];
+  selectedIdx: number;
+  disabled: boolean;
+  onSelect: (idx: number) => void;
+}) {
+  const refs = React.useRef<(HTMLButtonElement | null)[]>([]);
+  const [tabIdx, setTabIdx] = React.useState(Math.max(selectedIdx, 0));
+  React.useEffect(() => {
+    if (selectedIdx >= 0) setTabIdx(selectedIdx);
+  }, [selectedIdx]);
+
+  return (
+    <div
+      id={id}
+      role="radiogroup"
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
+      aria-disabled={disabled || undefined}
+      aria-invalid={ariaInvalid || undefined}
+      aria-describedby={ariaDescribedBy}
+      className="flex flex-wrap gap-2"
+    >
+      {items.map((item, idx) => {
+        const selected = idx === selectedIdx;
+        return (
+          <Button
+            key={item.key}
+            ref={(el) => {
+              refs.current[idx] = el;
             }}
-            className="w-24"
-          />
-          {errors?.dayOfMonth ? (
-            <p id={`${dayId}-error`} role="alert" className="text-sm text-basalt-destructive">
-              {errors.dayOfMonth}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+            type="button"
+            variant={selected ? "secondary" : "outline"}
+            role="radio"
+            aria-checked={selected}
+            data-state={selected ? "checked" : "unchecked"}
+            aria-label={item.label}
+            tabIndex={disabled ? -1 : idx === tabIdx ? 0 : -1}
+            disabled={disabled}
+            {...item.dataAttr}
+            onClick={() => {
+              if (disabled) return;
+              setTabIdx(idx);
+              onSelect(idx);
+            }}
+            onKeyDown={(e) => {
+              if (disabled) return;
+              const target = arrowToIndex(idx, e.key, items.length);
+              if (target === null) return;
+              e.preventDefault();
+              setTabIdx(target);
+              refs.current[target]?.focus();
+              onSelect(target);
+            }}
+          >
+            {item.label}
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
+
+function NumberField({
+  id,
+  label,
+  min,
+  max,
+  placeholder,
+  value,
+  disabled,
+  error,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  min: number;
+  max: number;
+  placeholder: string;
+  value: number | null;
+  disabled: boolean;
+  error?: string | undefined;
+  onChange: (n: number | null) => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        type="number"
+        min={min}
+        max={max}
+        step={1}
+        inputMode="numeric"
+        value={value?.toString() ?? ""}
+        disabled={disabled}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        placeholder={placeholder}
+        onChange={(e) => onChange(parseIntInRange(e.target.value, min, max))}
+        className="w-24"
+      />
+      {error && (
+        <p id={`${id}-error`} role="alert" className="text-basalt-sm text-basalt-destructive">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

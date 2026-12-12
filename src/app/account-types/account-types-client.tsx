@@ -1,5 +1,7 @@
-import { Button, Input, LayerCard } from "@nocoo/basalt";
-import { Badge } from "@nocoo/basalt/components/badge";
+import { Button, Input, Label, LayerCard } from "@nocoo/basalt";
+import { Badge, type BadgeTone } from "@nocoo/basalt/components/badge";
+import { Checkbox } from "@nocoo/basalt/components/checkbox";
+import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import {
   Select,
@@ -21,77 +23,64 @@ import {
 } from "@/domain/settings/account-types";
 import type { AccountStatus, AccountType, AccountTypeConfig } from "@/domain/types";
 
-const TYPE_LABELS: Record<AccountType, { label: string; color: string }> = {
-  debit: { label: "储蓄卡", color: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" },
-  credit: { label: "信用卡", color: "bg-blue-500/15 text-blue-700 dark:text-blue-400" },
-  prepaid: { label: "预付卡", color: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
-  financial: { label: "理财账户", color: "bg-purple-500/15 text-purple-700 dark:text-purple-400" },
-  unclassified: { label: "未分类", color: "bg-gray-500/15 text-gray-600 dark:text-gray-400" },
+const TYPE_META: Record<AccountType, { label: string; tone: BadgeTone }> = {
+  debit: { label: "储蓄卡", tone: "success" },
+  credit: { label: "信用卡", tone: "info" },
+  prepaid: { label: "预付卡", tone: "warning" },
+  financial: { label: "理财账户", tone: "info" },
+  unclassified: { label: "未分类", tone: "neutral" },
 };
 
-interface AccountTypesClientProps {
+export function AccountTypesClient({
+  accounts,
+  accountTypes,
+  revision,
+}: {
   accounts: string[];
   revision: number;
   accountTypes: AccountTypeConfig[];
   grouped: Record<AccountType, string[]>;
-}
-
-export function AccountTypesClient({ accounts, accountTypes, revision }: AccountTypesClientProps) {
+}) {
   const revalidator = useRevalidator();
   const [isPending, startTransition] = useTransition();
-  const [types, setTypes] = useState<AccountTypeConfig[]>(accountTypes);
+  const [types, setTypes] = useState(accountTypes);
   const [baseRevision, setBaseRevision] = useState(revision);
   const [statusFilter, setStatusFilter] = useState<"active" | "archived" | "all">("active");
 
-  const getConfig = (
-    accountName: string,
-  ): Required<Omit<AccountTypeConfig, "note">> & {
-    note: string | null;
-  } => {
+  const getConfig = (accountName: string) => {
     const entry = types.find((t) => t.accountName === accountName);
     return {
       accountName,
-      type: entry?.type ?? "unclassified",
-      status: entry?.status ?? "active",
+      type: entry?.type ?? ("unclassified" as AccountType),
+      status: entry?.status ?? ("active" as AccountStatus),
       includeInNetWorth: entry?.includeInNetWorth ?? true,
       isUnitMirrored: entry?.isUnitMirrored ?? false,
       note: entry?.note ?? null,
     };
   };
 
-  const handleTypeChange = (accountName: string, type: AccountType) => {
-    setTypes((prev) => buildAccountTypesUpdate(prev, accountName, type));
-  };
+  const patch = (accountName: string, p: Partial<Omit<AccountTypeConfig, "accountName">>) =>
+    setTypes((prev) => updateAccountConfig(prev, accountName, p));
 
-  const handlePatch = (
-    accountName: string,
-    patch: Partial<Omit<AccountTypeConfig, "accountName">>,
-  ) => {
-    setTypes((prev) => updateAccountConfig(prev, accountName, patch));
-  };
-
-  const handleSave = () => {
+  const handleSave = () =>
     startTransition(async () => {
-      const result = await saveAccountTypes(types, baseRevision);
-      if (result.success) {
+      const res = await saveAccountTypes(types, baseRevision);
+      if (res.success) {
         toast.success("账户配置已保存");
         revalidator.revalidate();
       } else {
-        toast.danger(result.error);
+        toast.danger(res.error);
       }
     });
-  };
 
   const liveGrouped = groupAccountsByType(accounts, types);
   const activeCount = accounts.filter((a) => getConfig(a).status === "active").length;
-  const archivedCount = accounts.length - activeCount;
-  const visibleAccounts = accounts.filter((a) => {
-    if (statusFilter === "all") return true;
-    return getConfig(a).status === statusFilter;
-  });
+  const visible = accounts.filter(
+    (a) => statusFilter === "all" || getConfig(a).status === statusFilter,
+  );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-basalt-layout">
       <FinancialSnapshotNotice
         changed={baseRevision !== revision}
         onReset={() => {
@@ -102,7 +91,7 @@ export function AccountTypesClient({ accounts, accountTypes, revision }: Account
       <PageHeader
         title={
           <span className="flex items-center gap-2">
-            <CreditCard className="text-basalt-primary size-6" />
+            <CreditCard className="size-5 text-basalt-primary" />
             账户管理
           </span>
         }
@@ -115,32 +104,29 @@ export function AccountTypesClient({ accounts, accountTypes, revision }: Account
         }
       />
 
-      {/* Active Grouped View */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {(Object.entries(TYPE_LABELS) as [AccountType, (typeof TYPE_LABELS)[AccountType]][]).map(
-          ([typeKey, config]) => {
-            const items = liveGrouped[typeKey] ?? [];
+        {(Object.entries(TYPE_META) as [AccountType, { label: string; tone: BadgeTone }][]).map(
+          ([key, meta]) => {
+            const items = liveGrouped[key] ?? [];
             return (
-              <LayerCard key={typeKey}>
-                <LayerCard.Header className="items-stretch flex-col gap-1.5 pb-2">
-                  <h3 className="font-semibold leading-none tracking-tight text-basalt-foreground flex items-center gap-2 text-base">
-                    <Badge className={config.color}>{config.label}</Badge>
-                    <span className="text-basalt-muted-foreground text-sm font-normal">
-                      {items.length}个活跃
-                    </span>
-                  </h3>
+              <LayerCard key={key}>
+                <LayerCard.Header className="flex-row items-center gap-2 pb-2">
+                  <Badge tone={meta.tone}>{meta.label}</Badge>
+                  <span className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
+                    {items.length}个活跃
+                  </span>
                 </LayerCard.Header>
                 <LayerCard.Body className="min-h-0 flex-1">
                   {items.length > 0 ? (
                     <div className="flex flex-wrap gap-1">
                       {items.map((name) => (
-                        <Badge key={name} variant="outline" className="text-xs">
+                        <Badge key={name} variant="outline">
                           {name}
                         </Badge>
                       ))}
                     </div>
                   ) : (
-                    <p className="text-basalt-muted-foreground text-xs">无活跃账户</p>
+                    <p className="text-basalt-xs text-basalt-muted-foreground">无活跃账户</p>
                   )}
                 </LayerCard.Body>
               </LayerCard>
@@ -149,14 +135,13 @@ export function AccountTypesClient({ accounts, accountTypes, revision }: Account
         )}
       </div>
 
-      {/* Account Config Editor */}
       <LayerCard>
-        <LayerCard.Header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <LayerCard.Header className="flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 className="font-semibold leading-none tracking-tight text-basalt-foreground text-base">
+            <h3 className="text-basalt-base font-semibold tracking-tight text-basalt-foreground">
               账户属性配置
             </h3>
-            <p className="text-sm text-basalt-muted-foreground mt-1">
+            <p className="mt-1 text-basalt-xs text-basalt-muted-foreground">
               「计入净资产」唯一决定是否计入资产负债表净资产；「资金单元镜像」仅作来源边界标识
             </p>
           </div>
@@ -164,14 +149,15 @@ export function AccountTypesClient({ accounts, accountTypes, revision }: Account
             {(
               [
                 ["active", `活跃 (${activeCount})`],
-                ["archived", `已销户 (${archivedCount})`],
+                ["archived", `已销户 (${accounts.length - activeCount})`],
                 ["all", `全部 (${accounts.length})`],
               ] as const
             ).map(([key, label]) => (
               <Button
                 key={key}
                 size="sm"
-                variant={statusFilter === key ? "default" : "outline"}
+                variant={statusFilter === key ? "secondary" : "outline"}
+                aria-pressed={statusFilter === key}
                 onClick={() => setStatusFilter(key)}
               >
                 {key === "archived" && <Archive className="mr-1 size-3.5" />}
@@ -180,57 +166,47 @@ export function AccountTypesClient({ accounts, accountTypes, revision }: Account
             ))}
           </div>
         </LayerCard.Header>
-        <LayerCard.Body className="min-h-0 flex-1">
-          <div className="space-y-2">
-            {visibleAccounts.map((account) => {
+        <LayerCard.Body className="min-h-0 flex-1 space-y-2">
+          {visible.length === 0 ? (
+            <Empty title="当前筛选下暂无账户" />
+          ) : (
+            visible.map((account) => {
               const cfg = getConfig(account);
               return (
                 <div
                   key={account}
-                  className="flex flex-col gap-3 rounded-lg border p-3 lg:flex-row lg:items-center lg:justify-between"
+                  className="flex flex-col gap-3 rounded-basalt-lg border border-basalt-border p-3 transition-colors hover:bg-basalt-secondary/40 lg:flex-row lg:items-center lg:justify-between"
                 >
-                  <div className="min-w-0 flex-1 space-y-1">
+                  <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium truncate">{account}</span>
-                      {cfg.status === "archived" && (
-                        <Badge variant="outline" className="text-xs">
-                          已销户
-                        </Badge>
-                      )}
-                      {!cfg.includeInNetWorth && (
-                        <Badge variant="outline" className="text-xs text-amber-600">
-                          仅追踪不计净资产
-                        </Badge>
-                      )}
-                      {cfg.isUnitMirrored && (
-                        <Badge variant="outline" className="text-xs text-purple-600">
-                          资金单元镜像
-                        </Badge>
-                      )}
+                      <span className="truncate font-medium text-basalt-foreground">{account}</span>
+                      {cfg.status === "archived" && <Badge variant="outline">已销户</Badge>}
+                      {!cfg.includeInNetWorth && <Badge tone="warning">仅追踪不计净资产</Badge>}
+                      {cfg.isUnitMirrored && <Badge tone="info">资金单元镜像</Badge>}
                     </div>
                     <Input
                       value={cfg.note ?? ""}
                       onChange={(e) =>
-                        handlePatch(account, {
-                          note: e.target.value.trim() ? e.target.value : null,
-                        })
+                        patch(account, { note: e.target.value.trim() ? e.target.value : null })
                       }
                       placeholder="可选备注（如：未归属 RSU、已停用储值卡）"
-                      className="h-8 max-w-md text-xs"
+                      className="h-8 max-w-md text-basalt-xs"
                     />
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
                     <Select
                       value={cfg.type}
-                      onValueChange={(v) => handleTypeChange(account, v as AccountType)}
+                      onValueChange={(v) =>
+                        setTypes((prev) => buildAccountTypesUpdate(prev, account, v as AccountType))
+                      }
                     >
-                      <SelectTrigger className="w-[120px]">
+                      <SelectTrigger className="w-[116px]">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {(Object.entries(TYPE_LABELS) as [AccountType, { label: string }][]).map(
-                          ([key, item]) => (
-                            <SelectItem key={key} value={key}>
+                        {(Object.entries(TYPE_META) as [AccountType, { label: string }][]).map(
+                          ([k, item]) => (
+                            <SelectItem key={k} value={k}>
                               {item.label}
                             </SelectItem>
                           ),
@@ -240,9 +216,9 @@ export function AccountTypesClient({ accounts, accountTypes, revision }: Account
 
                     <Select
                       value={cfg.status}
-                      onValueChange={(v) => handlePatch(account, { status: v as AccountStatus })}
+                      onValueChange={(v) => patch(account, { status: v as AccountStatus })}
                     >
-                      <SelectTrigger className="w-[100px]" aria-label={`${account} 状态`}>
+                      <SelectTrigger className="w-[96px]" aria-label={`${account} 状态`}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -251,42 +227,40 @@ export function AccountTypesClient({ accounts, accountTypes, revision }: Account
                       </SelectContent>
                     </Select>
 
-                    <label className="flex cursor-pointer items-center gap-1.5 text-xs">
-                      <input
-                        type="checkbox"
+                    <div className="flex items-center gap-1.5 text-basalt-xs">
+                      <Checkbox
+                        id={`nw-${account}`}
+                        size="sm"
                         checked={cfg.includeInNetWorth}
-                        onChange={(e) =>
-                          handlePatch(account, { includeInNetWorth: e.target.checked })
-                        }
+                        onCheckedChange={(v) => patch(account, { includeInNetWorth: v === true })}
                       />
-                      计入净资产
-                    </label>
+                      <Label htmlFor={`nw-${account}`} className="cursor-pointer text-basalt-xs">
+                        计入净资产
+                      </Label>
+                    </div>
 
-                    <label
-                      className="flex cursor-pointer items-center gap-1.5 text-xs"
+                    <div
+                      className="flex items-center gap-1.5 text-basalt-xs"
                       title="仅标识该账户余额已被资金单元追踪，是否计入净资产由左侧开关独立控制"
                     >
-                      <input
-                        type="checkbox"
+                      <Checkbox
+                        id={`um-${account}`}
+                        size="sm"
                         checked={cfg.isUnitMirrored}
-                        onChange={(e) => handlePatch(account, { isUnitMirrored: e.target.checked })}
+                        onCheckedChange={(v) => patch(account, { isUnitMirrored: v === true })}
                       />
-                      资金单元镜像
-                    </label>
+                      <Label htmlFor={`um-${account}`} className="cursor-pointer text-basalt-xs">
+                        资金单元镜像
+                      </Label>
+                    </div>
                   </div>
                 </div>
               );
-            })}
-            {visibleAccounts.length === 0 && (
-              <p className="text-basalt-muted-foreground py-4 text-center text-sm">
-                当前筛选下暂无账户
-              </p>
-            )}
-          </div>
+            })
+          )}
         </LayerCard.Body>
       </LayerCard>
 
-      {/* Save */}
       <div className="flex justify-end">
         <Button onClick={handleSave} disabled={isPending}>
           <Save className="mr-2 size-4" />
