@@ -18,10 +18,58 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@nocoo/basalt/components/select";
+import { TableHead, TableSortableHeader } from "@nocoo/basalt/components/table";
 import { Check, ChevronsUpDown } from "@nocoo/basalt/icons";
-import { type ReactNode, useState } from "react";
+import { type ComponentType, type ReactNode, useState } from "react";
 import { CHART_TOKENS } from "@/lib/palette";
 import { cn } from "@/lib/utils";
+
+export function PageTitle({
+  icon: Icon,
+  children,
+}: {
+  icon: ComponentType<{ className?: string }>;
+  children: ReactNode;
+}) {
+  return (
+    <span className="flex items-center gap-2">
+      <Icon className="size-5 text-basalt-primary" />
+      {children}
+    </span>
+  );
+}
+
+export function SortHead<T extends string>({
+  col,
+  label,
+  sort,
+  onToggle,
+  className,
+  alignEnd,
+}: {
+  col: T;
+  label: string;
+  sort: { col: T; dir: "asc" | "desc" };
+  onToggle: (col: T) => void;
+  className?: string;
+  alignEnd?: boolean;
+}) {
+  const active = sort.col === col;
+  return (
+    <TableHead
+      {...(className ? { className } : {})}
+      aria-sort={!active ? "none" : sort.dir === "asc" ? "ascending" : "descending"}
+    >
+      <TableSortableHeader
+        {...(active ? { sorted: sort.dir } : {})}
+        {...(alignEnd ? { textAlign: "end" as const } : {})}
+        onClick={() => onToggle(col)}
+      >
+        {label}
+      </TableSortableHeader>
+    </TableHead>
+  );
+}
 
 export const chartTokenColor = (token?: string) =>
   token && CHART_TOKENS.includes(token)
