@@ -57,7 +57,11 @@ export const postA = <T>(path: string, body?: unknown, version?: number, userId 
   api<T>({ method: "POST", path, body, userId, ...(version !== undefined ? { version } : {}) });
 export const delA = <T = unknown>(path: string, version?: number, userId = TEST_USER_A) =>
   api<T>({ method: "DELETE", path, userId, ...(version !== undefined ? { version } : {}) });
-export const rawSt = async (opts: FetchOptions) => (await rawFetch(opts)).status;
+export const rawSt = async (opts: FetchOptions) => {
+  const res = await rawFetch(opts);
+  await res.text();
+  return res.status;
+};
 
 export async function cleanupUser(userId: string): Promise<void> {
   const { user } = await getA<{ user: { id: string } }>("/api/auth/me", userId);

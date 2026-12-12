@@ -1187,6 +1187,7 @@ export function createHumanApi() {
   };
   for (const action of ["pause", "resume"] as const)
     app.post(`/api-keys/:id/${action}`, async (c) => {
+      if (c.req.raw.body) await c.req.arrayBuffer();
       const { id, owner, row } = await ownKey(c);
       if (row.revoked_at != null) throw new ApiError(409, "key_revoked");
       const ts = action === "pause" ? Number(row.paused_at ?? Date.now()) : null;
@@ -2288,6 +2289,7 @@ export async function commit(c: C, provided?: unknown): Promise<Response> {
 
 export async function restoreLog(c: C): Promise<Response> {
   requireScopes(c, ["contribution-logs:write"]);
+  if (c.req.raw.body) await c.req.arrayBuffer();
   const version = ifMatch(c);
   return mutate(c, "contribution-logs", null, async () => {
     const p = principal(c);

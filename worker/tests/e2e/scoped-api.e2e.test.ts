@@ -53,7 +53,11 @@ const v1W = (
     "Idempotency-Key": key,
     ...(version === undefined ? {} : { "If-Match": `"${version}"` }),
   });
-const eq = async (r: Promise<Response>, code: number) => expect((await r).status).toBe(code);
+const eq = async (r: Promise<Response>, code: number) => {
+  const res = await r;
+  await res.text();
+  expect(res.status).toBe(code);
+};
 const tx = (account = "Bank", over = {}) => ({
   date: "2026-10-01",
   type: "income",
