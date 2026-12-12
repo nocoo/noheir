@@ -43,10 +43,7 @@ describe("worker/src/queries (D1 SQL)", () => {
     expect(await getSettings(h.d1, "owner")).toBeNull();
     expect(
       await upsertSettings(h.d1, "owner", { siteName: "Noheir", settings: '{"a":1}' }),
-    ).toMatchObject({
-      siteName: "Noheir",
-      settings: '{"a":1}',
-    });
+    ).toMatchObject({ siteName: "Noheir", settings: '{"a":1}' });
     expect(await upsertSettings(h.d1, "owner", { siteName: "Noheir 2" })).toMatchObject({
       siteName: "Noheir 2",
     });
@@ -54,8 +51,10 @@ describe("worker/src/queries (D1 SQL)", () => {
     expect(await upsertSettings(h.d1, "owner", { settings: '{"a":2}' })).toMatchObject({
       settings: '{"a":2}',
     });
-    expect(await deleteSettings(h.d1, "owner")).toBe(true);
-    expect(await deleteSettings(h.d1, "owner")).toBe(false);
+    expect([await deleteSettings(h.d1, "owner"), await deleteSettings(h.d1, "owner")]).toEqual([
+      true,
+      false,
+    ]);
 
     h.sqlite.exec(`
       INSERT INTO transactions(id,user_id,date,year,month,day,primary_category,secondary_category,tertiary_category,amount_cents,type,account,currency,tags,note) VALUES
@@ -112,16 +111,14 @@ describe("worker/src/queries (D1 SQL)", () => {
       ["日常", "secondary_category"],
       ["午餐", "tertiary_category"],
       ["招行", "account"],
-    ] as const) {
+    ] as const)
       expect(
         (await searchTransactions(h.d1, "owner", { keyword })).transactions[0]?.matched_field,
       ).toBe(field);
-    }
     expect(await countByYear(h.d1, "transactions", "owner", 2026)).toBe(3);
     expect(await listByYear(h.d1, "transactions", "owner", 2026)).toHaveLength(3);
     const exported = await exportUserData(h.d1, "owner");
-    expect(exported.transactions).toHaveLength(3);
-    expect(exported.transfers).toHaveLength(1);
+    expect([exported.transactions.length, exported.transfers.length]).toEqual([3, 1]);
   });
 
   test("products, units, availability, contribution logs & recurring lists", async () => {
@@ -153,11 +150,10 @@ describe("worker/src/queries (D1 SQL)", () => {
       { status: "已成立", strategy: "短期理财", tactics: "理财产品", currency: "CNY" },
       true,
     );
-    const [enriched] = enrichUnitsWithAvailability(
-      units,
-      await getLatestInvestLogs(h.d1, "owner", ["cu1"]),
-    );
-    expect(enriched?.latestInvestDate).toBe("2026-03-01");
+    expect(
+      enrichUnitsWithAvailability(units, await getLatestInvestLogs(h.d1, "owner", ["cu1"]))[0]
+        ?.latestInvestDate,
+    ).toBe("2026-03-01");
     expect(
       enrichUnitsWithAvailability([{ id: "bare", product: null }], new Map())[0]?.availableDate,
     ).toBeNull();
@@ -200,26 +196,17 @@ describe("migrations & docs/api.md contract", () => {
     db.pragma("foreign_keys = ON");
     const dir = new URL("../db/migrations/", import.meta.url);
     for (const name of readdirSync(dir)
-      .filter((n) => n.endsWith(".sql"))
-      .sort()) {
-      if (name > "0012_api_rate_limits.sql") break;
+      .filter((n) => n.endsWith(".sql") && n <= "0012_api_rate_limits.sql")
+      .sort())
       db.exec(readFileSync(new URL(name, dir), "utf8"));
-    }
     const iso = "2026-04-07T08:00:00.000Z";
     const sec = 1775548800;
     const ms = 1784956591451;
     db.exec(`
       INSERT INTO users(id,email,provider_account_id) VALUES('owner','owner@test','google-owner');
-      INSERT INTO financial_products(id,user_id,name,currency,version,is_archived,created_at,updated_at) VALUES
-        ('legacy-prod','owner','Legacy','CNY',3,0,'${iso}','${iso}'),
-        ('int-prod','owner','Int','CNY',5,0,${sec},${sec + 10});
-      INSERT INTO capital_units(id,user_id,unit_code,amount_cents,currency,status,version,product_id,created_at,updated_at) VALUES
-        ('legacy-unit','owner','L1',100,'CNY','已成立',2,'legacy-prod','${iso}','${iso}'),
-        ('int-unit','owner','I1',200,'CNY','已成立',4,'int-prod',${sec},${sec});
-      INSERT INTO contribution_logs(id,user_id,unit_id,product_id,operation_type,amount_cents,operation_date,source,version,created_at,updated_at,deleted_at) VALUES
-        ('legacy-log','owner','legacy-unit','legacy-prod','invest',100,'2026-04-07','mcp',1,'${iso}','${iso}',NULL),
-        ('ms-log','owner','int-unit','int-prod','invest',100,'2026-04-07','auto',1,'${ms}','${ms}',NULL),
-        ('garbage-log','owner','int-unit','int-prod','invest',100,'2026-04-07','mcp',1,'not-a-date','not-a-date','also-bad');
+      INSERT INTO financial_products(id,user_id,name,currency,version,is_archived,created_at,updated_at) VALUES ('legacy-prod','owner','Legacy','CNY',3,0,'${iso}','${iso}'),('int-prod','owner','Int','CNY',5,0,${sec},${sec + 10});
+      INSERT INTO capital_units(id,user_id,unit_code,amount_cents,currency,status,version,product_id,created_at,updated_at) VALUES ('legacy-unit','owner','L1',100,'CNY','已成立',2,'legacy-prod','${iso}','${iso}'),('int-unit','owner','I1',200,'CNY','已成立',4,'int-prod',${sec},${sec});
+      INSERT INTO contribution_logs(id,user_id,unit_id,product_id,operation_type,amount_cents,operation_date,source,version,created_at,updated_at,deleted_at) VALUES ('legacy-log','owner','legacy-unit','legacy-prod','invest',100,'2026-04-07','mcp',1,'${iso}','${iso}',NULL),('ms-log','owner','int-unit','int-prod','invest',100,'2026-04-07','auto',1,'${ms}','${ms}',NULL),('garbage-log','owner','int-unit','int-prod','invest',100,'2026-04-07','mcp',1,'not-a-date','not-a-date','also-bad');
     `);
     const auditBefore = (db.prepare("SELECT count(*) n FROM api_audit").get() as { n: number }).n;
     const sql0013 = readFileSync(new URL("0013_normalize_legacy_timestamps.sql", dir), "utf8");
@@ -230,11 +217,7 @@ describe("migrations & docs/api.md contract", () => {
           "SELECT created_at,updated_at,version FROM financial_products WHERE id='legacy-prod'",
         )
         .get(),
-    ).toEqual({
-      created_at: sec,
-      updated_at: sec,
-      version: 3,
-    });
+    ).toEqual({ created_at: sec, updated_at: sec, version: 3 });
     expect(toIso(sec)).toBe(iso);
     expect(
       db.prepare("SELECT created_at,version FROM capital_units WHERE id='legacy-unit'").get(),
@@ -255,11 +238,7 @@ describe("migrations & docs/api.md contract", () => {
           "SELECT created_at,deleted_at,typeof(created_at) t FROM contribution_logs WHERE id='garbage-log'",
         )
         .get(),
-    ).toEqual({
-      created_at: "not-a-date",
-      deleted_at: "also-bad",
-      t: "text",
-    });
+    ).toEqual({ created_at: "not-a-date", deleted_at: "also-bad", t: "text" });
     expect((db.prepare("SELECT count(*) n FROM api_audit").get() as { n: number }).n).toBe(
       auditBefore,
     );

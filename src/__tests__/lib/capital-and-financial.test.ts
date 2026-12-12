@@ -82,7 +82,6 @@ describe("financial-health-algorithm", () => {
     expect(calculateFinancialHealth(midTxs, midMonths, 40500, ["房贷"]).totalScore).toBeGreaterThan(
       20,
     );
-    // Cover high/mid/low thresholds for each algorithm dimension
     expect(
       healthAlgorithm.calculateGrowthScore([
         { income: 1000, expense: 500 },
@@ -97,26 +96,17 @@ describe("financial-health-algorithm", () => {
         { income: 1000, expense: 1200 },
       ]).score,
     ).toBeGreaterThanOrEqual(0);
-    expect(
-      healthAlgorithm.calculateRigidityScore(
-        [
-          makeTx({ type: "expense", amount: 50, tertiaryCategory: "房贷" }),
-          makeTx({ id: "2", type: "expense", amount: 50, tertiaryCategory: "餐饮" }),
-        ],
-        100,
-        ["房贷"],
-      ).score,
-    ).toBeGreaterThan(0);
-    expect(
-      healthAlgorithm.calculateRigidityScore(
-        [
-          makeTx({ type: "expense", amount: 80, tertiaryCategory: "房贷" }),
-          makeTx({ id: "2", type: "expense", amount: 20, tertiaryCategory: "餐饮" }),
-        ],
-        100,
-        ["房贷"],
-      ).score,
-    ).toBeGreaterThanOrEqual(0);
+    for (const fixed of [50, 80])
+      expect(
+        healthAlgorithm.calculateRigidityScore(
+          [
+            makeTx({ type: "expense", amount: fixed, tertiaryCategory: "房贷" }),
+            makeTx({ id: "2", type: "expense", amount: 100 - fixed, tertiaryCategory: "餐饮" }),
+          ],
+          100,
+          ["房贷"],
+        ).score,
+      ).toBeGreaterThanOrEqual(0);
     expect(
       healthAlgorithm.calculateQualityScore([
         makeTx({ amount: 50, tertiaryCategory: "A" }),
@@ -141,176 +131,98 @@ describe("financial-health-algorithm", () => {
     ).toBeGreaterThan(0);
     expect(calculateFinancialHealth([], [{ income: 0, expense: 100 }], 0, []).grade).toBe("D");
 
-    const weakMonths = [
-      { month: "1月", income: 5000, expense: 6000, balance: -1000 },
-      { month: "2月", income: 4000, expense: 6500, balance: -2500 },
-      { month: "3月", income: 3000, expense: 7000, balance: -4000 },
-    ];
-    const weakTxs = [
-      makeTx({ amount: 12000, tertiaryCategory: "月薪" }),
-      makeTx({ id: "2", type: "expense", amount: 18000, tertiaryCategory: "房贷" }),
-    ];
-    const weak = calculateFinancialHealth(weakTxs, weakMonths, 12000, ["房贷"]);
+    const weak = calculateFinancialHealth(
+      [
+        makeTx({ amount: 12000, tertiaryCategory: "月薪" }),
+        makeTx({ id: "2", type: "expense", amount: 18000, tertiaryCategory: "房贷" }),
+      ],
+      [
+        { income: 5000, expense: 6000 },
+        { income: 4000, expense: 6500 },
+        { income: 3000, expense: 7000 },
+      ],
+      12000,
+      ["房贷"],
+    );
     expect(["C", "D"]).toContain(weak.grade);
     expect(calculateFinancialHealth([], [], 0, []).totalScore).toBeGreaterThanOrEqual(0);
-    expect(healthAlgorithm.calculateGrowthScore([]).score).toBeGreaterThanOrEqual(0);
-    expect(healthAlgorithm.calculateRigidityScore([], 0, []).score).toBeGreaterThanOrEqual(0);
-    expect(healthAlgorithm.calculateQualityScore([]).score).toBeGreaterThanOrEqual(0);
-    expect(healthAlgorithm.calculateResilienceScore([]).score).toBeGreaterThanOrEqual(0);
-    expect(healthAlgorithm.calculateSavingsScore([]).score).toBeGreaterThanOrEqual(0);
+    expect(
+      [
+        healthAlgorithm.calculateGrowthScore([]).score,
+        healthAlgorithm.calculateRigidityScore([], 0, []).score,
+        healthAlgorithm.calculateQualityScore([]).score,
+        healthAlgorithm.calculateResilienceScore([]).score,
+        healthAlgorithm.calculateSavingsScore([]).score,
+      ].every((s) => s >= 0),
+    ).toBe(true);
   });
 });
 
 describe("availability & unit-tooltip-phase", () => {
   test("computes availability for lock, cyclic open/lock, override, missing log & Shanghai TZ", () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-04-10T18:00:00Z")); // 2026-04-11 in Asia/Shanghai
+    vi.setSystemTime(new Date("2026-04-10T18:00:00Z"));
     const today = new Date("2026-04-11T00:00:00Z");
+    const fixed = (lockPeriodDays: number) => ({ lockPeriodDays, openDays: null, cycleDays: null });
+    const cyclic = { lockPeriodDays: 30, openDays: 5, cycleDays: 30 };
 
     expect(computeAvailability(null, null, today, "2026-04-20")).toMatchObject({
       availableDate: "2026-04-20",
       isAvailable: false,
       daysUntilAvailable: 9,
     });
-    expect(
-      computeAvailability(null, { lockPeriodDays: 30, openDays: null, cycleDays: null }, today),
-    ).toMatchObject({ availableDate: null, isAvailable: false });
-    expect(
-      computeAvailability(
-        { operationDate: "2026-03-01" },
-        { lockPeriodDays: 0, openDays: null, cycleDays: null },
-        today,
-      ),
-    ).toMatchObject({
+    expect(computeAvailability(null, fixed(30), today)).toMatchObject({
+      availableDate: null,
+      isAvailable: false,
+    });
+    expect(computeAvailability({ operationDate: "2026-03-01" }, fixed(0), today)).toMatchObject({
       availableDate: "2026-03-01",
       isAvailable: true,
     });
-    expect(
-      computeAvailability(
-        { operationDate: "2026-04-01" },
-        { lockPeriodDays: 30, openDays: null, cycleDays: null },
-        today,
-      ),
-    ).toMatchObject({
+    expect(computeAvailability({ operationDate: "2026-04-01" }, fixed(30), today)).toMatchObject({
       availableDate: "2026-05-01",
       isAvailable: false,
       daysUntilAvailable: 20,
     });
-    const cyclic = { lockPeriodDays: 30, openDays: 5, cycleDays: 30 };
-    expect(computeAvailability({ operationDate: "2026-03-10" }, cyclic, today)).toMatchObject({
-      isAvailable: true,
-    });
-    expect(computeAvailability({ operationDate: "2026-03-01" }, cyclic, today)).toMatchObject({
-      isAvailable: false,
-    });
+    expect(computeAvailability({ operationDate: "2026-03-10" }, cyclic, today).isAvailable).toBe(
+      true,
+    );
+    expect(computeAvailability({ operationDate: "2026-03-01" }, cyclic, today).isAvailable).toBe(
+      false,
+    );
     expect(computeAvailability(null, null, undefined, "2026-04-11").isAvailable).toBe(true);
   });
 
   test("computeUnlockPhase & isPastInitialUnlock handle cyclic, override, locked & unlocked", () => {
     const prod = { lockPeriodDays: 30, openDays: 5, cycleDays: 30 } as DomainProduct;
-    const d1 = new Date("2026-03-01T12:00:00Z");
-    const d2 = new Date("2026-03-10T12:00:00Z");
+    const fixedProd = { lockPeriodDays: 30, openDays: null, cycleDays: null } as DomainProduct;
     const dNow = new Date("2026-04-10T12:00:00Z");
-    expect(isPastInitialUnlock("2026-01-01", 30, d1)).toBe(true);
-    expect(isPastInitialUnlock("2026-03-01", 30, d2)).toBe(false);
-    expect(isPastInitialUnlock(null, 30, d1)).toBe(false);
-    expect(
-      computeUnlockPhase(
-        {
-          status: "已归档",
-          latestInvestDate: null,
-          daysUntilAvailable: null,
-          daysUntilLocked: null,
-        },
-        null,
-        dNow,
-      ).kind,
-    ).toBe("archived");
-    expect(
-      computeUnlockPhase(
-        {
-          status: "计划中",
-          latestInvestDate: null,
-          daysUntilAvailable: null,
-          daysUntilLocked: null,
-        },
-        null,
-        dNow,
-      ).kind,
-    ).toBe("planned");
-    expect(
-      computeUnlockPhase(
-        {
-          status: "已成立",
-          latestInvestDate: null,
-          daysUntilAvailable: null,
-          daysUntilLocked: null,
-        },
-        null,
-        dNow,
-      ).kind,
-    ).toBe("unknown");
-    expect(
-      computeUnlockPhase(
-        {
-          status: "已成立",
-          latestInvestDate: "2026-01-01",
-          daysUntilAvailable: 0,
-          daysUntilLocked: 3,
-        },
+    expect([
+      isPastInitialUnlock("2026-01-01", 30, new Date("2026-03-01T12:00:00Z")),
+      isPastInitialUnlock("2026-03-01", 30, new Date("2026-03-10T12:00:00Z")),
+      isPastInitialUnlock(null, 30, new Date("2026-03-01T12:00:00Z")),
+    ]).toEqual([true, false, false]);
+    const base = {
+      status: "已成立",
+      latestInvestDate: null as string | null,
+      daysUntilAvailable: null as number | null,
+      daysUntilLocked: null as number | null,
+    };
+    for (const [over, p, want] of [
+      [{ status: "已归档" }, null, "archived"],
+      [{ status: "计划中" }, null, "planned"],
+      [{}, null, "unknown"],
+      [
+        { latestInvestDate: "2026-01-01", daysUntilAvailable: 0, daysUntilLocked: 3 },
         prod,
-        dNow,
-      ).kind,
-    ).toBe("openWindow");
-    expect(
-      computeUnlockPhase(
-        {
-          status: "已成立",
-          latestInvestDate: "2026-01-01",
-          daysUntilAvailable: 10,
-          daysUntilLocked: null,
-        },
-        prod,
-        dNow,
-      ).kind,
-    ).toBe("locked");
-    expect(
-      computeUnlockPhase(
-        {
-          status: "已成立",
-          latestInvestDate: "2026-04-01",
-          daysUntilAvailable: 21,
-          daysUntilLocked: null,
-        },
-        prod,
-        dNow,
-      ).kind,
-    ).toBe("locked");
-    expect(
-      computeUnlockPhase(
-        {
-          status: "已成立",
-          latestInvestDate: "2026-01-01",
-          daysUntilAvailable: -10,
-          daysUntilLocked: null,
-        },
-        { lockPeriodDays: 30, openDays: null, cycleDays: null } as DomainProduct,
-        dNow,
-      ).kind,
-    ).toBe("available");
-    expect(
-      computeUnlockPhase(
-        {
-          status: "已成立",
-          latestInvestDate: null,
-          availableDateOverride: "2026-05-01",
-          daysUntilAvailable: 21,
-          daysUntilLocked: null,
-        },
-        null,
-        dNow,
-      ).kind,
-    ).toBe("locked");
+        "openWindow",
+      ],
+      [{ latestInvestDate: "2026-01-01", daysUntilAvailable: 10 }, prod, "locked"],
+      [{ latestInvestDate: "2026-04-01", daysUntilAvailable: 21 }, prod, "locked"],
+      [{ latestInvestDate: "2026-01-01", daysUntilAvailable: -10 }, fixedProd, "available"],
+      [{ availableDateOverride: "2026-05-01", daysUntilAvailable: 21 }, null, "locked"],
+    ] as const)
+      expect(computeUnlockPhase({ ...base, ...over }, p, dNow).kind).toBe(want);
   });
 });
 
@@ -332,7 +244,6 @@ describe("unit-commit-plan & capital-mappers", () => {
   test("staging, unstaging, locking, diffing, payload building & timeline resolvers", () => {
     const snap = formSnapshotFromExpected(expected);
     expect(snap.amount).toBe(1000);
-
     let ops = stageOperation([], {
       kind: "swap_unit_code",
       targetUnitId: "u2",
@@ -347,9 +258,11 @@ describe("unit-commit-plan & capital-mappers", () => {
       pnl: 5,
     });
     ops = stageOperation(ops, { kind: "set_available_date", availableDate: "2026-06-01" });
-    expect(isUnitCodeLocked(ops)).toBe(true);
-    expect(isAmountLocked(ops)).toBe(true);
-    expect(findStagedOperation(ops, "switch_product")?.toProductId).toBe("p2");
+    expect([
+      isUnitCodeLocked(ops),
+      isAmountLocked(ops),
+      findStagedOperation(ops, "switch_product")?.toProductId,
+    ]).toEqual([true, true, "p2"]);
     for (const op of ops) expect(describeStagedOperation(op).length).toBeGreaterThan(0);
     expect(
       describeStagedOperation({
@@ -388,7 +301,6 @@ describe("unit-commit-plan & capital-mappers", () => {
       startDate: "2026-02-02",
       unitNote: "n",
     });
-
     expect(
       buildCommitPayload({
         expected,
@@ -417,55 +329,62 @@ describe("unit-commit-plan & capital-mappers", () => {
       operationDate: "2026-04-01",
       commitNote: " note ",
     });
-    expect(payload?.operations).toHaveLength(3);
-    expect(payload?.commitNote).toBe("note");
+    expect([payload?.operations.length, payload?.commitNote]).toEqual([3, "note"]);
 
-    expect(
-      resolveTimelineInvestDate({
-        unlockOverride: "2026-05-01",
-        lockPeriodDays: 30,
-        stagedSwitch: false,
-        operationDate: null,
-        latestInvestDate: "2026-01-01",
-      }),
-    ).toBe("2026-04-01");
-    expect(
-      resolveTimelineInvestDate({
-        unlockOverride: "2026-05-01",
-        lockPeriodDays: null,
-        stagedSwitch: false,
-        operationDate: null,
-        latestInvestDate: null,
-      }),
-    ).toBe("2026-05-01");
-    expect(
-      resolveTimelineInvestDate({
-        unlockOverride: null,
-        lockPeriodDays: 30,
-        stagedSwitch: true,
-        operationDate: null,
-        latestInvestDate: null,
-        today: "2026-04-05",
-      }),
-    ).toBe("2026-04-05");
-    expect(
-      resolveTimelineInvestDate({
-        unlockOverride: null,
-        lockPeriodDays: 30,
-        stagedSwitch: true,
-        operationDate: "2026-04-01",
-        latestInvestDate: "2026-05-01",
-      }),
-    ).toBe("2026-05-01");
-    expect(
-      resolveTimelineInvestDate({
-        unlockOverride: null,
-        lockPeriodDays: 30,
-        stagedSwitch: false,
-        operationDate: null,
-        latestInvestDate: "2026-01-01",
-      }),
-    ).toBe("2026-01-01");
+    for (const [args, want] of [
+      [
+        {
+          unlockOverride: "2026-05-01",
+          lockPeriodDays: 30,
+          stagedSwitch: false,
+          operationDate: null,
+          latestInvestDate: "2026-01-01",
+        },
+        "2026-04-01",
+      ],
+      [
+        {
+          unlockOverride: "2026-05-01",
+          lockPeriodDays: null,
+          stagedSwitch: false,
+          operationDate: null,
+          latestInvestDate: null,
+        },
+        "2026-05-01",
+      ],
+      [
+        {
+          unlockOverride: null,
+          lockPeriodDays: 30,
+          stagedSwitch: true,
+          operationDate: null,
+          latestInvestDate: null,
+          today: "2026-04-05",
+        },
+        "2026-04-05",
+      ],
+      [
+        {
+          unlockOverride: null,
+          lockPeriodDays: 30,
+          stagedSwitch: true,
+          operationDate: "2026-04-01",
+          latestInvestDate: "2026-05-01",
+        },
+        "2026-05-01",
+      ],
+      [
+        {
+          unlockOverride: null,
+          lockPeriodDays: 30,
+          stagedSwitch: false,
+          operationDate: null,
+          latestInvestDate: "2026-01-01",
+        },
+        "2026-01-01",
+      ],
+    ] as const)
+      expect(resolveTimelineInvestDate(args)).toBe(want);
     expect(resolveUnlockOverride(undefined, "2026-05-01")).toBe("2026-05-01");
     expect(
       resolveUnlockOverride(

@@ -30,7 +30,6 @@ const expected: ExpectedUnitSnapshot = {
   note: null,
   availableDateOverride: null,
 };
-
 const makeInput = (over: Partial<BuildCommitInput> = {}): BuildCommitInput => {
   let n = 0;
   return {
@@ -105,10 +104,11 @@ describe("unit-commit SQL builder", () => {
       note: null,
       availableDateOverride: null,
     };
-    const [nullHead] = buildCommitStatements(
-      makeInput({ expected: allNull, metadata: { amountCents: 600 } }),
-    );
-    const where = (nullHead?.sql ?? "").split(" WHERE ")[1] ?? "";
+    const where =
+      (
+        buildCommitStatements(makeInput({ expected: allNull, metadata: { amountCents: 600 } }))[0]
+          ?.sql ?? ""
+      ).split(" WHERE ")[1] ?? "";
     for (const col of [
       "product_id",
       "currency",
@@ -125,8 +125,8 @@ describe("unit-commit SQL builder", () => {
     const sw = buildCommitStatements(
       makeInput({
         operations: [{ kind: "switch_product", toProductId: "prod-b", pnlCents: 5000 }],
-        currentProductName: "A",
-        toProductName: "B",
+        fromProduct: { id: "prod-a", name: "A" },
+        toProduct: { id: "prod-b", name: "B" },
         commitNote: "rebalance",
       }),
     );
@@ -138,7 +138,7 @@ describe("unit-commit SQL builder", () => {
       buildCommitStatements(
         makeInput({
           operations: [{ kind: "switch_product", toProductId: null }],
-          currentProductName: "A",
+          fromProduct: { id: "prod-a", name: "A" },
         }),
       ),
     ).toHaveLength(2);
@@ -147,7 +147,7 @@ describe("unit-commit SQL builder", () => {
         makeInput({
           expected: { ...expected, productId: null },
           operations: [{ kind: "switch_product", toProductId: "prod-b" }],
-          toProductName: "B",
+          toProduct: { id: "prod-b", name: "B" },
         }),
       ),
     ).toHaveLength(2);
@@ -156,7 +156,6 @@ describe("unit-commit SQL builder", () => {
         makeInput({
           operations: [{ kind: "swap_unit_code", targetUnitId: "unit-b" }],
           swapTarget: { id: "unit-b", unitCode: "CU01-002", productId: "prod-b", productName: "B" },
-          currentProductName: "A",
         }),
       ),
     ).toHaveLength(4);
@@ -187,35 +186,19 @@ describe("commit execution against real SQLite (race & swap CAS)", () => {
     productId: null,
     startDate: null,
   };
-  const runCommit = (token: string, note: string) => {
+  const exec = (over: Partial<BuildCommitInput>, token: string) => {
     let n = 0;
     return buildCommitStatements({
       userId: "usr",
       unitId: "unit-a",
       expected: baseExpected,
-      metadata: { amountCents: 200000 },
       operations: [],
       operationDate: "2026-07-28",
       today: "2026-07-28",
-      commitNote: note,
       now: 1_700_000_000_000,
       commitToken: token,
       newId: () => `${token}-log-${++n}`,
-    }).map((s) => db.prepare(s.sql).run(...(s.params as unknown[])));
-  };
-  const runSwap = (token: string) => {
-    let n = 0;
-    return buildCommitStatements({
-      userId: "usr",
-      unitId: "unit-a",
-      expected: baseExpected,
-      operations: [{ kind: "swap_unit_code", targetUnitId: "unit-b" }],
-      swapTarget: { id: "unit-b", unitCode: "CU01-002", productId: null, productName: null },
-      operationDate: "2026-07-28",
-      today: "2026-07-28",
-      now: 1_700_000_000_000,
-      commitToken: token,
-      newId: () => `${token}-log-${++n}`,
+      ...over,
     }).map((s) => db.prepare(s.sql).run(...(s.params as unknown[])));
   };
 
@@ -229,8 +212,16 @@ describe("commit execution against real SQLite (race & swap CAS)", () => {
   });
 
   test("same-millisecond race lets only winner write and persist commit_token", () => {
-    expect(runCommit("token-A", "winner").map((r) => r.changes)).toEqual([1, 1]);
-    expect(runCommit("token-B", "loser").map((r) => r.changes)).toEqual([0, 0]);
+    expect(
+      exec({ metadata: { amountCents: 200000 }, commitNote: "winner" }, "token-A").map(
+        (r) => r.changes,
+      ),
+    ).toEqual([1, 1]);
+    expect(
+      exec({ metadata: { amountCents: 200000 }, commitNote: "loser" }, "token-B").map(
+        (r) => r.changes,
+      ),
+    ).toEqual([0, 0]);
     expect(db.prepare("SELECT commit_token FROM capital_units").get()).toEqual({
       commit_token: "token-A",
     });
@@ -243,12 +234,16 @@ describe("commit execution against real SQLite (race & swap CAS)", () => {
     db.exec(
       "INSERT INTO capital_units VALUES ('unit-b','usr','CU01-002',200000,NULL,'CNY','已成立','长期理财','债券基金',NULL,NULL,NULL,NULL,NULL,1)",
     );
-    expect(runSwap("token-ok").map((r) => r.changes)).toEqual([1, 1, 1, 1]);
+    const swapOpts = {
+      operations: [{ kind: "swap_unit_code" as const, targetUnitId: "unit-b" }],
+      swapTarget: { id: "unit-b", unitCode: "CU01-002", productId: null, productName: null },
+    };
+    expect(exec(swapOpts, "token-ok").map((r) => r.changes)).toEqual([1, 1, 1, 1]);
     expect(db.prepare("SELECT id, unit_code FROM capital_units ORDER BY id").all()).toEqual([
       { id: "unit-a", unit_code: "CU01-002" },
       { id: "unit-b", unit_code: "CU01-001" },
     ]);
-    expect(runSwap("token-late").map((r) => r.changes)).toEqual([0, 0, 0, 0]);
+    expect(exec(swapOpts, "token-late").map((r) => r.changes)).toEqual([0, 0, 0, 0]);
   });
 });
 
@@ -271,18 +266,20 @@ describe("contribution-log-time & units-summary", () => {
       true,
     ])
       expect(normalizeLogTimestamp(bad)).toBeNull();
-    expect(normalizeLogTimestamp(new Date(NOW))).toBe(NOW);
-    expect(normalizeLogTimestamp(NOW)).toBe(NOW);
-    expect(normalizeLogTimestamp(1784956591)).toBe(1784956591000);
-    expect(normalizeLogTimestamp("1784956591451")).toBe(1784956591451);
-    expect(normalizeLogTimestamp("1784956591")).toBe(1784956591000);
+    expect([
+      normalizeLogTimestamp(new Date(NOW)),
+      normalizeLogTimestamp(NOW),
+      normalizeLogTimestamp(1784956591),
+      normalizeLogTimestamp("1784956591451"),
+      normalizeLogTimestamp("1784956591"),
+    ]).toEqual([NOW, NOW, 1784956591000, 1784956591451, 1784956591000]);
     expect(normalizeLogTimestamp("2026-07-02T05:51:49.226Z")).toBe(
       Date.parse("2026-07-02T05:51:49.226Z"),
     );
 
-    const r = (o: string, c: number | null, id = "x"): TimelineSortable => ({
-      operationDate: o,
-      createdAtMs: c,
+    const r = (operationDate: string, createdAtMs: number | null, id = "x"): TimelineSortable => ({
+      operationDate,
+      createdAtMs,
       id,
     });
     expect(compareLogsForTimeline(r("2026-01-01", 1), r("2026-02-01", 9))).toBeGreaterThan(0);
@@ -296,17 +293,9 @@ describe("contribution-log-time & units-summary", () => {
     expect(compareLogsForTimeline(r("2026-01-01", 5, "a"), r("2026-01-01", 5, "a"))).toBe(0);
 
     const logs: TimelineSortable[] = [
-      {
-        operationDate: "2026-07-02",
-        createdAtMs: normalizeLogTimestamp("2026-07-02T05:51:49.226Z"),
-        id: "mcp",
-      },
-      { operationDate: "2026-07-02", createdAtMs: normalizeLogTimestamp(NOW), id: "auto" },
-      {
-        operationDate: "2026-07-02",
-        createdAtMs: normalizeLogTimestamp(1751435509),
-        id: "drizzle",
-      },
+      r("2026-07-02", normalizeLogTimestamp("2026-07-02T05:51:49.226Z"), "mcp"),
+      r("2026-07-02", normalizeLogTimestamp(NOW), "auto"),
+      r("2026-07-02", normalizeLogTimestamp(1751435509), "drizzle"),
     ];
     expect(sortLogsForTimeline(logs).map((l) => l.id)).toEqual(["auto", "mcp", "drizzle"]);
     expect(logs[0]?.id).toBe("mcp");

@@ -38,8 +38,8 @@ import {
 } from "../lib/year-import";
 import { toIso, wire } from "../src/financial-service";
 
-const UUID1 = "11111111-1111-4111-8111-111111111111";
-const UUID2 = "22222222-2222-4222-8222-222222222222";
+const U1 = "11111111-1111-4111-8111-111111111111";
+const U2 = "22222222-2222-4222-8222-222222222222";
 const tx = {
   date: "2026-03-15",
   year: 2026,
@@ -62,7 +62,7 @@ const tr = {
 const expectedUnit = {
   unitCode: "U1",
   amountCents: 100000,
-  productId: UUID1,
+  productId: U1,
   currency: "CNY",
   status: "已成立",
   strategy: "短期理财",
@@ -111,9 +111,11 @@ describe("validation & recurring state", () => {
       { unitCode: "U1", amountCents: 100, startDate: "2026-02-31" },
     ])
       expect(createUnitSchema.safeParse(bad).success).toBe(false);
-    expect(updateUnitSchema.safeParse({}).success).toBe(false);
-    expect(updateUnitSchema.safeParse({ note: "ok" }).success).toBe(true);
-    expect(updateUnitSchema.safeParse({ productId: UUID1, note: "bad" }).success).toBe(false);
+    expect([
+      updateUnitSchema.safeParse({}).success,
+      updateUnitSchema.safeParse({ note: "ok" }).success,
+      updateUnitSchema.safeParse({ productId: U1, note: "bad" }).success,
+    ]).toEqual([false, true, false]);
 
     for (const bad of [
       { expected: expectedUnit, operations: [] },
@@ -128,12 +130,12 @@ describe("validation & recurring state", () => {
       {
         expected: expectedUnit,
         metadata: { unitCode: "NEW" },
-        operations: [{ kind: "swap_unit_code", targetUnitId: UUID2 }],
+        operations: [{ kind: "swap_unit_code", targetUnitId: U2 }],
       },
       {
         expected: expectedUnit,
         metadata: { amountCents: 500 },
-        operations: [{ kind: "switch_product", toProductId: UUID2 }],
+        operations: [{ kind: "switch_product", toProductId: U2 }],
       },
     ])
       expect(commitUnitSchema.safeParse(bad).success).toBe(false);
@@ -144,7 +146,7 @@ describe("validation & recurring state", () => {
       commitUnitSchema.safeParse({
         expected: expectedUnit,
         operations: [
-          { kind: "switch_product", toProductId: UUID2, pnlCents: 50 },
+          { kind: "switch_product", toProductId: U2, pnlCents: 50 },
           { kind: "set_available_date", availableDate: null },
         ],
         operationDate: "2026-04-01",
@@ -153,7 +155,7 @@ describe("validation & recurring state", () => {
 
     expect(
       createContributionLogSchema.safeParse({
-        unitId: UUID1,
+        unitId: U1,
         operationType: "invest",
         amountCents: 1000,
         operationDate: "2026-04-01",
@@ -168,9 +170,11 @@ describe("validation & recurring state", () => {
       }).success,
     ).toBe(false);
     expect(dateParts("2026-03-15")).toEqual({ year: 2026, month: 3, day: 15 });
-    expect(importTransactionRowSchema.safeParse(tx).success).toBe(true);
-    expect(importTransactionRowSchema.safeParse({ ...tx, year: 2025 }).success).toBe(false);
-    expect(importTransferRowSchema.safeParse({ ...tr, currency: "人民币" }).success).toBe(true);
+    expect([
+      importTransactionRowSchema.safeParse(tx).success,
+      importTransactionRowSchema.safeParse({ ...tx, year: 2025 }).success,
+      importTransferRowSchema.safeParse({ ...tr, currency: "人民币" }).success,
+    ]).toEqual([true, false, true]);
   });
 
   test("recurring schedule validation & state machine", () => {
@@ -195,16 +199,18 @@ describe("validation & recurring state", () => {
       expect(createRecurringExpenseSchema.safeParse({ ...base, ...bad }).success).toBe(false);
 
     expect(utcTodayIso(new Date("2026-09-20T15:04:05.000Z"))).toBe("2026-09-20");
-    expect([
-      isRecurringStatus("active"),
-      isRecurringStatus("paused"),
-      isRecurringStatus("ended"),
-      isRecurringStatus("other"),
-      isRecurringTransition("pause"),
-      isRecurringTransition("resume"),
-      isRecurringTransition("end"),
-      isRecurringTransition("start"),
-    ]).toEqual([true, true, true, false, true, true, true, false]);
+    expect(["active", "paused", "ended", "other"].map(isRecurringStatus)).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+    expect(["pause", "resume", "end", "start"].map(isRecurringTransition)).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
     expect(ALLOWED_FROM).toEqual({
       pause: ["active"],
       resume: ["paused"],
@@ -301,6 +307,7 @@ describe("import-parse, year-import & financial-service wire", () => {
             : 0,
       },
     });
+    const yr = (r: { year: number }) => r.year;
     expect([1900, 2100, 1899, 2101, 2026.5, "2026"].map(isImportYear)).toEqual([
       true,
       true,
@@ -309,22 +316,22 @@ describe("import-parse, year-import & financial-service wire", () => {
       false,
       false,
     ]);
-    expect(validateImportEnvelope(2026, [], parseOk, (r) => r.year)).toMatchObject({
+    expect(validateImportEnvelope(2026, [], parseOk, yr)).toMatchObject({
       ok: false,
       reason: "invalid_rows",
     });
-    expect(validateImportEnvelope("2026", [{ year: 2026 }], parseOk, (r) => r.year).ok).toBe(false);
-    expect(validateImportEnvelope(2026, [{ year: 2025 }], parseOk, (r) => r.year)).toMatchObject({
+    expect(validateImportEnvelope("2026", [{ year: 2026 }], parseOk, yr).ok).toBe(false);
+    expect(validateImportEnvelope(2026, [{ year: 2025 }], parseOk, yr)).toMatchObject({
       ok: false,
       reason: "year_mismatch",
     });
-    expect(validateImportEnvelope(2026, null, parseOk, (r) => r.year).ok).toBe(false);
+    expect(validateImportEnvelope(2026, null, parseOk, yr).ok).toBe(false);
     expect(
       validateImportEnvelope(
         2026,
         [{ year: 2026 }],
         () => ({ ok: false as const, message: "bad" }),
-        (r) => r.year,
+        yr,
       ),
     ).toMatchObject({ ok: false, reason: "row_invalid" });
     expect(validateRowList({}, parseOk).ok).toBe(false);
@@ -338,7 +345,7 @@ describe("import-parse, year-import & financial-service wire", () => {
         2026,
         Array.from({ length: 100 }, () => ({ year: 2026 })),
         parseOk,
-        (r) => r.year,
+        yr,
       ).ok,
     ).toBe(true);
     expect(
@@ -346,7 +353,7 @@ describe("import-parse, year-import & financial-service wire", () => {
         2026,
         Array.from({ length: MAX_IMPORT_ROWS + 1 }, () => ({ year: 2026 })),
         parseOk,
-        (r) => r.year,
+        yr,
       ),
     ).toMatchObject({ ok: false, reason: "excessive" });
     expect(
@@ -431,21 +438,17 @@ describe("import-parse, year-import & financial-service wire", () => {
 
   test("toIso & wire timestamp and JSON handling", () => {
     const iso = "2026-04-07T08:00:00.000Z";
-    expect([
-      toIso(null),
-      toIso(undefined),
-      toIso("bad"),
-      toIso(0),
-      toIso(""),
-      toIso(Number.NaN),
-      toIso(8640000000000001),
-    ]).toEqual(Array(7).fill(null));
+    expect([null, undefined, "bad", 0, "", Number.NaN, 8640000000000001].map(toIso)).toEqual(
+      Array(7).fill(null),
+    );
     expect(toIso(1751435509)).toBe(new Date(1751435509 * 1000).toISOString());
     expect(toIso(1784956591451)).toBe(new Date(1784956591451).toISOString());
     expect(toIso("1751435509")).toBe(new Date(1751435509 * 1000).toISOString());
-    expect(toIso(iso)).toBe(iso);
-    expect(toIso("2026-04-07 08:00:00")).toBe(iso);
-    expect(toIso("2026-04-07 08:00:00.000")).toBe(iso);
+    expect([toIso(iso), toIso("2026-04-07 08:00:00"), toIso("2026-04-07 08:00:00.000")]).toEqual([
+      iso,
+      iso,
+      iso,
+    ]);
     expect(
       wire({
         id: "p1",
@@ -455,11 +458,6 @@ describe("import-parse, year-import & financial-service wire", () => {
         deleted_at: null,
         tags: "{bad",
       }),
-    ).toMatchObject({
-      createdAt: iso,
-      updatedAt: iso,
-      deletedAt: null,
-      tags: [],
-    });
+    ).toMatchObject({ createdAt: iso, updatedAt: iso, deletedAt: null, tags: [] });
   });
 });

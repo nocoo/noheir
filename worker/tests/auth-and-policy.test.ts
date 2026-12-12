@@ -2,10 +2,10 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, type JWTPayload, SignJWT
 import { beforeAll, describe, expect, test, vi } from "vitest";
 
 const { mockCreateRemoteJWKSet } = vi.hoisted(() => ({ mockCreateRemoteJWKSet: vi.fn() }));
-vi.mock("jose", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("jose")>();
-  return { ...actual, createRemoteJWKSet: mockCreateRemoteJWKSet };
-});
+vi.mock("jose", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("jose")>()),
+  createRemoteJWKSet: mockCreateRemoteJWKSet,
+}));
 
 import { accessIssuer, verifyAccessJwt } from "../lib/access-jwt";
 import {
@@ -45,9 +45,7 @@ beforeAll(async () => {
   const other = await generateKeyPair("RS256");
   privateKey = pair.privateKey;
   otherPrivateKey = other.privateKey;
-  const jwk = await exportJWK(pair.publicKey);
-  jwk.kid = "test-kid";
-  jwk.alg = "RS256";
+  const jwk = { ...(await exportJWK(pair.publicKey)), kid: "test-kid", alg: "RS256" };
   mockCreateRemoteJWKSet.mockReturnValue(createLocalJWKSet({ keys: [jwk] }));
 });
 
@@ -76,11 +74,11 @@ const makeEnv = (overrides: Partial<Env> = {}): Env => ({
 
 describe("Access JWT & authenticateRequest", () => {
   test("accessIssuer & verifyAccessJwt verify claims, signature & cache JWKS", async () => {
-    expect(accessIssuer(" nocoo ")).toBe(ISSUER);
-    expect(accessIssuer("https://nocoo.cloudflareaccess.com/")).toBe(ISSUER);
-    expect(accessIssuer("example.cloudflareaccess.com")).toBe(
-      "https://example.cloudflareaccess.com",
-    );
+    expect([
+      accessIssuer(" nocoo "),
+      accessIssuer("https://nocoo.cloudflareaccess.com/"),
+      accessIssuer("example.cloudflareaccess.com"),
+    ]).toEqual([ISSUER, ISSUER, "https://example.cloudflareaccess.com"]);
 
     const valid = await sign({ sub: "access-sub", email: "Owner@example.com" });
     expect(await verifyAccessJwt(valid, ISSUER, AUD)).toMatchObject({
@@ -101,13 +99,12 @@ describe("Access JWT & authenticateRequest", () => {
       await sign({}, privateKey, { exp: "0s" }),
       await sign({}, otherPrivateKey),
       await sign({ sub: "s" }, privateKey, { omitEmail: true }),
-    ]) {
+    ])
       await expect(verifyAccessJwt(bad, ISSUER, AUD)).rejects.toThrow();
-    }
   });
 
   test("authenticateRequest fails closed across envs, config, users & CSRF", async () => {
-    for (const ENVIRONMENT of ["local", "test", "production"]) {
+    for (const ENVIRONMENT of ["local", "test", "production"])
       expect(
         await authenticateRequest(
           new Request("http://127.0.0.1/api/products"),
@@ -115,7 +112,6 @@ describe("Access JWT & authenticateRequest", () => {
           async () => [owner],
         ),
       ).toEqual({ ok: false, reason: "unauthenticated" });
-    }
     expect(
       await authenticateRequest(
         new Request("https://noheir.hexly.ai/api/transactions"),
@@ -146,10 +142,10 @@ describe("Access JWT & authenticateRequest", () => {
         { ...owner, id: "dup" },
       ]),
     ).toEqual({ ok: false, reason: "forbidden" });
-
-    const ok = await authenticateRequest(req(goodJwt), makeEnv(), async () => [owner]);
-    expect(ok).toEqual({ ok: true, user: owner });
-
+    expect(await authenticateRequest(req(goodJwt), makeEnv(), async () => [owner])).toEqual({
+      ok: true,
+      user: owner,
+    });
     expect(
       await authenticateRequest(
         req(goodJwt, { method: "POST", headers: { Origin: "https://evil.example" } }),
@@ -193,15 +189,14 @@ describe("request-policy, identity & live", () => {
     expect([isMutatingMethod("POST"), isMutatingMethod("get")]).toEqual([true, false]);
 
     const siteUrl = "https://noheir.hexly.ai";
-    expect(isSameOriginRequest({ origin: siteUrl, referer: null, siteUrl })).toBe(true);
-    expect(isSameOriginRequest({ origin: null, referer: `${siteUrl}/account`, siteUrl })).toBe(
-      true,
-    );
-    expect(isSameOriginRequest({ origin: "https://evil.example", referer: null, siteUrl })).toBe(
-      false,
-    );
-    expect(isSameOriginRequest({ origin: null, referer: null, siteUrl })).toBe(false);
-    expect(isSameOriginRequest({ origin: "https://x", referer: null, siteUrl: "bad" })).toBe(false);
+    for (const [args, want] of [
+      [{ origin: siteUrl, referer: null, siteUrl }, true],
+      [{ origin: null, referer: `${siteUrl}/account`, siteUrl }, true],
+      [{ origin: "https://evil.example", referer: null, siteUrl }, false],
+      [{ origin: null, referer: null, siteUrl }, false],
+      [{ origin: "https://x", referer: null, siteUrl: "bad" }, false],
+    ] as const)
+      expect(isSameOriginRequest(args)).toBe(want);
 
     expect(
       extractAccessJwt(new Request(siteUrl, { headers: { "Cf-Access-Jwt-Assertion": " h " } })),
@@ -244,8 +239,7 @@ describe("request-policy, identity & live", () => {
       buildSha: "abc123",
       timestamp: "2026-01-01T00:00:00.000Z",
     });
-    expect(liveStatus(true)).toBe(200);
-    expect(liveStatus(false)).toBe(503);
+    expect([liveStatus(true), liveStatus(false)]).toEqual([200, 503]);
     expect(liveHeaders()).toEqual({ "Cache-Control": "no-store" });
     expect(Object.keys(ok).sort()).toEqual([
       "build_sha",
@@ -260,8 +254,7 @@ describe("request-policy, identity & live", () => {
       component: COMPONENT_NAME,
       database: { connected: true },
     });
-    const fail = livePayload({ connected: false, buildSha: "deadbeef" });
-    expect(fail).toMatchObject({
+    expect(livePayload({ connected: false, buildSha: "deadbeef" })).toMatchObject({
       status: "error",
       version: APP_VERSION,
       database: { connected: false },
