@@ -1,12 +1,3 @@
-/**
- * Units summary aggregation logic.
- *
- * Computes aggregated statistics for capital units including:
- * - Total count and amount
- * - Breakdown by strategy, status, tactics
- * - Availability categorization (available_now, available_30d, locked, unknown)
- */
-
 export interface UnitSummaryInput {
   currency?: string | null;
   amountCents: number;
@@ -36,87 +27,42 @@ export interface UnitsSummary {
   };
 }
 
+const bump = (map: Record<string, GroupStats>, key: string | null | undefined, amount: number) => {
+  if (!key) return;
+  const s = map[key] ?? { count: 0, amount_cents: 0 };
+  map[key] = s;
+  s.count++;
+  s.amount_cents += amount;
+};
+
 export function buildUnitsSummary(units: UnitSummaryInput[], currency = "CNY"): UnitsSummary {
+  const zero = (): GroupStats => ({ count: 0, amount_cents: 0 });
   const summary: UnitsSummary = {
     total_count: 0,
     total_amount_cents: 0,
     by_strategy: {},
     by_status: {},
     by_tactics: {},
-    availability: {
-      available_now: { count: 0, amount_cents: 0 },
-      available_30d: { count: 0, amount_cents: 0 },
-      locked: { count: 0, amount_cents: 0 },
-      unknown: { count: 0, amount_cents: 0 },
-    },
+    availability: { available_now: zero(), available_30d: zero(), locked: zero(), unknown: zero() },
   };
-
-  for (const unit of units) {
-    if (unit.currency !== currency) continue;
-    const amount = unit.amountCents;
-
-    // Total
+  for (const u of units) {
+    if (u.currency !== currency) continue;
+    const amt = u.amountCents;
     summary.total_count++;
-    summary.total_amount_cents += amount;
-
-    // By strategy
-    if (unit.strategy) {
-      const key = unit.strategy;
-      if (!summary.by_strategy[key]) {
-        summary.by_strategy[key] = { count: 0, amount_cents: 0 };
-      }
-      const stats = summary.by_strategy[key];
-      if (stats) {
-        stats.count++;
-        stats.amount_cents += amount;
-      }
-    }
-
-    // By status
-    if (unit.status) {
-      const key = unit.status;
-      if (!summary.by_status[key]) {
-        summary.by_status[key] = { count: 0, amount_cents: 0 };
-      }
-      const stats = summary.by_status[key];
-      if (stats) {
-        stats.count++;
-        stats.amount_cents += amount;
-      }
-    }
-
-    // By tactics
-    if (unit.tactics) {
-      const key = unit.tactics;
-      if (!summary.by_tactics[key]) {
-        summary.by_tactics[key] = { count: 0, amount_cents: 0 };
-      }
-      const stats = summary.by_tactics[key];
-      if (stats) {
-        stats.count++;
-        stats.amount_cents += amount;
-      }
-    }
-
-    // Availability categorization
-    if (unit.availableDate === null || unit.daysUntilAvailable === null) {
-      // No availability data
-      summary.availability.unknown.count++;
-      summary.availability.unknown.amount_cents += amount;
-    } else if (unit.daysUntilAvailable <= 0) {
-      // Available now
-      summary.availability.available_now.count++;
-      summary.availability.available_now.amount_cents += amount;
-    } else if (unit.daysUntilAvailable <= 30) {
-      // Available within 30 days
-      summary.availability.available_30d.count++;
-      summary.availability.available_30d.amount_cents += amount;
-    } else {
-      // Locked (> 30 days)
-      summary.availability.locked.count++;
-      summary.availability.locked.amount_cents += amount;
-    }
+    summary.total_amount_cents += amt;
+    bump(summary.by_strategy, u.strategy, amt);
+    bump(summary.by_status, u.status, amt);
+    bump(summary.by_tactics, u.tactics, amt);
+    const bucket =
+      u.availableDate === null || u.daysUntilAvailable === null
+        ? summary.availability.unknown
+        : u.daysUntilAvailable <= 0
+          ? summary.availability.available_now
+          : u.daysUntilAvailable <= 30
+            ? summary.availability.available_30d
+            : summary.availability.locked;
+    bucket.count++;
+    bucket.amount_cents += amt;
   }
-
   return summary;
 }

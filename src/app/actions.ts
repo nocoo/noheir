@@ -22,17 +22,16 @@ import {
   recurringExpenseUpdateSchema,
 } from "@/lib/recurring-expense";
 import {
+  workerDbClient as db,
   type RecurringExpenseUpdatePayload,
   WorkerDbError,
-  workerDbClient,
 } from "@/lib/worker-db-client";
 
-const toCents = (v: number | null | undefined) => (v == null ? v : Math.round(v * 100));
+type Ver = number | undefined;
+const cents = (v: number | null | undefined) => (v == null ? v : Math.round(v * 100));
 const idOf = (row: unknown) => ({ id: String((row as Record<string, unknown>).id) });
-const voidAction = (op: () => Promise<unknown>, fallback: string): Promise<ActionResult> =>
-  runAction(async () => {
-    await op();
-  }, fallback);
+const voidOp = (op: () => Promise<unknown>, err: string): Promise<ActionResult> =>
+  runAction(async () => void (await op()), err);
 
 async function parseAndRun<T, R>(
   schema: z.ZodType<T>,
@@ -41,11 +40,10 @@ async function parseAndRun<T, R>(
   fallback: string,
   conflictMsg?: string,
 ): Promise<ActionResult<R>> {
-  const parsed = schema.safeParse(data);
-  if (!parsed.success)
-    return { success: false, error: parsed.error.issues.map((i) => i.message).join("; ") };
+  const p = schema.safeParse(data);
+  if (!p.success) return { success: false, error: p.error.issues.map((i) => i.message).join("; ") };
   try {
-    return { success: true, data: await op(parsed.data) };
+    return { success: true, data: await op(p.data) };
   } catch (err) {
     if (conflictMsg && err instanceof WorkerDbError && err.statusCode === 409)
       return { success: false, error: conflictMsg };
@@ -53,36 +51,33 @@ async function parseAndRun<T, R>(
   }
 }
 
-export async function getAvailableYears(): Promise<number[]> {
-  try {
-    return (await workerDbClient.getMetadata()).years.sort((a, b) => b - a);
-  } catch {
-    return [];
-  }
-}
+export const getAvailableYears = async (): Promise<number[]> =>
+  db
+    .getMetadata()
+    .then((m) => m.years.sort((a, b) => b - a))
+    .catch(() => []);
 
-export const exportBackup = () =>
-  runAction(() => workerDbClient.exportData(), "Failed to export backup");
+export const exportBackup = () => runAction(() => db.exportData(), "Failed to export backup");
 export const restoreBackup = (data: { transactions: unknown[]; transfers: unknown[] }) =>
   runAction(async () => {
-    const r = await workerDbClient.importData(data);
+    const r = await db.importData(data);
     return { transactions: r.transactions_imported, transfers: r.transfers_imported };
   }, "Failed to restore backup");
 
 export const clearAllData = () =>
-  voidAction(async () => {
-    await workerDbClient.importData({ transactions: [], transfers: [] });
+  voidOp(async () => {
+    await db.importData({ transactions: [], transfers: [] });
     const [{ units }, { products }, cls, anc, pref] = await Promise.all([
-      workerDbClient.listUnits(),
-      workerDbClient.listProducts({ includeArchived: true }),
+      db.listUnits(),
+      db.listProducts({ includeArchived: true }),
       financeApi.listAccountClassifications(),
       financeApi.listBalanceAnchors(),
       financeApi.getFinancialPreferences(),
     ]);
     for (const u of units as Record<string, unknown>[])
-      await workerDbClient.deleteUnit(String(u.id), Number(u.version));
+      await db.deleteUnit(String(u.id), Number(u.version));
     for (const p of products as Record<string, unknown>[])
-      await workerDbClient.deleteProduct(String(p.id), Number(p.version));
+      await db.deleteProduct(String(p.id), Number(p.version));
     if (cls.meta.dataRevision === undefined || anc.meta.dataRevision === undefined)
       throw new Error("Missing financial data revision");
     await financeApi.replaceAccountClassifications([], cls.meta.dataRevision);
@@ -101,32 +96,26 @@ const importLedger = (
         async () => ({
           imported: (
             await (kind === "transactions"
-              ? workerDbClient.importTransactions(year, rows)
-              : workerDbClient.importTransfers(year, rows))
+              ? db.importTransactions(year, rows)
+              : db.importTransfers(year, rows))
           ).imported,
         }),
         `Failed to import ${kind}`,
       );
 
 export const countTransactionsByYear = (year: number) =>
-  runAction(() => workerDbClient.countTransactionsByYear(year), "Failed to count transactions");
+  runAction(() => db.countTransactionsByYear(year), "Failed to count transactions");
 export const deleteAndImportTransactions = (rows: Record<string, unknown>[], year: number) =>
   importLedger("transactions", rows, year);
 export const countTransfersByYear = (year: number) =>
-  runAction(() => workerDbClient.countTransfersByYear(year), "Failed to count transfers");
+  runAction(() => db.countTransfersByYear(year), "Failed to count transfers");
 export const deleteAndImportTransfers = (rows: Record<string, unknown>[], year: number) =>
   importLedger("transfers", rows, year);
 
-export const saveFinancialPreferences = (
-  data: Partial<FinancialPreferencesInput>,
-  version: number,
-) =>
-  voidAction(
-    () => financeApi.saveFinancialPreferences(data, version),
-    "Failed to save financial data",
-  );
-export const saveBalanceAnchors = (anchors: BalanceAnchor[], revision: number) =>
-  voidAction(
+export const saveFinancialPreferences = (d: Partial<FinancialPreferencesInput>, v: number) =>
+  voidOp(() => financeApi.saveFinancialPreferences(d, v), "Failed to save financial data");
+export const saveBalanceAnchors = (anchors: BalanceAnchor[], rev: number) =>
+  voidOp(
     () =>
       financeApi.replaceBalanceAnchors(
         anchors.map((a) =>
@@ -137,16 +126,16 @@ export const saveBalanceAnchors = (anchors: BalanceAnchor[], revision: number) =
             balanceCents: Math.round(a.balance * 100),
           }),
         ),
-        revision,
+        rev,
       ),
     "Failed to save financial data",
   );
-export const saveAccountTypes = (types: AccountTypeConfig[], revision: number) =>
-  voidAction(
+export const saveAccountTypes = (types: AccountTypeConfig[], rev: number) =>
+  voidOp(
     () =>
       financeApi.replaceAccountClassifications(
         types.map((i) => accountClassificationSchema.parse(i)),
-        revision,
+        rev,
       ),
     "Failed to save financial data",
   );
@@ -171,27 +160,24 @@ type ProductFields = {
   isArchived?: boolean;
 };
 
-export const createProduct = (data: ProductFields & { name: string }) =>
+export const createProduct = (d: ProductFields & { name: string }) =>
   runAction(
     async () =>
       idOf(
         (
-          await workerDbClient.createProduct({
-            ...definedEntries(data, true),
-            currency: data.currency || "CNY",
-            isArchived: data.isArchived ?? false,
+          await db.createProduct({
+            ...definedEntries(d, true),
+            currency: d.currency || "CNY",
+            isArchived: d.isArchived ?? false,
           })
         ).product,
       ),
     "Failed to create product",
   );
-export const updateProduct = (id: string, data: ProductFields, v: number | undefined) =>
-  voidAction(
-    () => workerDbClient.updateProduct(id, definedEntries(data), v),
-    "Failed to update product",
-  );
-export const deleteProduct = (id: string, v: number | undefined) =>
-  voidAction(() => workerDbClient.deleteProduct(id, v), "Failed to delete product");
+export const updateProduct = (id: string, d: ProductFields, v: Ver) =>
+  voidOp(() => db.updateProduct(id, definedEntries(d), v), "Failed to update product");
+export const deleteProduct = (id: string, v: Ver) =>
+  voidOp(() => db.deleteProduct(id, v), "Failed to delete product");
 
 export const createUnit = ({
   amount,
@@ -214,7 +200,7 @@ export const createUnit = ({
     async () =>
       idOf(
         (
-          await workerDbClient.createUnit({
+          await db.createUnit({
             ...rest,
             amountCents: Math.round(amount * 100),
             ...definedEntries({
@@ -227,8 +213,17 @@ export const createUnit = ({
       ),
     "Failed to create unit",
   );
-export const deleteUnit = (id: string, v: number | undefined) =>
-  voidAction(() => workerDbClient.deleteUnit(id, v), "Failed to delete unit");
+export const deleteUnit = (id: string, v: Ver) =>
+  voidOp(() => db.deleteUnit(id, v), "Failed to delete unit");
+
+type LogFields = {
+  operationType?: string;
+  amount?: number;
+  balanceAfter?: number | null;
+  pnl?: number | null;
+  operationDate?: string;
+  note?: string | null;
+};
 
 export const createContributionLog = ({
   amount,
@@ -236,29 +231,26 @@ export const createContributionLog = ({
   pnl,
   source,
   ...rest
-}: {
+}: LogFields & {
   unitId: string;
-  productId?: string | null;
-  productName?: string | null;
   operationType: string;
   amount: number;
-  balanceAfter?: number | null;
-  pnl?: number | null;
   operationDate: string;
+  productId?: string | null;
+  productName?: string | null;
   source?: string;
-  note?: string | null;
 }) =>
   runAction(
     async () =>
       idOf(
         (
-          await workerDbClient.createContributionLog(
+          await db.createContributionLog(
             definedEntries(
               {
                 ...rest,
                 amountCents: Math.round(amount * 100),
-                balanceAfterCents: toCents(balanceAfter),
-                pnlCents: toCents(pnl),
+                balanceAfterCents: cents(balanceAfter),
+                pnlCents: cents(pnl),
                 source: source || undefined,
               },
               true,
@@ -271,49 +263,31 @@ export const createContributionLog = ({
 
 export const updateContributionLog = (
   id: string,
-  {
-    amount,
-    balanceAfter,
-    pnl,
-    ...rest
-  }: {
-    operationType?: string;
-    amount?: number;
-    balanceAfter?: number | null;
-    pnl?: number | null;
-    operationDate?: string;
-    note?: string | null;
-  },
-  v: number | undefined,
+  { amount, balanceAfter, pnl, ...rest }: LogFields,
+  v: Ver,
 ) =>
-  voidAction(
+  voidOp(
     () =>
-      workerDbClient.updateContributionLog(
+      db.updateContributionLog(
         id,
         definedEntries({
           ...rest,
           amountCents: amount !== undefined ? Math.round(amount * 100) : undefined,
-          balanceAfterCents: balanceAfter !== undefined ? toCents(balanceAfter) : undefined,
-          pnlCents: pnl !== undefined ? toCents(pnl) : undefined,
+          balanceAfterCents: balanceAfter !== undefined ? cents(balanceAfter) : undefined,
+          pnlCents: pnl !== undefined ? cents(pnl) : undefined,
         }),
         v,
       ),
     "Failed to update contribution log",
   );
-export const deleteContributionLog = (id: string, v: number | undefined) =>
-  voidAction(
-    () => workerDbClient.deleteContributionLog(id, v),
-    "Failed to delete contribution log",
-  );
-export const restoreContributionLog = (id: string, v: number | undefined) =>
-  voidAction(
-    () => workerDbClient.restoreContributionLog(id, v),
-    "Failed to restore contribution log",
-  );
+export const deleteContributionLog = (id: string, v: Ver) =>
+  voidOp(() => db.deleteContributionLog(id, v), "Failed to delete contribution log");
+export const restoreContributionLog = (id: string, v: Ver) =>
+  voidOp(() => db.restoreContributionLog(id, v), "Failed to restore contribution log");
 
 export const listUnitContributionLogs = (unitId: string) =>
   runAction(async () => {
-    const r = await workerDbClient.listUnitLogs(unitId);
+    const r = await db.listUnitLogs(unitId);
     return {
       logs: r.logs.map(
         (raw): DomainContributionLog => toDomainContributionLog(raw as Record<string, unknown>),
@@ -335,77 +309,56 @@ export const commitUnit = (
     operationDate?: string;
     commitNote?: string | null;
   },
-  version: number | undefined,
-) =>
-  voidAction(
-    () => workerDbClient.commitUnit(unitId, payload, version),
-    "Failed to commit unit changes",
-  );
+  v: Ver,
+) => voidOp(() => db.commitUnit(unitId, payload, v), "Failed to commit unit changes");
 
-export const createExpenseCategory = (data: unknown) =>
+export const createExpenseCategory = (d: unknown) =>
   parseAndRun(
     categoryInputSchema,
-    data,
-    async (d) => ({ id: (await workerDbClient.createExpenseCategory(d)).category.id }),
+    d,
+    async (x) => ({ id: (await db.createExpenseCategory(x)).category.id }),
     "Failed to create category",
     "分类名已存在",
   );
-export const updateExpenseCategory = (id: string, data: unknown, version: number | undefined) =>
+export const updateExpenseCategory = (id: string, d: unknown, v: Ver) =>
   parseAndRun(
     categoryInputSchema.partial(),
-    data,
-    async (d) => void (await workerDbClient.updateExpenseCategory(id, d, version)),
+    d,
+    async (x) => void (await db.updateExpenseCategory(id, x, v)),
     "Failed to update category",
     "分类名已存在",
   );
-export const deleteExpenseCategory = (id: string, version: number | undefined) =>
-  voidAction(() => workerDbClient.deleteExpenseCategory(id, version), "Failed to delete category");
+export const deleteExpenseCategory = (id: string, v: Ver) =>
+  voidOp(() => db.deleteExpenseCategory(id, v), "Failed to delete category");
 
-export const createRecurringExpense = (data: unknown) =>
+export const createRecurringExpense = (d: unknown) =>
   parseAndRun(
     recurringExpenseInputSchema,
-    data,
+    d,
     async ({ amount, ...rest }) => ({
-      id: (
-        await workerDbClient.createRecurringExpense({
-          ...rest,
-          amountCents: Math.round(amount * 100),
-        })
-      ).rule.id,
+      id: (await db.createRecurringExpense({ ...rest, amountCents: Math.round(amount * 100) })).rule
+        .id,
     }),
     "Failed to create recurring expense",
   );
-export const updateRecurringExpense = (id: string, data: unknown, version: number | undefined) =>
+export const updateRecurringExpense = (id: string, d: unknown, v: Ver) =>
   parseAndRun(
     recurringExpenseUpdateSchema,
-    data,
+    d,
     async ({ amount, ...rest }) => {
       const payload: RecurringExpenseUpdatePayload = {
         ...rest,
         ...(amount != null ? { amountCents: Math.round(amount * 100) } : {}),
       };
-      await workerDbClient.updateRecurringExpense(id, payload, version);
+      await db.updateRecurringExpense(id, payload, v);
     },
     "Failed to update recurring expense",
   );
-export const deleteRecurringExpense = (id: string, version: number | undefined) =>
-  voidAction(
-    () => workerDbClient.deleteRecurringExpense(id, version),
-    "Failed to delete recurring expense",
-  );
+export const deleteRecurringExpense = (id: string, v: Ver) =>
+  voidOp(() => db.deleteRecurringExpense(id, v), "Failed to delete recurring expense");
 
-const transitionRule = (
-  id: string,
-  action: "pause" | "resume" | "end",
-  version: number | undefined,
-) =>
-  voidAction(
-    () => workerDbClient.transitionRecurringExpense(id, action, version),
-    `Failed to ${action} recurring expense`,
-  );
-export const pauseRecurringExpense = (id: string, v: number | undefined) =>
-  transitionRule(id, "pause", v);
-export const resumeRecurringExpense = (id: string, v: number | undefined) =>
-  transitionRule(id, "resume", v);
-export const endRecurringExpense = (id: string, v: number | undefined) =>
-  transitionRule(id, "end", v);
+const ruleState = (id: string, a: "pause" | "resume" | "end", v: Ver) =>
+  voidOp(() => db.transitionRecurringExpense(id, a, v), `Failed to ${a} recurring expense`);
+export const pauseRecurringExpense = (id: string, v: Ver) => ruleState(id, "pause", v);
+export const resumeRecurringExpense = (id: string, v: Ver) => ruleState(id, "resume", v);
+export const endRecurringExpense = (id: string, v: Ver) => ruleState(id, "end", v);

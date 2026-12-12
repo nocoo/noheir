@@ -44,6 +44,7 @@ import {
   rowStatement,
   type Sql,
   sha256,
+  todayShanghai,
   validated,
   wire,
 } from "./financial-service";
@@ -768,9 +769,7 @@ async function save(
               productName: product.name,
               operationType: "invest",
               amountCents: input.amountCents,
-              operationDate:
-                input.startDate ??
-                new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Shanghai" }),
+              operationDate: input.startDate ?? todayShanghai(),
               source: "auto",
               note: "Auto: initial investment on unit creation",
               createdAt: sec,
@@ -1633,21 +1632,16 @@ async function auditEventsHandler(c: C) {
   const cursor = rawCursor ? parseCursor(rawCursor, binding, "cursor_query_mismatch") : undefined;
   const conds = ["owner_id=?"];
   const params: unknown[] = [p.owner];
-  if (q.keyId) {
-    conds.push("key_id=?");
-    params.push(q.keyId);
-  }
-  if (q.resource) {
-    conds.push("resource=?");
-    params.push(q.resource);
-  }
-  if (q.actorKind) {
-    conds.push("actor_kind=?");
-    params.push(q.actorKind);
-  }
-  if (cursor) {
-    conds.push("id<?");
-    params.push(cursor.id);
+  for (const [col, val, op] of [
+    ["key_id", q.keyId, "="],
+    ["resource", q.resource, "="],
+    ["actor_kind", q.actorKind, "="],
+    ["id", cursor?.id, "<"],
+  ] as const) {
+    if (val) {
+      conds.push(`${col}${op}?`);
+      params.push(val);
+    }
   }
   const read = await checkedRead(db(c), p.owner, [
     { sql: "SELECT count(*) audit_revision FROM api_audit WHERE owner_id=?", params: [p.owner] },
@@ -1862,104 +1856,80 @@ function registerQueries(app: Hono<AppEnv>) {
     });
   });
 
-  api.get("/summaries/yearly", async (c) => {
-    const q = parseOr400(yearlySummaryQuerySchema, c.req.query());
-    const { value, revision } = await withRevision(db(c), principal(c).owner, () =>
-      getYearlySummary(db(c), principal(c).owner, q.year, q.currency),
-    );
-    return result(
-      c,
-      { ...value, year: q.year, currency: q.currency },
-      { dataRevision: revision, asOf: nowIso() },
-    );
-  });
-  api.get("/summaries/categories", async (c) => {
+  const revGet = (path: string, fn: (c: C, d1: D1Database, owner: string) => Promise<Row>) =>
+    api.get(path, async (c) => {
+      const { value, revision } = await withRevision(db(c), principal(c).owner, () =>
+        fn(c, db(c), principal(c).owner),
+      );
+      return result(c, value, { dataRevision: revision, asOf: nowIso() });
+    });
+  const yearSummary = (
+    path: string,
+    fn: (d1: D1Database, o: string, y: number, cur: string) => Promise<Row>,
+  ) =>
+    revGet(path, async (c, d1, owner) => {
+      const q = parseOr400(yearlySummaryQuerySchema, c.req.query());
+      return { ...(await fn(d1, owner, q.year, q.currency)), year: q.year, currency: q.currency };
+    });
+  yearSummary("/summaries/yearly", getYearlySummary);
+  yearSummary("/summaries/accounts", getAccountSummary);
+  yearSummary("/summaries/flow", getFlowSummary);
+  revGet("/summaries/categories", async (c, d1, owner) => {
     const q = parseOr400(categorySummaryQuerySchema, c.req.query());
-    const { value, revision } = await withRevision(db(c), principal(c).owner, () =>
-      getCategorySummary(db(c), principal(c).owner, q.year, q.month, q.type, q.currency),
-    );
-    return result(
-      c,
-      { ...value, year: q.year, currency: q.currency },
-      { dataRevision: revision, asOf: nowIso() },
-    );
+    return {
+      ...(await getCategorySummary(d1, owner, q.year, q.month, q.type, q.currency)),
+      year: q.year,
+      currency: q.currency,
+    };
   });
-  api.get("/summaries/accounts", async (c) => {
+  revGet("/summaries/financial-health", async (c, d1, owner) => {
     const q = parseOr400(yearlySummaryQuerySchema, c.req.query());
-    const { value, revision } = await withRevision(db(c), principal(c).owner, () =>
-      getAccountSummary(db(c), principal(c).owner, q.year, q.currency),
-    );
-    return result(
-      c,
-      { ...value, year: q.year, currency: q.currency },
-      { dataRevision: revision, asOf: nowIso() },
-    );
-  });
-  api.get("/summaries/flow", async (c) => {
-    const q = parseOr400(yearlySummaryQuerySchema, c.req.query());
-    const { value, revision } = await withRevision(db(c), principal(c).owner, () =>
-      getFlowSummary(db(c), principal(c).owner, q.year, q.currency),
-    );
-    return result(
-      c,
-      { ...value, year: q.year, currency: q.currency },
-      { dataRevision: revision, asOf: nowIso() },
-    );
-  });
-  api.get("/summaries/financial-health", async (c) => {
-    const q = parseOr400(yearlySummaryQuerySchema, c.req.query());
-    const owner = principal(c).owner;
-    const { value, revision } = await withRevision(db(c), owner, async () => {
-      const [summary, rows, prefRow] = await Promise.all([
-        getYearlySummary(db(c), owner, q.year, q.currency),
-        listByYear(db(c), "transactions", owner, q.year),
-        q1(c, "SELECT * FROM financial_preferences WHERE user_id=?", owner).first<Row>(),
-      ]);
-      const prefs = prefRow
-        ? financialPreferencesSchema.parse(
-            Object.fromEntries(
-              Object.entries(wire(prefRow)).filter(([k]) => k in financialPreferencesSchema.shape),
-            ),
+    const [summary, rows, prefRow] = await Promise.all([
+      getYearlySummary(d1, owner, q.year, q.currency),
+      listByYear(d1, "transactions", owner, q.year),
+      q1(c, "SELECT * FROM financial_preferences WHERE user_id=?", owner).first<Row>(),
+    ]);
+    const prefs = financialPreferencesSchema.parse(
+      prefRow
+        ? Object.fromEntries(
+            Object.entries(wire(prefRow)).filter(([k]) => k in financialPreferencesSchema.shape),
           )
-        : financialPreferencesSchema.parse({});
-      const txs = rows
-        .filter((r) => r.currency === q.currency)
-        .map((r) => ({
-          type: (r.type === "income" ? "income" : "expense") as "income" | "expense",
-          amount: Number(r.amountCents ?? 0) / 100,
-          primaryCategory: String(r.primaryCategory ?? ""),
-          tertiaryCategory: String(r.tertiaryCategory ?? ""),
-        }));
-      const months = summary.months.map((m) => ({
-        income: m.income / 100,
-        expense: m.expense / 100,
+        : {},
+    );
+    const txs = rows
+      .filter((r) => r.currency === q.currency)
+      .map((r) => ({
+        type: (r.type === "income" ? "income" : "expense") as "income" | "expense",
+        amount: Number(r.amountCents ?? 0) / 100,
+        primaryCategory: String(r.primaryCategory ?? ""),
+        tertiaryCategory: String(r.tertiaryCategory ?? ""),
       }));
-      return calculateFinancialHealth(
+    return {
+      year: q.year,
+      currency: q.currency,
+      ...calculateFinancialHealth(
         txs,
-        months,
+        summary.months.map((m) => ({ income: m.income / 100, expense: m.expense / 100 })),
         summary.totals.income / 100,
         prefs.fixedExpenseCategories,
-      );
-    });
-    return result(
-      c,
-      { year: q.year, currency: q.currency, ...value },
-      { dataRevision: revision, asOf: nowIso() },
-    );
+      ),
+    };
   });
-  api.get("/summaries/liquidity", async (c) => {
+  revGet("/summaries/liquidity", async (c, d1, owner) => {
     const q = parseOr400(liquiditySummaryQuerySchema, c.req.query());
-    const owner = principal(c).owner;
-    const { value, revision } = await withRevision(db(c), owner, async () => {
-      const units = await listUnits(db(c), owner, { currency: q.currency }, true);
-      const latest = await getLatestInvestLogs(
-        db(c),
+    const units = await listUnits(d1, owner, { currency: q.currency }, true);
+    const enriched = enrichUnitsWithAvailability(
+      units,
+      await getLatestInvestLogs(
+        d1,
         owner,
         units.map((u) => String(u.id)),
-      );
-      const enriched = enrichUnitsWithAvailability(units, latest);
-      const summary = buildUnitsSummary(enriched as unknown as UnitSummaryInput[], q.currency);
-      const upcoming = enriched
+      ),
+    );
+    return {
+      currency: q.currency,
+      summary: buildUnitsSummary(enriched as unknown as UnitSummaryInput[], q.currency),
+      upcoming: enriched
         .filter((u) => u.availableDate !== null && u.daysUntilAvailable !== null)
         .sort((a, b) => Number(a.daysUntilAvailable) - Number(b.daysUntilAvailable))
         .map((u) => {
@@ -1976,10 +1946,8 @@ function registerQueries(app: Hono<AppEnv>) {
             availableDate: u.availableDate,
             daysUntilAvailable: u.daysUntilAvailable,
           };
-        });
-      return { currency: q.currency, summary, upcoming };
-    });
-    return result(c, value, { dataRevision: revision, asOf: nowIso() });
+        }),
+    };
   });
   api.get("/summaries/quality", async (c) => {
     const q = parseOr400(qualitySummaryQuerySchema, c.req.query());
@@ -2024,23 +1992,14 @@ function registerQueries(app: Hono<AppEnv>) {
       { dataRevision: read.revision, asOf: nowIso() },
     );
   });
-  api.get("/summaries/contribution-logs", async (c) => {
+  revGet("/summaries/contribution-logs", (c, d1, owner) => {
     const q = parseOr400(contributionLogSummaryQuerySchema, c.req.query());
-    const filter = {
+    return summarizeContributionLogs(d1, owner, {
       ...(q.unitId ? { unitId: q.unitId } : {}),
       ...(q.productId ? { productId: q.productId } : {}),
-    };
-    const { value, revision } = await withRevision(db(c), principal(c).owner, () =>
-      summarizeContributionLogs(db(c), principal(c).owner, filter),
-    );
-    return result(c, value, { dataRevision: revision, asOf: nowIso() });
+    });
   });
-  api.get("/data/export", async (c) => {
-    const { value, revision } = await withRevision(db(c), principal(c).owner, () =>
-      exportUserData(db(c), principal(c).owner),
-    );
-    return result(c, value, { dataRevision: revision, asOf: nowIso() });
-  });
+  revGet("/data/export", (_c, d1, owner) => exportUserData(d1, owner));
   api.get("/audit-events", auditEventsHandler);
 }
 
@@ -2343,7 +2302,7 @@ export async function commit(c: C, provided?: unknown): Promise<Response> {
         }
       }
     }
-    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Shanghai" });
+    const today = todayShanghai();
     const statements = buildCommitStatements({
       userId: p.owner,
       unitId: id,

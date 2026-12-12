@@ -126,38 +126,34 @@ export async function deleteSettings(d1: D1Database, ownerId: string): Promise<b
 }
 
 export async function getMetadata(d1: D1Database, userId: string) {
-  const u2 = [userId, userId];
-  const u1 = [userId];
-  const queries: readonly [string, unknown[]][] = [
-    [
+  const u = (sql: string, n = 1) => prep(d1, sql, ...Array(n).fill(userId));
+  const res = await d1.batch<Row>([
+    u(
       "SELECT DISTINCT year v FROM transactions WHERE user_id=? UNION SELECT DISTINCT year v FROM transfers WHERE user_id=? ORDER BY v DESC",
-      u2,
-    ],
-    [
+      2,
+    ),
+    u(
       "SELECT DISTINCT account v FROM transactions WHERE user_id=? UNION SELECT DISTINCT account v FROM transfers WHERE user_id=? ORDER BY v",
-      u2,
-    ],
-    ["SELECT DISTINCT primary_category v FROM transactions WHERE user_id=? ORDER BY v", u1],
-    [
+      2,
+    ),
+    u("SELECT DISTINCT primary_category v FROM transactions WHERE user_id=? ORDER BY v"),
+    u(
       "SELECT DISTINCT secondary_category v FROM transactions WHERE user_id=? AND secondary_category IS NOT NULL AND secondary_category!='' ORDER BY v",
-      u1,
-    ],
-    [
+    ),
+    u(
       "SELECT DISTINCT tertiary_category v FROM transactions WHERE user_id=? AND tertiary_category!='' ORDER BY v",
-      u1,
-    ],
-    [
+    ),
+    u(
       "SELECT DISTINCT currency v FROM transactions WHERE user_id=? UNION SELECT DISTINCT currency v FROM transfers WHERE user_id=? ORDER BY v",
-      u2,
-    ],
-    [
+      2,
+    ),
+    u(
       "SELECT DISTINCT j.value v FROM transactions JOIN json_each(tags) j WHERE user_id=? AND j.value!='' UNION SELECT DISTINCT j.value v FROM transfers JOIN json_each(tags) j WHERE user_id=? AND j.value!='' ORDER BY v",
-      u2,
-    ],
-    ["SELECT count(*) c FROM transactions WHERE user_id=?", u1],
-    ["SELECT count(*) c FROM transfers WHERE user_id=?", u1],
-  ];
-  const res = await d1.batch<Row>(queries.map(([sql, p]) => prep(d1, sql, ...p)));
+      2,
+    ),
+    u("SELECT count(*) c FROM transactions WHERE user_id=?"),
+    u("SELECT count(*) c FROM transfers WHERE user_id=?"),
+  ]);
   const strs = (i: number) => (res[i]?.results ?? []).map((r) => String(r.v));
   return {
     years: (res[0]?.results ?? []).map((r) => Number(r.v)),
@@ -334,11 +330,7 @@ export async function searchTransactions(
     const p = `%${params.keyword}%`;
     w.raw(
       "(note LIKE ? OR primary_category LIKE ? OR secondary_category LIKE ? OR tertiary_category LIKE ? OR account LIKE ?)",
-      p,
-      p,
-      p,
-      p,
-      p,
+      ...Array(5).fill(p),
     );
   }
   w.inList("primary_category", params.categories);
@@ -510,6 +502,17 @@ export const enrichUnitsWithAvailability = (
     };
   });
 
+const logTimelineEntry = (rest: Row, rawCreatedAt: unknown, extra: Row = {}) => {
+  const wired = mapRow(rest);
+  return {
+    ...wired,
+    id: String(wired.id),
+    operationDate: String(wired.operationDate),
+    createdAtMs: normalizeLogTimestamp(rawCreatedAt),
+    ...extra,
+  };
+};
+
 export async function listLogsByUnit(d1: D1Database, userId: string, unitId: string, limit = 500) {
   const rows = await allRows(
     d1,
@@ -519,15 +522,7 @@ export async function listLogsByUnit(d1: D1Database, userId: string, unitId: str
     limit,
   );
   return sortLogsForTimeline(
-    rows.map(({ raw_created_at, ...rest }) => {
-      const wired = mapRow(rest);
-      return {
-        ...wired,
-        id: String(wired.id),
-        operationDate: String(wired.operationDate),
-        createdAtMs: normalizeLogTimestamp(raw_created_at),
-      };
-    }),
+    rows.map(({ raw_created_at, ...rest }) => logTimelineEntry(rest, raw_created_at)),
   );
 }
 
@@ -562,23 +557,17 @@ export async function searchContributionLogs(
     Math.max(params.offset ?? 0, 0),
   );
   const logs = sortLogsForTimeline(
-    rows.map((r) => {
-      const wired = mapRow(
+    rows.map((r) =>
+      logTimelineEntry(
         Object.fromEntries(
           Object.entries(r).filter(
             ([k]) => !k.startsWith("u__") && !k.startsWith("p__") && k !== "raw_created_at",
           ),
         ),
-      );
-      return {
-        ...wired,
-        id: String(wired.id),
-        operationDate: String(wired.operationDate),
-        createdAtMs: normalizeLogTimestamp(r.raw_created_at),
-        unit: mapPrefixed(r, "u__"),
-        product: mapPrefixed(r, "p__"),
-      };
-    }),
+        r.raw_created_at,
+        { unit: mapPrefixed(r, "u__"), product: mapPrefixed(r, "p__") },
+      ),
+    ),
   );
   return { logs, total: logs.length };
 }

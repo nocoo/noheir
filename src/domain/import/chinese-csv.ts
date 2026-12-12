@@ -58,29 +58,9 @@ export function findSecondaryCategory(
 type ParseError = { row: number; message: string; data?: string[] };
 type ParseWarning = { row: number; message: string };
 
-const TX_HEADERS = [
-  "日期",
-  "交易分类",
-  "交易类型",
-  "流入金额",
-  "流出金额",
-  "币种",
-  "资金账户",
-  "标签",
-  "备注",
-];
-const TR_HEADERS = [
-  "日期",
-  "收支大类",
-  "交易分类",
-  "交易类型",
-  "流入金额",
-  "流出金额",
-  "币种",
-  "资金账户",
-  "标签",
-  "备注",
-];
+const TX_HEADERS = "日期,交易分类,交易类型,流入金额,流出金额,币种,资金账户,标签,备注".split(",");
+const TR_HEADERS =
+  "日期,收支大类,交易分类,交易类型,流入金额,流出金额,币种,资金账户,标签,备注".split(",");
 
 export function parseCSVLine(line: string): string[] {
   const result: string[] = [];
@@ -142,7 +122,7 @@ function validateCsvHeader(content: string, expected: string[]) {
 }
 
 export function parseChineseCSV(content: string) {
-  const transactions: Array<{
+  const transactions = [] as Array<{
     date: string;
     year: number;
     month: number;
@@ -158,7 +138,7 @@ export function parseChineseCSV(content: string) {
     note: string | null;
     rawIndex: number;
     hasSecondaryMapping: boolean;
-  }> = [];
+  }>;
   const errors: ParseError[] = [];
   const warnings: ParseWarning[] = [];
   let skippedRefunds = 0;

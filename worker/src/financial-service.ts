@@ -273,6 +273,9 @@ const SEC_RESOURCES = new Set([
   "recurring-expenses",
 ]);
 
+export const todayShanghai = () =>
+  new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Shanghai" });
+
 export function prepareFinancialData(
   resource: ApiResource,
   data: Row,
@@ -289,10 +292,7 @@ export function prepareFinancialData(
   if ((resource === "transactions" || resource === "transfers") && typeof data.date === "string")
     Object.assign(result, dateParts(data.date));
   if (resource === "units" && create)
-    result.endDate =
-      data.status === "已归档"
-        ? (data.endDate ?? new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Shanghai" }))
-        : null;
+    result.endDate = data.status === "已归档" ? (data.endDate ?? todayShanghai()) : null;
   if (resource === "contribution-logs" && create)
     result.source = principal.kind === "apiKey" ? "api" : "manual";
   if (resource === "analyses" && create)

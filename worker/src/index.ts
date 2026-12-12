@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import {
+  expectedUnitSchema,
   searchContributionLogsSchema,
   updateSettingsSchema,
   yearImportBodySchema,
@@ -16,8 +17,6 @@ import {
   buildYearReplaceStatements,
   chunkJsonArrays,
   MAX_IMPORT_BODY_BYTES,
-  type NormalizedTransactionRow,
-  type NormalizedTransferRow,
   payloadExceedsBodyMax,
   type SqlStatement,
   transactionJsonRow,
@@ -165,30 +164,24 @@ app.route("/api", createHumanApi());
 
 // ── Transactions & Transfers ──
 
-for (const table of ["transactions", "transfers"] as const) {
-  const isTx = table === "transactions";
+for (const [table, parseRow, toJson] of [
+  ["transactions", parseTransactionImportRow, transactionJsonRow],
+  ["transfers", parseTransferImportRow, transferJsonRow],
+] as const) {
   app.post(`/api/${table}/import`, async (c) => {
     const body = yearImportBodySchema.safeParse(await c.req.json());
     if (!body.success) return c.json({ error: "Invalid import request" }, 400);
-    const parsed = isTx
-      ? validateImportEnvelope(
-          body.data.year,
-          body.data.rows,
-          parseTransactionImportRow,
-          (r) => r.year,
-        )
-      : validateImportEnvelope(
-          body.data.year,
-          body.data.rows,
-          parseTransferImportRow,
-          (r) => r.year,
-        );
-    if (!parsed.ok) return c.json({ error: parsed.message }, 400);
-    const chunks = chunkJsonArrays(
-      isTx
-        ? (parsed.rows as NormalizedTransactionRow[]).map(transactionJsonRow)
-        : (parsed.rows as NormalizedTransferRow[]).map(transferJsonRow),
+    const parsed = validateImportEnvelope(
+      body.data.year,
+      body.data.rows,
+      parseRow as (
+        r: unknown,
+        i: number,
+      ) => { ok: true; row: { year: number } } | { ok: false; message: string },
+      (r) => r.year,
     );
+    if (!parsed.ok) return c.json({ error: parsed.message }, 400);
+    const chunks = chunkJsonArrays(parsed.rows.map((r) => toJson(r as never)));
     if (!chunks.ok || payloadExceedsBodyMax(chunks.chunks))
       return c.json({ error: "Import too large" }, 413);
     await execBatch(
@@ -204,22 +197,10 @@ for (const table of ["transactions", "transfers"] as const) {
     return c.json({ imported: parsed.rows.length });
   });
   app.get(`/api/${table}/years/:year/count`, async (c) =>
-    c.json({
-      count: await countByYear(
-        c.get("d1"),
-        table,
-        c.get("userId"),
-        parseInt(c.req.param("year"), 10),
-      ),
-    }),
+    c.json({ count: await countByYear(c.get("d1"), table, c.get("userId"), +c.req.param("year")) }),
   );
   app.get(`/api/${table}/years/:year`, async (c) => {
-    const rows = await listByYear(
-      c.get("d1"),
-      table,
-      c.get("userId"),
-      parseInt(c.req.param("year"), 10),
-    );
+    const rows = await listByYear(c.get("d1"), table, c.get("userId"), +c.req.param("year"));
     return c.json({ [table]: rows, total_returned: rows.length });
   });
 }
@@ -293,19 +274,7 @@ app.get("/api/units/:id/logs", async (c) => {
     currentProductName: product?.name ?? null,
     availableDate: enriched?.availableDate ?? null,
     latestInvestDate: enriched?.latestInvestDate ?? null,
-    expected: {
-      unitCode: unit.unitCode,
-      amountCents: unit.amountCents,
-      productId: unit.productId,
-      currency: unit.currency,
-      status: unit.status,
-      strategy: unit.strategy,
-      tactics: unit.tactics,
-      startDate: unit.startDate,
-      endDate: unit.endDate,
-      note: unit.note,
-      availableDateOverride: unit.availableDateOverride ?? null,
-    },
+    expected: expectedUnitSchema.parse(unit),
   });
 });
 app.post("/api/units/:id/commit", browserCommit);
@@ -340,31 +309,25 @@ app.delete("/api/settings", async (c) =>
 app.get("/api/reports/metadata", async (c) =>
   c.json(await getMetadata(c.get("d1"), c.get("userId"))),
 );
-for (const [path, query] of [
-  [
-    "/api/reports/yearly-summary",
-    (d1: D1Database, u: string, p: { year: number; currency: string }) =>
-      getYearlySummary(d1, u, p.year, p.currency),
-  ],
+type ReportParams = {
+  year: number;
+  month: number | undefined;
+  type: string | undefined;
+  currency: string;
+};
+const REPORT_ROUTES: readonly [
+  string,
+  (d: D1Database, u: string, p: ReportParams) => Promise<object>,
+][] = [
+  ["/api/reports/yearly-summary", (d, u, p) => getYearlySummary(d, u, p.year, p.currency)],
   [
     "/api/reports/category-summary",
-    (
-      d1: D1Database,
-      u: string,
-      p: { year: number; month: number | undefined; type: string | undefined; currency: string },
-    ) => getCategorySummary(d1, u, p.year, p.month, p.type, p.currency),
+    (d, u, p) => getCategorySummary(d, u, p.year, p.month, p.type, p.currency),
   ],
-  [
-    "/api/reports/account-summary",
-    (d1: D1Database, u: string, p: { year: number; currency: string }) =>
-      getAccountSummary(d1, u, p.year, p.currency),
-  ],
-  [
-    "/api/reports/flow-summary",
-    (d1: D1Database, u: string, p: { year: number; currency: string }) =>
-      getFlowSummary(d1, u, p.year, p.currency),
-  ],
-] as const) {
+  ["/api/reports/account-summary", (d, u, p) => getAccountSummary(d, u, p.year, p.currency)],
+  ["/api/reports/flow-summary", (d, u, p) => getFlowSummary(d, u, p.year, p.currency)],
+];
+for (const [path, query] of REPORT_ROUTES) {
   app.get(path, async (c) => {
     const p = parseReportParams(c);
     if ("err" in p) return p.err;
