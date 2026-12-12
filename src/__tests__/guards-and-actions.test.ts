@@ -98,7 +98,9 @@ describe("architectural invariants, actions & single-currency guards", () => {
   });
 
   test("data, category & recurring actions handle success and validation failure", async () => {
-    vi.mocked(workerDbClient.exportData).mockResolvedValue({
+    const mockVal = <T>(fn: T, v: unknown) =>
+      vi.mocked(fn as ReturnType<typeof vi.fn>).mockResolvedValue(v);
+    mockVal(workerDbClient.exportData, {
       transactions: [],
       transfers: [],
       products: [],
@@ -106,36 +108,19 @@ describe("architectural invariants, actions & single-currency guards", () => {
       settings: null,
       exported_at: "2026-01-01",
     });
-    vi.mocked(workerDbClient.importData).mockResolvedValue({
-      transactions_imported: 0,
-      transfers_imported: 0,
-    });
-    vi.mocked(workerDbClient.listProducts).mockResolvedValue({
+    mockVal(workerDbClient.importData, { transactions_imported: 0, transfers_imported: 0 });
+    mockVal(workerDbClient.listProducts, {
       products: [{ id: "p1", version: 1 }],
       total_returned: 1,
     });
-    vi.mocked(workerDbClient.listUnits).mockResolvedValue({
-      units: [{ id: "u1", version: 1 }],
-      total_returned: 1,
-    });
-    vi.mocked(financeApi.listAccountClassifications).mockResolvedValue({
-      data: [],
-      meta: { dataRevision: 1 },
-    } as never);
-    vi.mocked(financeApi.listBalanceAnchors).mockResolvedValue({
-      data: [],
-      meta: { dataRevision: 1 },
-    } as never);
-    vi.mocked(financeApi.getFinancialPreferences).mockResolvedValue({
-      data: { version: 1 },
-      meta: {},
-    } as never);
+    mockVal(workerDbClient.listUnits, { units: [{ id: "u1", version: 1 }], total_returned: 1 });
+    mockVal(financeApi.listAccountClassifications, { data: [], meta: { dataRevision: 1 } });
+    mockVal(financeApi.listBalanceAnchors, { data: [], meta: { dataRevision: 1 } });
+    mockVal(financeApi.getFinancialPreferences, { data: { version: 1 }, meta: {} });
     const cat = { id: "c1", version: 1, name: "A", colorToken: "chart-1", sortOrder: 0 };
-    vi.mocked(workerDbClient.createExpenseCategory).mockResolvedValue({ category: cat } as never);
-    vi.mocked(workerDbClient.updateExpenseCategory).mockResolvedValue({
-      category: { ...cat, version: 2, name: "B" },
-    } as never);
-    vi.mocked(workerDbClient.deleteExpenseCategory).mockResolvedValue(undefined);
+    mockVal(workerDbClient.createExpenseCategory, { category: cat });
+    mockVal(workerDbClient.updateExpenseCategory, { category: { ...cat, version: 2, name: "B" } });
+    mockVal(workerDbClient.deleteExpenseCategory, undefined);
     const rule = {
       id: "r1",
       version: 1,
@@ -155,10 +140,10 @@ describe("architectural invariants, actions & single-currency guards", () => {
       endedAt: null,
       note: null,
     };
-    vi.mocked(workerDbClient.createRecurringExpense).mockResolvedValue({ rule } as never);
-    vi.mocked(workerDbClient.updateRecurringExpense).mockResolvedValue({ rule } as never);
-    vi.mocked(workerDbClient.deleteRecurringExpense).mockResolvedValue(undefined);
-    vi.mocked(workerDbClient.transitionRecurringExpense).mockResolvedValue({ success: true });
+    mockVal(workerDbClient.createRecurringExpense, { rule });
+    mockVal(workerDbClient.updateRecurringExpense, { rule });
+    mockVal(workerDbClient.deleteRecurringExpense, undefined);
+    mockVal(workerDbClient.transitionRecurringExpense, { success: true });
 
     for (const [res, ok] of [
       [await exportBackup(), true],

@@ -219,15 +219,15 @@ describe("worker/src/index browser routes", () => {
   });
 
   test("products, units, commit, contribution logs, categories & recurring lifecycle", async () => {
-    const p1 = (
-      await js("/api/products", "POST", {
-        name: "Prod A",
+    const mkProd = (name: string, extra = {}) =>
+      js("/api/products", "POST", {
+        name,
         channel: "招商银行",
         category: "理财产品",
         currency: "CNY",
-        lockPeriodDays: 30,
-      })
-    ).product;
+        ...extra,
+      });
+    const p1 = (await mkProd("Prod A", { lockPeriodDays: 30 })).product;
     expect((await js("/api/products?includeArchived=false")).products).toHaveLength(1);
     expect(await st(`/api/products/${p1.id}`, "PUT", { name: "Prod A2" }, withV(1))).toBe(200);
 
@@ -254,47 +254,16 @@ describe("worker/src/index browser routes", () => {
     ] as const)
       expect(await st(`/api/units/${u1.id}`, "PUT", b, withV(v))).toBe(code);
 
-    const p2 = (
-      await js("/api/products", "POST", {
-        name: "Prod B",
-        channel: "招商银行",
-        category: "理财产品",
-        currency: "CNY",
-      })
-    ).product;
-    const pUsd = (
-      await js("/api/products", "POST", {
-        name: "Prod USD",
-        channel: "招银香港",
-        category: "理财产品",
-        currency: "USD",
-      })
-    ).product;
+    const p2 = (await mkProd("Prod B")).product;
+    const pUsd = (await mkProd("Prod USD", { channel: "招银香港", currency: "USD" })).product;
     const logsData = await js(`/api/units/${u1.id}/logs`);
     const commitH = withV(logsData.version);
+    const exp = logsData.expected;
     for (const [body, status] of [
-      [{ expected: { ...logsData.expected, amountCents: 999 }, commitNote: "stale" }, 409],
-      [
-        {
-          expected: logsData.expected,
-          operations: [{ kind: "switch_product", toProductId: p1.id }],
-        },
-        400,
-      ],
-      [
-        {
-          expected: logsData.expected,
-          operations: [{ kind: "switch_product", toProductId: pUsd.id }],
-        },
-        409,
-      ],
-      [
-        {
-          expected: logsData.expected,
-          operations: [{ kind: "swap_unit_code", targetUnitId: u1.id }],
-        },
-        400,
-      ],
+      [{ expected: { ...exp, amountCents: 999 }, commitNote: "stale" }, 409],
+      [{ expected: exp, operations: [{ kind: "switch_product", toProductId: p1.id }] }, 400],
+      [{ expected: exp, operations: [{ kind: "switch_product", toProductId: pUsd.id }] }, 409],
+      [{ expected: exp, operations: [{ kind: "swap_unit_code", targetUnitId: u1.id }] }, 400],
     ] as const)
       expect(await st(`/api/units/${u1.id}/commit`, "POST", body, commitH)).toBe(status);
     expect(
@@ -302,7 +271,7 @@ describe("worker/src/index browser routes", () => {
         `/api/units/${u1.id}/commit`,
         "POST",
         {
-          expected: logsData.expected,
+          expected: exp,
           operations: [
             { kind: "switch_product", toProductId: p2.id, pnlCents: 100 },
             { kind: "set_available_date", availableDate: "2026-05-01" },

@@ -178,15 +178,7 @@ describe("human finance API transport", () => {
       account: "Bank",
       includeArchived: true,
     });
-    expect(fetch).toHaveBeenCalledWith(
-      "/api/accounts/balances?asOf=2026-12-10&currency=CNY&account=Bank&includeArchived=true",
-      expect.objectContaining({ method: "GET" }),
-    );
     await client.getBalanceSheet("2026-12-10", "USD");
-    expect(fetch).toHaveBeenCalledWith(
-      "/api/summaries/balance-sheet?asOf=2026-12-10&currency=USD",
-      expect.objectContaining({ method: "GET" }),
-    );
     await client.reconcileAccount({
       accountName: "Bank",
       currency: "CNY",
@@ -194,10 +186,14 @@ describe("human finance API transport", () => {
       actualBalanceCents: 1000,
       mode: "anchor_only",
     });
-    expect(fetch).toHaveBeenCalledWith(
-      "/api/accounts/reconcile",
-      expect.objectContaining({ method: "POST" }),
-    );
+    expect(fetch.mock.calls.map(([p, init]) => [p, init.method])).toEqual([
+      [
+        "/api/accounts/balances?asOf=2026-12-10&currency=CNY&account=Bank&includeArchived=true",
+        "GET",
+      ],
+      ["/api/summaries/balance-sheet?asOf=2026-12-10&currency=USD", "GET"],
+      ["/api/accounts/reconcile", "POST"],
+    ]);
   });
   it("rejects invalid versions before making a request and propagates network errors", async () => {
     const fetch = vi.fn().mockRejectedValue(new Error("Offline"));

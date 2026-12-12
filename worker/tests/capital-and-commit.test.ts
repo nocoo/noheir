@@ -91,88 +91,62 @@ describe("unit-commit SQL builder", () => {
     expect(head?.sql).toContain("unit_code = ?");
     expect(head?.sql).toContain("end_date IS NULL");
 
-    const allNull: ExpectedUnitSnapshot = {
-      unitCode: "U1",
-      amountCents: 500,
-      productId: null,
-      currency: null,
-      status: null,
-      strategy: null,
-      tactics: null,
-      startDate: null,
-      endDate: null,
-      note: null,
-      availableDateOverride: null,
-    };
+    const allNull = Object.fromEntries(
+      Object.keys(expected).map((k) => [k, null]),
+    ) as unknown as ExpectedUnitSnapshot;
+    allNull.unitCode = "U1";
+    allNull.amountCents = 500;
     const where =
       (
         buildCommitStatements(makeInput({ expected: allNull, metadata: { amountCents: 600 } }))[0]
           ?.sql ?? ""
       ).split(" WHERE ")[1] ?? "";
-    for (const col of [
-      "product_id",
-      "currency",
-      "status",
-      "strategy",
-      "tactics",
-      "start_date",
-      "end_date",
-      "note",
-      "available_date_override",
-    ])
+    for (const col of "product_id currency status strategy tactics start_date end_date note available_date_override".split(
+      " ",
+    ))
       expect(where).toContain(`${col} IS NULL`);
 
-    const sw = buildCommitStatements(
-      makeInput({
-        operations: [{ kind: "switch_product", toProductId: "prod-b", pnlCents: 5000 }],
-        fromProduct: { id: "prod-a", name: "A" },
-        toProduct: { id: "prod-b", name: "B" },
-        commitNote: "rebalance",
-      }),
-    );
+    const build = (over: Partial<BuildCommitInput>) => buildCommitStatements(makeInput(over));
+    const sw = build({
+      operations: [{ kind: "switch_product", toProductId: "prod-b", pnlCents: 5000 }],
+      fromProduct: { id: "prod-a", name: "A" },
+      toProduct: { id: "prod-b", name: "B" },
+      commitNote: "rebalance",
+    });
     expect(sw).toHaveLength(3);
     expect(sw[1]?.params).toContain("withdraw");
     expect(sw[2]?.params).toContain("invest");
 
     expect(
-      buildCommitStatements(
-        makeInput({
-          operations: [{ kind: "switch_product", toProductId: null }],
-          fromProduct: { id: "prod-a", name: "A" },
-        }),
-      ),
+      build({
+        operations: [{ kind: "switch_product", toProductId: null }],
+        fromProduct: { id: "prod-a", name: "A" },
+      }),
     ).toHaveLength(2);
     expect(
-      buildCommitStatements(
-        makeInput({
-          expected: { ...expected, productId: null },
-          operations: [{ kind: "switch_product", toProductId: "prod-b" }],
-          toProduct: { id: "prod-b", name: "B" },
-        }),
-      ),
+      build({
+        expected: { ...expected, productId: null },
+        operations: [{ kind: "switch_product", toProductId: "prod-b" }],
+        toProduct: { id: "prod-b", name: "B" },
+      }),
     ).toHaveLength(2);
     expect(
-      buildCommitStatements(
-        makeInput({
-          operations: [{ kind: "swap_unit_code", targetUnitId: "unit-b" }],
-          swapTarget: { id: "unit-b", unitCode: "CU01-002", productId: "prod-b", productName: "B" },
-        }),
-      ),
+      build({
+        operations: [{ kind: "swap_unit_code", targetUnitId: "unit-b" }],
+        swapTarget: { id: "unit-b", unitCode: "CU01-002", productId: "prod-b", productName: "B" },
+      }),
     ).toHaveLength(4);
     expect(
-      buildCommitStatements(
-        makeInput({ operations: [{ kind: "set_available_date", availableDate: "2026-09-01" }] }),
-      )[0]?.params,
+      build({ operations: [{ kind: "set_available_date", availableDate: "2026-09-01" }] })[0]
+        ?.params,
     ).toContain("2026-09-01");
     expect(
-      buildCommitStatements(
-        makeInput({
-          expected: { ...expected, availableDateOverride: "2026-09-01" },
-          operations: [{ kind: "set_available_date", availableDate: null }],
-        }),
-      ),
+      build({
+        expected: { ...expected, availableDateOverride: "2026-09-01" },
+        operations: [{ kind: "set_available_date", availableDate: null }],
+      }),
     ).toHaveLength(2);
-    const noteOnly = buildCommitStatements(makeInput({ commitNote: "audit check" }));
+    const noteOnly = build({ commitNote: "audit check" });
     expect(noteOnly).toHaveLength(2);
     expect(noteOnly[1]?.params).toContain("adjust");
   });

@@ -316,46 +316,28 @@ describe("import-parse, year-import & financial-service wire", () => {
       false,
       false,
     ]);
-    expect(validateImportEnvelope(2026, [], parseOk, yr)).toMatchObject({
-      ok: false,
-      reason: "invalid_rows",
-    });
-    expect(validateImportEnvelope("2026", [{ year: 2026 }], parseOk, yr).ok).toBe(false);
-    expect(validateImportEnvelope(2026, [{ year: 2025 }], parseOk, yr)).toMatchObject({
-      ok: false,
-      reason: "year_mismatch",
-    });
-    expect(validateImportEnvelope(2026, null, parseOk, yr).ok).toBe(false);
-    expect(
-      validateImportEnvelope(
-        2026,
-        [{ year: 2026 }],
-        () => ({ ok: false as const, message: "bad" }),
-        yr,
-      ),
-    ).toMatchObject({ ok: false, reason: "row_invalid" });
+    for (const [args, want] of [
+      [[2026, [], parseOk, yr], { ok: false, reason: "invalid_rows" }],
+      [["2026", [{ year: 2026 }], parseOk, yr], { ok: false }],
+      [[2026, [{ year: 2025 }], parseOk, yr], { ok: false, reason: "year_mismatch" }],
+      [[2026, null, parseOk, yr], { ok: false }],
+      [
+        [2026, [{ year: 2026 }], () => ({ ok: false as const, message: "bad" }), yr],
+        { ok: false, reason: "row_invalid" },
+      ],
+      [[2026, Array.from({ length: 100 }, () => ({ year: 2026 })), parseOk, yr], { ok: true }],
+      [
+        [2026, Array.from({ length: MAX_IMPORT_ROWS + 1 }, () => ({ year: 2026 })), parseOk, yr],
+        { ok: false, reason: "excessive" },
+      ],
+    ] as const)
+      expect(validateImportEnvelope(args[0], args[1], args[2], args[3])).toMatchObject(want);
     expect(validateRowList({}, parseOk).ok).toBe(false);
     expect(validateRowList([1], () => ({ ok: false as const, message: "bad" }))).toMatchObject({
       ok: false,
       reason: "row_invalid",
     });
     expect(MAX_IMPORT_ROWS).toBe(20_000);
-    expect(
-      validateImportEnvelope(
-        2026,
-        Array.from({ length: 100 }, () => ({ year: 2026 })),
-        parseOk,
-        yr,
-      ).ok,
-    ).toBe(true);
-    expect(
-      validateImportEnvelope(
-        2026,
-        Array.from({ length: MAX_IMPORT_ROWS + 1 }, () => ({ year: 2026 })),
-        parseOk,
-        yr,
-      ),
-    ).toMatchObject({ ok: false, reason: "excessive" });
     expect(
       validateRowList(
         Array.from({ length: MAX_IMPORT_ROWS + 1 }, () => ({ year: 1 })),
@@ -405,24 +387,15 @@ describe("import-parse, year-import & financial-service wire", () => {
       }),
     ).toMatchObject({ id: "tr-1", outflow_amount_cents: 500 });
 
-    const yTx = buildYearReplaceStatements({
-      table: "transactions",
-      userId: "u1",
-      year: 2026,
-      chunks: ["[{}]"],
-      createdAt: 1,
-    });
-    expect(yTx[0]?.sql).toBe("DELETE FROM transactions WHERE user_id = ? AND year = ?");
-    expect(yTx[1]?.sql).toBe(transactionInsertFromJsonSql());
-    expect(
-      buildYearReplaceStatements({
-        table: "transfers",
-        userId: "u1",
-        year: 2026,
-        chunks: ["[{}]"],
-        createdAt: 1,
-      })[1]?.sql,
-    ).toBe(transferInsertFromJsonSql());
+    const yBase = { userId: "u1", year: 2026, chunks: ["[{}]"], createdAt: 1 };
+    const yTx = buildYearReplaceStatements({ table: "transactions", ...yBase });
+    expect(yTx.map((s) => s.sql)).toEqual([
+      "DELETE FROM transactions WHERE user_id = ? AND year = ?",
+      transactionInsertFromJsonSql(),
+    ]);
+    expect(buildYearReplaceStatements({ table: "transfers", ...yBase })[1]?.sql).toBe(
+      transferInsertFromJsonSql(),
+    );
     expect(
       buildUserReplaceStatements({ table: "transactions", userId: "u1", chunks: [], createdAt: 1 }),
     ).toHaveLength(1);

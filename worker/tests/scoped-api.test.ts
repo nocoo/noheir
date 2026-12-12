@@ -44,7 +44,24 @@ const patch = (p: string, b: unknown, t: string, ver: number, idem = crypto.rand
 const del = (p: string, t: string, ver: number, idem = crypto.randomUUID()) =>
   req(p, "DELETE", undefined, t, { "If-Match": `"${ver}"`, "Idempotency-Key": idem });
 const j = async (p: Promise<Response>) => (await p).json();
+const jd = async (p: Promise<Response>) => (await j(p)).data;
 const st = async (p: Promise<Response>) => (await p).status;
+const sc = (s: string) => s.split(" ");
+const cls = (accountName: string, type: string, over: Record<string, unknown> = {}) => ({
+  accountName,
+  type,
+  status: "active",
+  includeInNetWorth: true,
+  ...over,
+});
+const anc = (accountName: string, balanceCents: number, currency = "CNY", date = "2026-12-10") => ({
+  accountName,
+  currency,
+  date,
+  balanceCents,
+});
+const rw = (r: string) => [`${r}:read`, `${r}:write`];
+const rwd = (r: string) => [...rw(r), `${r}:delete`];
 
 async function key(scopes: string[], days = 90) {
   const res = await req("/api/api-keys", "POST", { label: "Test", scopes, expiresInDays: days });
@@ -254,17 +271,10 @@ describe("typed finance resources, reports, units & replacements", () => {
   });
 
   test("analyses: isolated revision, provenance, externalId receipts, immutable externalId & evidence scoping", async () => {
-    const k = await key([
-      "analyses:read",
-      "analyses:write",
-      "analyses:delete",
-      "financial-preferences:read",
-      "transactions:read",
-      "transactions:write",
-    ]);
+    const k = await key([...rwd("analyses"), "financial-preferences:read", ...rw("transactions")]);
     const wOnly = await key(["analyses:write"]);
     const r = { ...baseReport, externalId: "oct-2026", author: "External", model: "Label" };
-    const created = (await j(post("/api/v1/analyses", r, k.token, "rep-1"))).data;
+    const created = await jd(post("/api/v1/analyses", r, k.token, "rep-1"));
     expect((await j(get("/api/v1/financial-preferences", k.token))).meta.dataRevision).toBe(0);
     const list = await j(
       get(
@@ -280,16 +290,19 @@ describe("typed finance resources, reports, units & replacements", () => {
     ).toBe(400);
 
     const aPath = `/api/v1/analyses/${created.id}`;
-    expect((await j(post("/api/v1/analyses", r, k.token, "rep-2"))).data).toEqual(created);
-    expect(await st(patch(aPath, { title: "After" }, k.token, 1))).toBe(200);
-    expect(await st(patch(aPath, { periodEnd: "2026-09-01" }, k.token, 2))).toBe(400);
-    expect(await st(patch(aPath, { externalId: "new" }, k.token, 2))).toBe(400);
+    expect(await jd(post("/api/v1/analyses", r, k.token, "rep-2"))).toEqual(created);
+    for (const [body, code] of [
+      [{ title: "After" }, 200],
+      [{ periodEnd: "2026-09-01" }, 400],
+      [{ externalId: "new" }, 400],
+    ] as const)
+      expect(await st(patch(aPath, body, k.token, code === 200 ? 1 : 2))).toBe(code);
     expect(await st(del(aPath, k.token, 2))).toBe(200);
     expect(await st(post("/api/v1/analyses", { ...r, title: "Diff" }, k.token))).toBe(409);
-    expect((await j(post("/api/v1/analyses", r, k.token, "rep-3"))).data).toEqual(created);
+    expect(await jd(post("/api/v1/analyses", r, k.token, "rep-3"))).toEqual(created);
     expect(sqlite.prepare("SELECT count(*) n FROM analyses").get()).toEqual({ n: 0 });
 
-    const txRow = (await j(post("/api/v1/transactions", tx, k.token))).data;
+    const txRow = await jd(post("/api/v1/transactions", tx, k.token));
     const ev = [{ resource: "transactions", ids: [txRow.id], dataRevision: 0 }];
     expect(await st(post("/api/v1/analyses", { ...baseReport, evidence: ev }, wOnly.token))).toBe(
       403,
@@ -306,9 +319,9 @@ describe("typed finance resources, reports, units & replacements", () => {
         ),
       ),
     ).toBe(404);
-    const withEv = (
-      await j(post("/api/v1/analyses", { ...baseReport, externalId: null, evidence: ev }, k.token))
-    ).data;
+    const withEv = await jd(
+      post("/api/v1/analyses", { ...baseReport, externalId: null, evidence: ev }, k.token),
+    );
     expect(
       await st(patch(`/api/v1/analyses/${withEv.id}`, { externalId: "attach" }, k.token, 1)),
     ).toBe(400);
@@ -324,44 +337,38 @@ describe("typed finance resources, reports, units & replacements", () => {
 
   test("units: creation logs, machine patch guards, no-op commit reject & swap race CAS", async () => {
     const k = await key([
-      "products:read",
-      "products:write",
-      "units:read",
-      "units:write",
+      ...rw("products"),
+      ...rw("units"),
       "units:commit",
       "contribution-logs:read",
     ]);
-    const prod = (await j(post("/api/v1/products", { name: "Fund", currency: "CNY" }, k.token)))
-      .data;
-    const est = (
-      await j(
-        post(
-          "/api/v1/units",
-          {
-            ...baseUnit,
-            status: "已成立",
-            productId: prod.id,
-            startDate: "2026-10-01",
-            endDate: "2027-10-01",
-          },
-          k.token,
-        ),
-      )
-    ).data;
-    expect((await j(get(`/api/v1/units/${est.id}`, k.token))).data.endDate).toBeNull();
-    const logs = (await j(get("/api/v1/contribution-logs", k.token))).data;
+    const prod = await jd(post("/api/v1/products", { name: "Fund", currency: "CNY" }, k.token));
+    const est = await jd(
+      post(
+        "/api/v1/units",
+        {
+          ...baseUnit,
+          status: "已成立",
+          productId: prod.id,
+          startDate: "2026-10-01",
+          endDate: "2027-10-01",
+        },
+        k.token,
+      ),
+    );
+    expect((await jd(get(`/api/v1/units/${est.id}`, k.token))).endDate).toBeNull();
+    const logs = await jd(get("/api/v1/contribution-logs", k.token));
     expect(logs).toHaveLength(1);
     expect(logs[0].operationDate).toBe("2026-10-01");
 
     for (const amountCents of [10000, 10001]) {
       const r = await patch(`/api/v1/units/${est.id}`, { amountCents }, k.token, 0);
-      expect(r.status).toBe(409);
-      expect((await r.json()).code).toBe("unit_commit_required");
+      expect([r.status, (await r.json()).code]).toEqual([409, "unit_commit_required"]);
     }
 
-    const a = (await j(post("/api/v1/units", { ...baseUnit, unitCode: "A" }, k.token))).data;
-    const b = (await j(post("/api/v1/units", { ...baseUnit, unitCode: "B" }, k.token))).data;
-    const pre = (await j(get(`/api/v1/units/${a.id}/preflight`, k.token))).data;
+    const a = await jd(post("/api/v1/units", { ...baseUnit, unitCode: "A" }, k.token));
+    const b = await jd(post("/api/v1/units", { ...baseUnit, unitCode: "B" }, k.token));
+    const pre = await jd(get(`/api/v1/units/${a.id}/preflight`, k.token));
     const commitA = (ops: unknown[], idem: string) =>
       st(
         post(
@@ -369,7 +376,9 @@ describe("typed finance resources, reports, units & replacements", () => {
           { expected: pre.expected, operations: ops },
           k.token,
           idem,
-          { "If-Match": '"1"' },
+          {
+            "If-Match": '"1"',
+          },
         ),
       );
     expect(await commitA([{ kind: "set_available_date", availableDate: null }], "noop")).toBe(400);
@@ -395,12 +404,7 @@ describe("typed finance resources, reports, units & replacements", () => {
   });
 
   test("ledger-replacements enforces scopes, preview digest, stale revision & >500 chunked rows", async () => {
-    const txOnly = await key([
-      "data:replace",
-      "transactions:read",
-      "transactions:write",
-      "transactions:delete",
-    ]);
+    const txOnly = await key(["data:replace", ...rwd("transactions")]);
     const payload = { year: 2026, transactions: [tx], expectedDataRevision: 0 };
     expect(
       await st(
@@ -429,15 +433,7 @@ describe("typed finance resources, reports, units & replacements", () => {
       ),
     ).toBe(412);
 
-    const both = await key([
-      "data:replace",
-      "transactions:read",
-      "transactions:write",
-      "transactions:delete",
-      "transfers:read",
-      "transfers:write",
-      "transfers:delete",
-    ]);
+    const both = await key(["data:replace", ...rwd("transactions"), ...rwd("transfers")]);
     expect((await j(get("/api/v1/instructions"))).limits.replacementRows).toBe(20_000);
     const rev = (await j(get("/api/v1/transactions?limit=1", both.token))).meta.dataRevision;
     const rows = Array.from({ length: 600 }, (_, i) => ({
@@ -461,7 +457,7 @@ describe("typed finance resources, reports, units & replacements", () => {
       ],
       expectedDataRevision: rev,
     };
-    const preview = (await j(post("/api/v1/ledger-replacements/preview", big, both.token))).data;
+    const preview = await jd(post("/api/v1/ledger-replacements/preview", big, both.token));
     expect(preview.inserted).toEqual({ transactions: 600, transfers: 1 });
     const committed = await post(
       "/api/v1/ledger-replacements",
@@ -469,8 +465,7 @@ describe("typed finance resources, reports, units & replacements", () => {
       both.token,
       "rep-600",
     );
-    expect(committed.status).toBe(200);
-    expect((await committed.json()).data.affected).toBe(601);
+    expect([committed.status, (await committed.json()).data.affected]).toEqual([200, 601]);
     expect(sqlite.prepare("SELECT count(*) n FROM transactions").get()).toEqual({ n: 600 });
     expect(sqlite.prepare("SELECT count(*) n FROM transfers").get()).toEqual({ n: 1 });
   });
@@ -490,24 +485,12 @@ describe("hardening, OpenAPI, rate limits, metadata, audit & legacy timestamps",
     expect(paramNames("/api/v1/analyses/{id}", "patch")).toEqual(
       expect.arrayContaining(["id", "If-Match", "Idempotency-Key"]),
     );
-    expect(paramNames("/api/v1/balance-anchors", "get")).toEqual([
-      "account",
-      "currency",
-      "cursor",
-      "endDate",
-      "limit",
-      "startDate",
-      "total",
-    ]);
-    expect(paramNames("/api/v1/account-classifications", "get")).toEqual([
-      "account",
-      "cursor",
-      "includeInNetWorth",
-      "limit",
-      "status",
-      "total",
-      "type",
-    ]);
+    expect(paramNames("/api/v1/balance-anchors", "get")).toEqual(
+      sc("account currency cursor endDate limit startDate total"),
+    );
+    expect(paramNames("/api/v1/account-classifications", "get")).toEqual(
+      sc("account cursor includeInNetWorth limit status total type"),
+    );
     const documented = Object.entries(spec.paths)
       .flatMap(([p, ms]) => Object.keys(ms as object).map((m) => `${m.toUpperCase()} ${p}`))
       .sort();
@@ -520,12 +503,7 @@ describe("hardening, OpenAPI, rate limits, metadata, audit & legacy timestamps",
     ].sort();
     expect(documented).toEqual(actual);
 
-    const k = await key([
-      "transactions:read",
-      "analyses:read",
-      "units:read",
-      "recurring-expenses:read",
-    ]);
+    const k = await key(sc("transactions:read analyses:read units:read recurring-expenses:read"));
     for (const [path, method, allow] of [
       ["/me", "POST", "GET"],
       ["/units/id/commit", "GET", "POST"],
@@ -583,13 +561,10 @@ describe("hardening, OpenAPI, rate limits, metadata, audit & legacy timestamps",
 
   test("rate limits, metadata independent facets & audit cursor pagination beyond 500 events", async () => {
     const k1 = await key([
-      "transactions:read",
-      "transactions:write",
+      ...rw("transactions"),
       "transfers:read",
-      "account-classifications:read",
-      "account-classifications:write",
-      "balance-anchors:read",
-      "balance-anchors:write",
+      ...rw("account-classifications"),
+      ...rw("balance-anchors"),
     ]);
     const ins = sqlite.prepare(
       "INSERT INTO transactions(id,user_id,date,year,month,day,type,primary_category,secondary_category,tertiary_category,amount_cents,account,currency,tags) VALUES(?,'owner','2026-01-01',2026,1,1,'expense','Food','Dining','Meals',100,?,'CNY',?)",
@@ -691,8 +666,7 @@ describe("hardening, OpenAPI, rate limits, metadata, audit & legacy timestamps",
       INSERT INTO capital_units(id,user_id,unit_code,amount_cents,currency,status,version,product_id,created_at,updated_at) VALUES('${uid}','owner','LEG1',100000,'CNY','已成立',1,'${pid}','${legacyIso}','${legacyIso}');
     `);
     const k = await key([
-      "products:read",
-      "products:write",
+      ...rw("products"),
       "units:read",
       "units:commit",
       "contribution-logs:read",
@@ -783,83 +757,38 @@ describe("hardening, OpenAPI, rate limits, metadata, audit & legacy timestamps",
 describe("account management, bidirectional balances, reconcile & balance sheet", () => {
   test("filters, batch upserts, bidirectional balances, reconcile & per-currency balance sheet", async () => {
     const k = await key([
-      "transactions:read",
-      "transactions:write",
-      "transfers:read",
-      "transfers:write",
-      "account-classifications:read",
-      "account-classifications:write",
-      "balance-anchors:read",
-      "balance-anchors:write",
+      ...rw("transactions"),
+      ...rw("transfers"),
+      ...rw("account-classifications"),
+      ...rw("balance-anchors"),
     ]);
-    const anchorOnly = await key([
-      "transactions:read",
-      "transfers:read",
-      "balance-anchors:read",
-      "balance-anchors:write",
-    ]);
+    const anchorOnly = await key(["transactions:read", "transfers:read", ...rw("balance-anchors")]);
 
-    const b1 = await j(
+    const b1 = await jd(
       post(
         "/api/v1/account-classifications/batch",
         {
           items: [
-            {
-              accountName: "BankMain",
-              type: "debit",
-              status: "active",
-              includeInNetWorth: true,
-              isUnitMirrored: false,
-              note: "主卡",
-            },
-            {
-              accountName: "CreditOwed",
-              type: "credit",
-              status: "active",
-              includeInNetWorth: true,
-            },
-            {
-              accountName: "CreditOverpaid",
-              type: "credit",
-              status: "active",
-              includeInNetWorth: true,
-            },
-            {
-              accountName: "FundAccount",
-              type: "financial",
-              status: "active",
-              includeInNetWorth: true,
-              isUnitMirrored: true,
-            },
-            {
-              accountName: "UnvestedRSU",
-              type: "financial",
-              status: "active",
-              includeInNetWorth: false,
-              note: "未归属",
-            },
-            {
-              accountName: "ArchivedBank",
-              type: "debit",
-              status: "archived",
-              includeInNetWorth: true,
-            },
+            cls("BankMain", "debit", { isUnitMirrored: false, note: "主卡" }),
+            cls("CreditOwed", "credit"),
+            cls("CreditOverpaid", "credit"),
+            cls("FundAccount", "financial", { isUnitMirrored: true }),
+            cls("UnvestedRSU", "financial", { includeInNetWorth: false, note: "未归属" }),
+            cls("ArchivedBank", "debit", { status: "archived" }),
           ],
         },
         k.token,
       ),
     );
-    expect(b1.data).toMatchObject({ created: 6, updated: 0 });
+    expect(b1).toMatchObject({ created: 6, updated: 0 });
     expect(
-      (
-        await j(
-          post(
-            "/api/v1/account-classifications/batch",
-            { items: [{ accountName: "BankMain", type: "debit", note: "updated" }] },
-            k.token,
-          ),
-        )
-      ).data,
+      await jd(
+        post(
+          "/api/v1/account-classifications/batch",
+          { items: [{ accountName: "BankMain", type: "debit", note: "updated" }] },
+          k.token,
+        ),
+      ),
     ).toMatchObject({ created: 0, updated: 1 });
     expect(
       await st(
@@ -876,12 +805,12 @@ describe("account management, bidirectional balances, reconcile & balance sheet"
       ),
     ).toBe(400);
     expect(
-      (await j(get("/api/v1/account-classifications?status=archived", k.token))).data.map(
+      (await jd(get("/api/v1/account-classifications?status=archived", k.token))).map(
         (r: { accountName: string }) => r.accountName,
       ),
     ).toEqual(["ArchivedBank"]);
     expect(
-      (await j(get("/api/v1/account-classifications?includeInNetWorth=false", k.token))).data,
+      await jd(get("/api/v1/account-classifications?includeInNetWorth=false", k.token)),
     ).toHaveLength(1);
     expect(await st(get("/api/v1/account-classifications?currency=CNY", k.token))).toBe(400);
 
@@ -889,45 +818,23 @@ describe("account management, bidirectional balances, reconcile & balance sheet"
       "/api/v1/balance-anchors/batch",
       {
         items: [
-          { accountName: "BankMain", currency: "CNY", date: "2026-12-10", balanceCents: 500_000 },
-          { accountName: "CreditOwed", currency: "CNY", date: "2026-12-10", balanceCents: -80_000 },
-          {
-            accountName: "CreditOverpaid",
-            currency: "CNY",
-            date: "2026-12-10",
-            balanceCents: 10_000,
-          },
-          {
-            accountName: "FundAccount",
-            currency: "CNY",
-            date: "2026-12-10",
-            balanceCents: 300_000,
-          },
-          {
-            accountName: "ArchivedBank",
-            currency: "CNY",
-            date: "2026-12-10",
-            balanceCents: 999_000,
-          },
-          {
-            accountName: "UnvestedRSU",
-            currency: "USD",
-            date: "2026-12-10",
-            balanceCents: 23_800_000,
-          },
+          anc("BankMain", 500_000),
+          anc("CreditOwed", -80_000),
+          anc("CreditOverpaid", 10_000),
+          anc("FundAccount", 300_000),
+          anc("ArchivedBank", 999_000),
+          anc("UnvestedRSU", 23_800_000, "USD"),
         ],
       },
       k.token,
     );
     expect(
-      (
-        await j(
-          get(
-            "/api/v1/balance-anchors?account=UnvestedRSU&currency=USD&startDate=2026-12-01&endDate=2026-12-15",
-            k.token,
-          ),
-        )
-      ).data,
+      await jd(
+        get(
+          "/api/v1/balance-anchors?account=UnvestedRSU&currency=USD&startDate=2026-12-01&endDate=2026-12-15",
+          k.token,
+        ),
+      ),
     ).toHaveLength(1);
     expect(await st(get("/api/v1/balance-anchors?tag=foo", k.token))).toBe(400);
 
@@ -960,32 +867,35 @@ describe("account management, bidirectional balances, reconcile & balance sheet"
       },
       k.token,
     );
-    const bal = async (q: string) => (await j(get(`/api/v1/accounts/balances?${q}`, k.token))).data;
-    expect((await bal("asOf=2026-12-10&account=BankMain"))[0]).toMatchObject({
-      reconstructedBalanceCents: 500_000,
-      direction: "exact",
-    });
-    expect((await bal("asOf=2026-12-11&account=BankMain"))[0]).toMatchObject({
-      reconstructedBalanceCents: 550_000,
-      direction: "forward",
-    });
-    expect((await bal("asOf=2026-12-09&account=BankMain"))[0]).toMatchObject({
-      reconstructedBalanceCents: 510_000,
-      direction: "backward",
-    });
-    expect((await bal("asOf=2026-12-10&account=UnknownAcct"))[0]).toMatchObject({
-      reconstructedBalanceCents: null,
-      status: "unknown",
-    });
+    const bal = (q: string) => jd(get(`/api/v1/accounts/balances?${q}`, k.token));
+    for (const [q, expectedObj] of [
+      [
+        "asOf=2026-12-10&account=BankMain",
+        { reconstructedBalanceCents: 500_000, direction: "exact" },
+      ],
+      [
+        "asOf=2026-12-11&account=BankMain",
+        { reconstructedBalanceCents: 550_000, direction: "forward" },
+      ],
+      [
+        "asOf=2026-12-09&account=BankMain",
+        { reconstructedBalanceCents: 510_000, direction: "backward" },
+      ],
+      [
+        "asOf=2026-12-10&account=UnknownAcct",
+        { reconstructedBalanceCents: null, status: "unknown" },
+      ],
+    ] as const)
+      expect((await bal(q))[0]).toMatchObject(expectedObj);
     expect(
       (await bal("asOf=2026-12-10&includeArchived=true")).some(
         (r: { account: string }) => r.account === "ArchivedBank",
       ),
     ).toBe(true);
 
-    const bs = await j(get("/api/v1/summaries/balance-sheet?asOf=2026-12-10", k.token));
-    const cny = bs.data.find((d: { currency: string }) => d.currency === "CNY");
-    const usd = bs.data.find((d: { currency: string }) => d.currency === "USD");
+    const bs = await jd(get("/api/v1/summaries/balance-sheet?asOf=2026-12-10", k.token));
+    const cny = bs.find((d: { currency: string }) => d.currency === "CNY");
+    const usd = bs.find((d: { currency: string }) => d.currency === "USD");
     expect(cny).toMatchObject({
       totalAssetsCents: 810_000,
       totalLiabilitiesCents: 80_000,
@@ -1014,23 +924,20 @@ describe("account management, bidirectional balances, reconcile & balance sheet"
         { accountName: "Wallet", currency: "CNY", mode: "adjust_and_anchor", ...over },
         tok,
       );
-    expect((await j(rec({ date: "2026-12-01", actualBalanceCents: 100_000 }))).data).toMatchObject({
+    expect(await jd(rec({ date: "2026-12-01", actualBalanceCents: 100_000 }))).toMatchObject({
       transactionId: null,
       deltaCents: null,
     });
     expect(
       await st(rec({ date: "2026-12-05", actualBalanceCents: 105_000 }, anchorOnly.token)),
     ).toBe(403);
-    const gain = (
-      await j(rec({ date: "2026-12-05", actualBalanceCents: 105_000, note: "利息补差" }))
-    ).data;
-    expect(
-      sqlite
-        .prepare(
-          "SELECT type,primary_category,secondary_category,tertiary_category,amount_cents,note FROM transactions WHERE id=?",
-        )
-        .get(gain.transactionId),
-    ).toEqual({
+    const txSel = sqlite.prepare(
+      "SELECT type,primary_category,secondary_category,tertiary_category,amount_cents,note FROM transactions WHERE id=?",
+    );
+    const gain = await jd(
+      rec({ date: "2026-12-05", actualBalanceCents: 105_000, note: "利息补差" }),
+    );
+    expect(txSel.get(gain.transactionId)).toEqual({
       type: "income",
       primary_category: "余额调整",
       secondary_category: "投资收入",
@@ -1038,14 +945,8 @@ describe("account management, bidirectional balances, reconcile & balance sheet"
       amount_cents: 5_000,
       note: "利息补差",
     });
-    const loss = (await j(rec({ date: "2026-12-10", actualBalanceCents: 102_000 }))).data;
-    expect(
-      sqlite
-        .prepare(
-          "SELECT type,primary_category,secondary_category,tertiary_category,amount_cents FROM transactions WHERE id=?",
-        )
-        .get(loss.transactionId),
-    ).toEqual({
+    const loss = await jd(rec({ date: "2026-12-10", actualBalanceCents: 102_000 }));
+    expect(txSel.get(loss.transactionId)).toMatchObject({
       type: "expense",
       primary_category: "余额调整",
       secondary_category: "系统支出",
@@ -1055,61 +956,47 @@ describe("account management, bidirectional balances, reconcile & balance sheet"
     const beforeCount = (
       sqlite.prepare("SELECT count(*) n FROM transactions").get() as { n: number }
     ).n;
-    const ancRes = await j(
-      rec(
-        { date: "2026-12-10", actualBalanceCents: 108_000, mode: "anchor_only" },
-        anchorOnly.token,
+    expect(
+      await jd(
+        rec(
+          { date: "2026-12-10", actualBalanceCents: 108_000, mode: "anchor_only" },
+          anchorOnly.token,
+        ),
       ),
-    );
-    expect(ancRes.data).toMatchObject({
-      transactionId: null,
-      reconstructedBalanceCents: 102_000,
-      deltaCents: 6_000,
-    });
+    ).toMatchObject({ transactionId: null, reconstructedBalanceCents: 102_000, deltaCents: 6_000 });
     expect(sqlite.prepare("SELECT count(*) n FROM transactions").get()).toEqual({ n: beforeCount });
   });
 
   test("key pause/resume kill switch, human audit viewer, full-site summaries & data export", async () => {
     const k = await key([
-      "transactions:read",
-      "transactions:write",
-      "transfers:read",
-      "transfers:write",
-      "products:read",
-      "products:write",
-      "units:read",
-      "units:write",
-      "contribution-logs:read",
-      "account-classifications:read",
-      "balance-anchors:read",
-      "financial-preferences:read",
-      "data:export",
+      ...rw("transactions"),
+      ...rw("transfers"),
+      ...rw("products"),
+      ...rw("units"),
+      ...sc(
+        "contribution-logs:read account-classifications:read balance-anchors:read financial-preferences:read data:export",
+      ),
     ]);
 
     expect(await st(req(`/api/api-keys/${k.id}/pause`, "POST"))).toBe(200);
     const pausedRes = await get("/api/v1/me", k.token);
-    expect(pausedRes.status).toBe(403);
-    expect((await pausedRes.json()).code).toBe("key_paused");
-    expect((await j(get("/api/api-keys"))).data[0].pausedAt).toBeTruthy();
+    expect([pausedRes.status, (await pausedRes.json()).code]).toEqual([403, "key_paused"]);
+    expect((await jd(get("/api/api-keys")))[0].pausedAt).toBeTruthy();
 
     expect(await st(req(`/api/api-keys/${k.id}/resume`, "POST"))).toBe(200);
     expect(await st(get("/api/v1/me", k.token))).toBe(200);
     expect(await st(req("/api/api-keys/missing/pause", "POST"))).toBe(404);
 
-    const p = (
-      await j(
-        post("/api/v1/products", { name: "Cash+", currency: "CNY", lockPeriodDays: 30 }, k.token),
-      )
-    ).data;
-    const u = (
-      await j(
-        post(
-          "/api/v1/units",
-          { ...baseUnit, status: "已成立", productId: p.id, startDate: "2026-06-01" },
-          k.token,
-        ),
-      )
-    ).data;
+    const p = await jd(
+      post("/api/v1/products", { name: "Cash+", currency: "CNY", lockPeriodDays: 30 }, k.token),
+    );
+    const u = await jd(
+      post(
+        "/api/v1/units",
+        { ...baseUnit, status: "已成立", productId: p.id, startDate: "2026-06-01" },
+        k.token,
+      ),
+    );
     await post(
       "/api/v1/transactions/batch",
       {
@@ -1137,50 +1024,36 @@ describe("account management, bidirectional balances, reconcile & balance sheet"
       k.token,
     );
 
-    expect((await j(get("/api/v1/summaries/yearly?year=2026", k.token))).data.totals.income).toBe(
-      100_000,
-    );
+    const gd = (path: string) => jd(get(path, k.token));
+    expect((await gd("/api/v1/summaries/yearly?year=2026")).totals.income).toBe(100_000);
+    expect((await gd("/api/v1/summaries/categories?year=2026&month=6")).categories).toHaveLength(2);
+    expect((await gd("/api/v1/summaries/accounts?year=2026")).accounts.length).toBeGreaterThan(0);
     expect(
-      (await j(get("/api/v1/summaries/categories?year=2026&month=6", k.token))).data.categories,
-    ).toHaveLength(2);
-    expect(
-      (await j(get("/api/v1/summaries/accounts?year=2026", k.token))).data.accounts.length,
+      (await gd("/api/v1/summaries/flow?year=2026")).account_to_category.length,
     ).toBeGreaterThan(0);
-    expect(
-      (await j(get("/api/v1/summaries/flow?year=2026", k.token))).data.account_to_category.length,
-    ).toBeGreaterThan(0);
-    expect(
-      (await j(get("/api/v1/summaries/financial-health?year=2026", k.token))).data.maxScore,
-    ).toBe(100);
-    const liq = (await j(get("/api/v1/summaries/liquidity?currency=CNY", k.token))).data;
-    expect(liq.summary.total_count).toBe(1);
-    expect(liq.upcoming).toHaveLength(1);
-    const qual = (await j(get("/api/v1/summaries/quality?year=2026", k.token))).data;
+    expect((await gd("/api/v1/summaries/financial-health?year=2026")).maxScore).toBe(100);
+    const liq = await gd("/api/v1/summaries/liquidity?currency=CNY");
+    expect([liq.summary.total_count, liq.upcoming.length]).toEqual([1, 1]);
+    const qual = await gd("/api/v1/summaries/quality?year=2026");
     expect(qual).toMatchObject({
       transactionCount: 2,
       zeroAmountCount: 1,
       missingSecondaryCount: 1,
     });
     expect(qual.unmappedTertiaryCategories).toContain("Lunch");
-    expect(
-      (await j(get(`/api/v1/summaries/contribution-logs?unitId=${u.id}`, k.token))).data.logCount,
-    ).toBe(1);
+    expect((await gd(`/api/v1/summaries/contribution-logs?unitId=${u.id}`)).logCount).toBe(1);
 
-    const exp = (await j(get("/api/v1/data/export", k.token))).data;
-    expect(exp.transactions).toHaveLength(2);
-    expect(exp.products).toHaveLength(1);
-    expect(exp.units).toHaveLength(1);
+    const exp = await gd("/api/v1/data/export");
+    expect([exp.transactions.length, exp.products.length, exp.units.length]).toEqual([2, 1, 1]);
     expect(exp).not.toHaveProperty("apiKeys");
     expect(await st(get("/api/v1/data/export", (await key(["transactions:read"])).token))).toBe(
       403,
     );
 
-    const auditAll = await j(
-      get(`/api/audit-events?actorKind=apiKey&keyId=${k.id}&resource=products`),
-    );
-    expect(auditAll.data.length).toBeGreaterThan(0);
+    expect(
+      (await jd(get(`/api/audit-events?actorKind=apiKey&keyId=${k.id}&resource=products`))).length,
+    ).toBeGreaterThan(0);
     expect(await st(req("/api/audit-events", "GET", undefined, k.token))).toBe(401);
-
     await req(`/api/api-keys/${k.id}`, "DELETE");
     expect(await st(req(`/api/api-keys/${k.id}/pause`, "POST"))).toBe(409);
   });
