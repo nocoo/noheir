@@ -110,3 +110,54 @@ export const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 export const isNavItemActive = (pathname: string, href: string): boolean =>
   href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+
+export interface BreadcrumbItem {
+  label: string;
+  href?: string;
+}
+
+export interface ExtraRouteMeta {
+  href: string;
+  label: string;
+  parent?: { label: string; href?: string };
+}
+
+export const EXTRA_ROUTE_META: readonly ExtraRouteMeta[] = [
+  {
+    href: "/category-settings",
+    label: "收支分类",
+    parent: { label: "财务假设", href: "/settings" },
+  },
+  { href: "/balance-anchors", label: "余额校准", parent: { label: "账户总览", href: "/account" } },
+  { href: "/quality", label: "数据质量", parent: { label: "数据管理", href: "/manage" } },
+  { href: "/terms", label: "服务条款", parent: { label: "系统" } },
+  { href: "/privacy", label: "隐私政策", parent: { label: "系统" } },
+];
+
+export function buildBreadcrumbsForPath(
+  pathname: string,
+  dynamicLeafLabel?: string | null,
+): BreadcrumbItem[] {
+  if (pathname === "/") return [{ label: "首页" }];
+  const extra = EXTRA_ROUTE_META.find((r) => r.href === pathname);
+  if (extra) {
+    return [
+      { label: "首页", href: "/" },
+      ...(extra.parent ? [extra.parent] : []),
+      { label: extra.label },
+    ];
+  }
+  const navItem = ALL_NAV_ITEMS.find(
+    (item) => item.href !== "/" && isNavItemActive(pathname, item.href),
+  );
+  if (!navItem) return [{ label: "首页", href: "/" }];
+  const group = NAV_GROUPS.find((g) => g.items.some((i) => i.href === navItem.href));
+  const isSubRoute = pathname !== navItem.href;
+  return [
+    { label: "首页", href: "/" },
+    ...(group && group.label !== navItem.label ? [{ label: group.label }] : []),
+    ...(isSubRoute
+      ? [{ label: navItem.label, href: navItem.href }, { label: dynamicLeafLabel || "详情" }]
+      : [{ label: navItem.label }]),
+  ];
+}

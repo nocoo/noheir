@@ -17,7 +17,12 @@ import {
   formatOperationDate,
   getLocalDateString,
 } from "@/lib/local-date";
-import { FEATURE_PLAN_CALENDAR, isNavItemActive, NAV_GROUPS } from "@/lib/navigation";
+import {
+  buildBreadcrumbsForPath,
+  FEATURE_PLAN_CALENDAR,
+  isNavItemActive,
+  NAV_GROUPS,
+} from "@/lib/navigation";
 import {
   CHART_COLORS,
   CHART_TOKENS,
@@ -131,6 +136,31 @@ describe("core utilities, theme bootstrap & WorkerDbClient", () => {
       diffCalendarDays("2026-04-15", "2026-04-11"),
     ]).toEqual(["2026-04-11", "2026-04-10", "", "2026-04-11 02:30", "not-a-date", 4]);
     expect(FEATURE_PLAN_CALENDAR && NAV_GROUPS.some((g) => g.label === "资金计划")).toBe(true);
+    expect([
+      buildBreadcrumbsForPath("/"),
+      buildBreadcrumbsForPath("/analyses"),
+      buildBreadcrumbsForPath("/analyses/r1", "九月复盘"),
+      buildBreadcrumbsForPath("/analyses/r1"),
+      buildBreadcrumbsForPath("/terms"),
+      buildBreadcrumbsForPath("/unknown-xyz"),
+    ]).toEqual([
+      [{ label: "首页" }],
+      [{ label: "首页", href: "/" }, { label: "总览" }, { label: "分析报告" }],
+      [
+        { label: "首页", href: "/" },
+        { label: "总览" },
+        { label: "分析报告", href: "/analyses" },
+        { label: "九月复盘" },
+      ],
+      [
+        { label: "首页", href: "/" },
+        { label: "总览" },
+        { label: "分析报告", href: "/analyses" },
+        { label: "详情" },
+      ],
+      [{ label: "首页", href: "/" }, { label: "系统" }, { label: "服务条款" }],
+      [{ label: "首页", href: "/" }],
+    ]);
     expect([
       isNavItemActive("/", "/"),
       isNavItemActive("/funds", "/"),

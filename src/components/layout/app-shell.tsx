@@ -33,6 +33,7 @@ import {
   Outlet,
   useLoaderData,
   useLocation,
+  useMatches,
   useNavigate,
   useNavigation,
   useRevalidator,
@@ -40,7 +41,7 @@ import {
 } from "react-router";
 import { DashboardSkeleton } from "@/components/shared/page-skeleton";
 import { ModalClose } from "@/components/shared/ui-primitives";
-import { ALL_NAV_ITEMS, isNavItemActive, NAV_GROUPS } from "@/lib/navigation";
+import { buildBreadcrumbsForPath, EXTRA_ROUTE_META, NAV_GROUPS } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { GlobalYearSelector } from "./global-year-selector";
 import { EnvironmentSwitch, PersistedSidebarProvider, Sidebar, ThemeToggle } from "./sidebar";
@@ -64,14 +65,13 @@ function useIsMobile() {
   return mobile;
 }
 
-function buildBreadcrumbs(pathname: string): { label: string; href?: string }[] {
-  const navItem = ALL_NAV_ITEMS.find((item) => isNavItemActive(pathname, item.href));
-  if (!navItem || navItem.href === "/") return [];
-  const group = NAV_GROUPS.find((g) => g.items.some((i) => i.href === navItem.href));
-  return [
-    ...(group && group.label !== navItem.label ? [{ label: group.label }] : []),
-    { label: navItem.label },
-  ];
+function extractDynamicTitle(matches: ReturnType<typeof useMatches>): string | null {
+  for (let i = matches.length - 1; i >= 0; i--) {
+    const data = matches[i]?.loaderData as Record<string, unknown> | null | undefined;
+    const report = data?.report as { title?: unknown } | undefined;
+    if (typeof report?.title === "string" && report.title.trim()) return report.title.trim();
+  }
+  return null;
 }
 
 export function RootLayout() {
@@ -107,13 +107,32 @@ export function RootLayout() {
                       navigate(item.href);
                     }}
                   >
-                    <item.icon className="mr-2 size-4" />
+                    <item.icon className="mr-2 size-basalt-icon" />
                     {item.label}
                   </CommandItem>
                 ))}
               </CommandGroup>
             </div>
           ))}
+          {EXTRA_ROUTE_META.length > 0 && (
+            <div>
+              <CommandSeparator />
+              <CommandGroup heading="其他页面">
+                {EXTRA_ROUTE_META.map((item) => (
+                  <CommandItem
+                    key={item.href}
+                    value={`${item.parent?.label ?? ""} ${item.label}`}
+                    onSelect={() => {
+                      setOpen(false);
+                      navigate(item.href);
+                    }}
+                  >
+                    {item.label}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </div>
+          )}
         </CommandList>
         <ModalClose />
       </BasaltCommandPalette>
@@ -183,9 +202,11 @@ function AppShellInner() {
   const menuButton = useRef<HTMLButtonElement>(null);
   const drawerId = useId();
   const { pathname } = useLocation();
+  const matches = useMatches();
   const navigation = useNavigation();
   const revalidator = useRevalidator();
   const isBusy = navigation.state !== "idle" || revalidator.state !== "idle";
+  const dynamicTitle = extractDynamicTitle(matches);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: close drawer when route changes
   useEffect(() => setMobileOpen(false), [pathname]);
@@ -194,8 +215,8 @@ function AppShellInner() {
   }, [isMobile]);
 
   const breadcrumbs = useMemo(
-    () => [{ label: "首页", href: "/" }, ...buildBreadcrumbs(pathname)],
-    [pathname],
+    () => buildBreadcrumbsForPath(pathname, dynamicTitle),
+    [pathname, dynamicTitle],
   );
 
   return (
