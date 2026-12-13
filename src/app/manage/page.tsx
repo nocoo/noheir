@@ -73,6 +73,11 @@ export default function ManagePage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<"idle" | "export" | "import">("idle");
   const [clearOpen, setClearOpen] = useState(false);
+  const [pendingRestore, setPendingRestore] = useState<{
+    fileName: string;
+    transactions: unknown[];
+    transfers: unknown[];
+  } | null>(null);
   const { isPending, run } = useRunAction(() => revalidator.revalidate());
   const [expandedYears, setExpandedYears] = useState<Set<number>>(() => new Set());
 
@@ -110,22 +115,35 @@ export default function ManagePage() {
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setBusy("import");
     try {
       const data = JSON.parse(await file.text()) as Record<string, unknown>;
-      const res = await restoreBackup({
+      setPendingRestore({
+        fileName: file.name,
         transactions: Array.isArray(data.transactions) ? data.transactions : [],
         transfers: Array.isArray(data.transfers) ? data.transfers : [],
       });
-      if (res.success) {
-        toast.success(`导入完成: ${res.data.transactions}条交易, ${res.data.transfers}条转账`);
-        revalidator.revalidate();
-      } else toast.danger(res.error);
     } catch {
       toast.danger("文件解析失败，请确保是有效的 JSON 备份文件");
     } finally {
-      setBusy("idle");
       if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
+  const handleConfirmRestore = async () => {
+    if (!pendingRestore) return;
+    setBusy("import");
+    try {
+      const res = await restoreBackup({
+        transactions: pendingRestore.transactions,
+        transfers: pendingRestore.transfers,
+      });
+      if (res.success) {
+        toast.success(`导入完成: ${res.data.transactions}条交易, ${res.data.transfers}条转账`);
+        setPendingRestore(null);
+        revalidator.revalidate();
+      } else toast.danger(res.error);
+    } finally {
+      setBusy("idle");
     }
   };
 
@@ -399,6 +417,18 @@ export default function ManagePage() {
           清除所有数据
         </Button>
       </SectionCard>
+
+      <ConfirmDialog
+        open={pendingRestore !== null}
+        onOpenChange={(open) => !open && setPendingRestore(null)}
+        title="确认恢复备份"
+        description={`确定用「${pendingRestore?.fileName ?? ""}」（${pendingRestore?.transactions.length ?? 0} 条交易、${pendingRestore?.transfers.length ?? 0} 条转账）完整替换现有全部交易与转账记录吗？此操作不可撤销。`}
+        confirmLabel="确认替换恢复"
+        cancelLabel="取消"
+        variant="destructive"
+        onConfirm={() => void handleConfirmRestore()}
+        loading={busy === "import"}
+      />
 
       <ConfirmDialog
         open={clearOpen}

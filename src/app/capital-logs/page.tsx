@@ -1,4 +1,4 @@
-import { Button } from "@nocoo/basalt";
+import { Button, ConfirmDialog } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
@@ -65,6 +65,7 @@ export default function CapitalLogsPage() {
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [formOpen, setFormOpen] = useState(false);
   const [editingLog, setEditingLog] = useState<DomainContributionLog | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DomainContributionLog | null>(null);
 
   const activeFilterCount =
     [filters.unit, filters.product, filters.type, filters.source].filter((v) => v !== "all")
@@ -314,7 +315,7 @@ export default function CapitalLogsPage() {
                               icon={Trash2}
                               label="删除记录"
                               destructive
-                              onClick={() => runLogAction(deleteContributionLog, log.id, "已删除")}
+                              onClick={() => setDeleteTarget(log)}
                               disabled={isPending}
                             />
                           </>
@@ -339,6 +340,25 @@ export default function CapitalLogsPage() {
           setFormOpen(false);
           revalidator.revalidate();
         }}
+      />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="删除投入记录"
+        description={`确定删除 ${deleteTarget ? formatOperationDate(deleteTarget.operationDate) : ""} 的这条记录吗？删除后可在「显示已删除」中恢复。`}
+        confirmLabel="确认删除"
+        cancelLabel="取消"
+        variant="destructive"
+        onConfirm={() => {
+          if (!deleteTarget) return;
+          run(
+            () => deleteContributionLog(deleteTarget.id, deleteTarget.version),
+            "已删除",
+            () => setDeleteTarget(null),
+          );
+        }}
+        loading={isPending}
       />
     </div>
   );

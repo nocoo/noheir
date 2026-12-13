@@ -1,4 +1,4 @@
-import { Button, LayerCard, Separator } from "@nocoo/basalt";
+import { Button, ConfirmDialog, LayerCard } from "@nocoo/basalt";
 import { Badge, type BadgeTone, type BadgeVariant } from "@nocoo/basalt/components/badge";
 import {
   Dialog,
@@ -11,6 +11,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@nocoo/basalt/components/dropdown-menu";
 import { Empty } from "@nocoo/basalt/components/empty";
@@ -377,6 +378,10 @@ export function RuleList({
   onActionSuccess?: () => void;
 }) {
   const [pendingId, setPendingId] = React.useState<string | null>(null);
+  const [confirmTarget, setConfirmTarget] = React.useState<{
+    rule: RecurrenceRule;
+    kind: "delete" | "end";
+  } | null>(null);
 
   if (rules.length === 0) {
     return (
@@ -404,100 +409,130 @@ export function RuleList({
   };
 
   return (
-    <ul
-      aria-label="周期支出"
-      className="divide-y divide-basalt-border rounded-basalt-lg border border-basalt-border"
-    >
-      {rules.map((rule) => {
-        const status = deriveDisplayStatus(rule, todayIso);
-        const meta = STATUS_META[status];
-        const suffix =
-          status === "ended" && rule.endedAt
-            ? ` · ${rule.endedAt.slice(0, 10)}`
-            : status === "expired" && rule.endDate
-              ? ` · ${rule.endDate.slice(0, 10)}`
-              : "";
-        const cat = rule.categoryId ? categoryMap.get(rule.categoryId) : undefined;
-        const isPending = pendingId === rule.id;
-        return (
-          <li
-            key={rule.id}
-            data-rule-id={rule.id}
-            data-status={status}
-            className={cn(
-              "flex items-center gap-3 p-4 transition-colors hover:bg-basalt-secondary/40",
-              isPending && "opacity-50",
-            )}
-          >
-            <span
-              aria-hidden="true"
-              data-testid={`rule-color-${rule.id}`}
-              className="size-3 shrink-0 rounded-full"
-              style={{ backgroundColor: chartTokenColor(cat?.colorToken) }}
-            />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <p className="truncate text-basalt-sm font-medium">{rule.name}</p>
-                <Badge
-                  {...(meta.tone ? { tone: meta.tone } : {})}
-                  {...(meta.variant ? { variant: meta.variant } : {})}
-                  data-testid={`status-${rule.id}`}
-                >
-                  {meta.label}
-                  {suffix}
-                </Badge>
+    <>
+      <ul
+        aria-label="周期支出"
+        className="divide-y divide-basalt-border rounded-basalt-lg border border-basalt-border"
+      >
+        {rules.map((rule) => {
+          const status = deriveDisplayStatus(rule, todayIso);
+          const meta = STATUS_META[status];
+          const suffix =
+            status === "ended" && rule.endedAt
+              ? ` · ${rule.endedAt.slice(0, 10)}`
+              : status === "expired" && rule.endDate
+                ? ` · ${rule.endDate.slice(0, 10)}`
+                : "";
+          const cat = rule.categoryId ? categoryMap.get(rule.categoryId) : undefined;
+          const isPending = pendingId === rule.id;
+          return (
+            <li
+              key={rule.id}
+              data-rule-id={rule.id}
+              data-status={status}
+              className={cn(
+                "flex items-center gap-3 p-4 transition-colors hover:bg-basalt-secondary/40",
+                isPending && "opacity-50",
+              )}
+            >
+              <span
+                aria-hidden="true"
+                data-testid={`rule-color-${rule.id}`}
+                className="size-3 shrink-0 rounded-full"
+                style={{ backgroundColor: chartTokenColor(cat?.colorToken) }}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <p className="truncate text-basalt-sm font-medium">{rule.name}</p>
+                  <Badge
+                    {...(meta.tone ? { tone: meta.tone } : {})}
+                    {...(meta.variant ? { variant: meta.variant } : {})}
+                    data-testid={`status-${rule.id}`}
+                  >
+                    {meta.label}
+                    {suffix}
+                  </Badge>
+                </div>
+                <p className="truncate text-basalt-xs text-basalt-muted-foreground">
+                  {describeFrequency(rule)}
+                  {cat ? ` · ${cat.name}` : ""}
+                </p>
               </div>
-              <p className="truncate text-basalt-xs text-basalt-muted-foreground">
-                {describeFrequency(rule)}
-                {cat ? ` · ${cat.name}` : ""}
+              <p className="shrink-0 text-basalt-sm font-semibold tabular-nums">
+                {formatAmountYuan(rule.amountCents)}
               </p>
-            </div>
-            <p className="shrink-0 text-basalt-sm font-semibold tabular-nums">
-              {formatAmountYuan(rule.amountCents)}
-            </p>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  disabled={isPending}
-                  aria-label={`${rule.name} 操作菜单`}
-                >
-                  <MoreHorizontal className="size-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {MENU_BY_STATUS[status].map((item, idx) =>
-                  item === "edit" ? (
-                    <DropdownMenuItem
-                      key="edit"
-                      onSelect={() => onEditRule?.(rule.id)}
-                      disabled={!onEditRule}
-                    >
-                      编辑
-                    </DropdownMenuItem>
-                  ) : item === "delete" ? (
-                    <React.Fragment key="delete-wrap">
-                      {idx > 0 && <Separator />}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    disabled={isPending}
+                    aria-label={`${rule.name} 操作菜单`}
+                  >
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {MENU_BY_STATUS[status].map((item, idx) =>
+                    item === "edit" ? (
                       <DropdownMenuItem
-                        className="text-basalt-destructive focus:text-basalt-destructive"
-                        onSelect={() => void runAction(rule, "delete")}
+                        key="edit"
+                        onSelect={() => onEditRule?.(rule.id)}
+                        disabled={!onEditRule}
                       >
-                        删除
+                        编辑
                       </DropdownMenuItem>
-                    </React.Fragment>
-                  ) : (
-                    <DropdownMenuItem key={item} onSelect={() => void runAction(rule, item)}>
-                      {ACTION_CONFIG[item].label}
-                    </DropdownMenuItem>
-                  ),
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </li>
-        );
-      })}
-    </ul>
+                    ) : item === "delete" ? (
+                      <React.Fragment key="delete-wrap">
+                        {idx > 0 && <DropdownMenuSeparator />}
+                        <DropdownMenuItem
+                          className="text-basalt-destructive focus:text-basalt-destructive"
+                          onSelect={() => setConfirmTarget({ rule, kind: "delete" })}
+                        >
+                          删除
+                        </DropdownMenuItem>
+                      </React.Fragment>
+                    ) : item === "end" ? (
+                      <DropdownMenuItem
+                        key="end"
+                        onSelect={() => setConfirmTarget({ rule, kind: "end" })}
+                      >
+                        {ACTION_CONFIG.end.label}
+                      </DropdownMenuItem>
+                    ) : (
+                      <DropdownMenuItem key={item} onSelect={() => void runAction(rule, item)}>
+                        {ACTION_CONFIG[item].label}
+                      </DropdownMenuItem>
+                    ),
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </li>
+          );
+        })}
+      </ul>
+
+      <ConfirmDialog
+        open={confirmTarget !== null}
+        onOpenChange={(open) => !open && setConfirmTarget(null)}
+        title={confirmTarget?.kind === "delete" ? "删除周期支出" : "结束周期支出"}
+        description={
+          confirmTarget?.kind === "delete"
+            ? `确定永久删除「${confirmTarget.rule.name}」吗？此操作不可撤销。`
+            : `确定结束「${confirmTarget?.rule.name ?? ""}」吗？结束后将不再出现在未来周期计划中。`
+        }
+        confirmLabel={confirmTarget?.kind === "delete" ? "确认删除" : "确认结束"}
+        cancelLabel="取消"
+        variant={confirmTarget?.kind === "delete" ? "destructive" : "default"}
+        onConfirm={async () => {
+          if (!confirmTarget) return;
+          const target = confirmTarget;
+          await runAction(target.rule, target.kind);
+          setConfirmTarget(null);
+        }}
+        loading={confirmTarget !== null && pendingId === confirmTarget.rule.id}
+      />
+    </>
   );
 }

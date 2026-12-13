@@ -1,4 +1,4 @@
-import { Button, LayerCard, Meter } from "@nocoo/basalt";
+import { Button, ConfirmDialog, LayerCard, Meter } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
@@ -129,6 +129,7 @@ function LedgerImport({ kind }: { kind: "transaction" | "transfer" }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isPending, startTransition] = useTransition();
   const [isDragging, setIsDragging] = useState(false);
+  const [overwriteOpen, setOverwriteOpen] = useState(false);
   const [state, setState] = useState(INITIAL_STATE);
 
   const fail = (error: string) => setState((s) => ({ ...s, step: "error", error }));
@@ -163,9 +164,10 @@ function LedgerImport({ kind }: { kind: "transaction" | "transfer" }) {
       if (!year) return fail(cfg.emptyHint);
       setState((s) => ({ ...s, csvYear: year, step: "validating" }));
       const countRes = await cfg.count(year);
+      if (!countRes.success) return fail(countRes.error ?? "无法校验该年份现有记录数");
       setState((s) => ({
         ...s,
-        existingCount: countRes.success ? countRes.data.count : 0,
+        existingCount: countRes.data.count,
         step: "confirming",
       }));
     } catch {
@@ -173,9 +175,10 @@ function LedgerImport({ kind }: { kind: "transaction" | "transfer" }) {
     }
   };
 
-  const handleConfirmUpload = () => {
+  const executeUpload = () => {
     if (!state.csvYear || !state.parsed?.rows.length) return;
     const { csvYear, parsed } = state;
+    setOverwriteOpen(false);
     startTransition(async () => {
       setState((s) => ({ ...s, step: "uploading", progress: 25 }));
       try {
@@ -189,6 +192,15 @@ function LedgerImport({ kind }: { kind: "transaction" | "transfer" }) {
         fail(err instanceof Error ? err.message : "上传失败");
       }
     });
+  };
+
+  const handleConfirmUpload = () => {
+    if (!state.csvYear || !state.parsed?.rows.length) return;
+    if ((state.existingCount ?? 0) > 0) {
+      setOverwriteOpen(true);
+      return;
+    }
+    executeUpload();
   };
 
   const { step, parsed, csvYear, existingCount, progress, imported, error, fileName } = state;
@@ -363,6 +375,17 @@ function LedgerImport({ kind }: { kind: "transaction" | "transfer" }) {
             ))}
           </LayerCard.Well>
         )}
+        <ConfirmDialog
+          open={overwriteOpen}
+          onOpenChange={setOverwriteOpen}
+          title={`确认覆盖 ${csvYear ?? ""} 年数据`}
+          description={`将用本次解析的 ${rowCount} 条新${cfg.noun}原子替换 ${csvYear ?? ""} 年已有的 ${existingCount ?? 0} 条记录，旧数据不可恢复。`}
+          confirmLabel="确认覆盖上传"
+          cancelLabel="取消"
+          variant="destructive"
+          onConfirm={executeUpload}
+          loading={isPending}
+        />
       </LayerCard.Body>
     </LayerCard>
   );
