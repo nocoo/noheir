@@ -1,3 +1,5 @@
+import { LayerCard } from "@nocoo/basalt";
+import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { PiggyBank, Target, TrendingDown, TrendingUp, Wallet } from "@nocoo/basalt/icons";
 import { useLoaderData } from "react-router";
@@ -19,7 +21,11 @@ import {
   SectionCard,
   StatRow,
 } from "@/components/shared/ui-primitives";
-import { buildSavingsRateChartData, buildSavingsRateSummary } from "@/domain/dashboard/metrics";
+import {
+  buildActiveMonthlyData,
+  buildSavingsRateChartData,
+  buildSavingsRateSummary,
+} from "@/domain/dashboard/metrics";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";
 import { workerDbClient } from "@/lib/worker-db-client";
@@ -39,6 +45,7 @@ export async function savingsLoader({ request }: { request: Request }) {
 
 export default function SavingsPage() {
   const { monthlyData, targetSavingsRate } = useLoaderData<typeof savingsLoader>();
+  const activeMonths = buildActiveMonthlyData(monthlyData);
   const { chartData, totals } = buildSavingsRateChartData(monthlyData);
   const summary = buildSavingsRateSummary(totals, targetSavingsRate);
   const rateVariant =
@@ -47,6 +54,22 @@ export default function SavingsPage() {
       : summary.annualSavingsRate >= targetSavingsRate
         ? "primary"
         : "expense";
+
+  if (activeMonths.length === 0) {
+    return (
+      <div className="space-y-basalt-layout">
+        <PageHeader
+          title={<PageTitle icon={PiggyBank}>储蓄率分析</PageTitle>}
+          description="月度储蓄率趋势和累计储蓄"
+        />
+        <LayerCard>
+          <LayerCard.Body className="py-12">
+            <Empty title="暂无储蓄率数据" description="导入该年份的收支记录后即可查看储蓄率趋势" />
+          </LayerCard.Body>
+        </LayerCard>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-basalt-layout">
@@ -112,11 +135,12 @@ export default function SavingsPage() {
               tickFormatter={formatCurrencyK}
             />
             <Tooltip
-              content={({ active, payload, label }) =>
-                active && payload?.length ? (
+              content={({ active, payload, label }) => {
+                const items = active ? (payload ?? []).filter((entry) => entry.value != null) : [];
+                return items.length ? (
                   <ChartTip>
                     <p className="mb-1 font-medium">{label}</p>
-                    {payload.map((entry) => {
+                    {items.map((entry) => {
                       const key = String(entry.dataKey ?? "");
                       const val = Number(entry.value ?? 0);
                       if (key === "savingsRate")
@@ -139,8 +163,8 @@ export default function SavingsPage() {
                       return null;
                     })}
                   </ChartTip>
-                ) : null
-              }
+                ) : null;
+              }}
             />
             <ReferenceLine
               yAxisId="left"
@@ -182,7 +206,7 @@ export default function SavingsPage() {
               {chartData.map((entry) => (
                 <Cell
                   key={entry.month}
-                  fill={entry.savings >= 0 ? "var(--color-income)" : "var(--color-expense)"}
+                  fill={(entry.savings ?? 0) >= 0 ? "var(--color-income)" : "var(--color-expense)"}
                 />
               ))}
             </Bar>
@@ -194,6 +218,7 @@ export default function SavingsPage() {
               strokeWidth={3}
               dot={{ fill: "hsl(var(--chart-1))", strokeWidth: 2, r: 4 }}
               activeDot={{ r: 6, fill: "hsl(var(--chart-1))" }}
+              connectNulls={false}
               isAnimationActive={false}
             />
           </ComposedChart>

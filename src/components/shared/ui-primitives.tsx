@@ -148,11 +148,12 @@ export function CurrencyTooltip({
 } = {}) {
   return (
     <Tooltip
-      content={({ active, payload, label }) =>
-        active && payload?.length ? (
+      content={({ active, payload, label }) => {
+        const items = active ? (payload ?? []).filter((entry) => entry.value != null) : [];
+        return items.length ? (
           <ChartTip>
             <p className="mb-1 font-medium">{String(label ?? "")}</p>
-            {payload.map((entry) => (
+            {items.map((entry) => (
               <p
                 key={String(entry.dataKey ?? entry.name ?? "")}
                 className={colored ? undefined : "text-basalt-muted-foreground"}
@@ -169,8 +170,8 @@ export function CurrencyTooltip({
               </p>
             ))}
           </ChartTip>
-        ) : null
-      }
+        ) : null;
+      }}
     />
   );
 }

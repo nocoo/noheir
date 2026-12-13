@@ -179,7 +179,9 @@ describe("core utilities, theme bootstrap & WorkerDbClient", () => {
       income: 100,
       expense: 35.5,
       balance: 64.5,
+      count: 2,
     });
+    expect(buildMonthlyData([tx])[0]?.count).toBe(0);
 
     const mockFetch = vi.fn().mockImplementation(
       async () =>

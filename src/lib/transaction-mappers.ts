@@ -83,6 +83,7 @@ export function buildMonthlyData(transactions: DomainTransaction[]): MonthlyData
     income: 0,
     expense: 0,
     balance: 0,
+    count: 0,
   }));
 
   for (const tx of transactions) {
@@ -95,6 +96,7 @@ export function buildMonthlyData(transactions: DomainTransaction[]): MonthlyData
       entry.expense += tx.amount;
     }
     entry.balance = entry.income - entry.expense;
+    entry.count = (entry.count ?? 0) + 1;
   }
 
   return monthly;

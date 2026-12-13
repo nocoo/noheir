@@ -6,7 +6,13 @@ import { useLoaderData } from "react-router";
 import { Bar, Line, ReferenceLine } from "recharts";
 import { SavingsComposedChart, TopTransactionsTable } from "@/components/shared/transaction-charts";
 import { SectionCard, StatRow } from "@/components/shared/ui-primitives";
-import { buildSavingsRate } from "@/domain/dashboard/metrics";
+import {
+  buildActiveMonthlyData,
+  buildAverageMonthly,
+  buildMonthlySavingsRate,
+  buildSavingsRate,
+  hasMonthlyActivity,
+} from "@/domain/dashboard/metrics";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";
 import { chart } from "@/lib/palette";
@@ -48,12 +54,24 @@ export default function OverviewPage() {
     targetSavingsRate,
   } = useLoaderData<typeof overviewLoader>();
   const recent = [...transactions].sort((a, b) => b.date.localeCompare(a.date));
-  const avgIncome = monthlyData.reduce((s, d) => s + d.income, 0) / (monthlyData.length || 1);
-  const avgExpense = monthlyData.reduce((s, d) => s + d.expense, 0) / (monthlyData.length || 1);
-  const displayData = monthlyData.map((d) => ({
-    ...d,
-    savingsRate: d.income > 0 ? ((d.income - d.expense) / d.income) * 100 : 0,
-  }));
+  const activeMonths = buildActiveMonthlyData(monthlyData);
+  const avgIncome = buildAverageMonthly(activeMonths, "income");
+  const avgExpense = buildAverageMonthly(activeMonths, "expense");
+  const displayData = monthlyData.map((d) => {
+    const active = hasMonthlyActivity(d);
+    return {
+      ...d,
+      income: active ? d.income : null,
+      expense: active ? d.expense : null,
+      savingsRate: buildMonthlySavingsRate(d.income, d.expense, active),
+    };
+  });
+  const rateVariant =
+    savingsRate >= targetSavingsRate
+      ? "income"
+      : savingsRate >= targetSavingsRate - 10
+        ? "warning"
+        : "expense";
 
   return (
     <div className="space-y-basalt-layout">
@@ -83,7 +101,7 @@ export default function OverviewPage() {
             title: "储蓄率",
             value: `${savingsRate.toFixed(1)}%`,
             icon: Percent,
-            variant: savingsRate >= 30 ? "income" : savingsRate >= 10 ? "warning" : "expense",
+            variant: rateVariant,
           },
         ]}
       />
@@ -95,27 +113,28 @@ export default function OverviewPage() {
           height="h-[400px]"
           targetSavingsRate={targetSavingsRate}
         >
-          {(
-            [
-              [avgIncome, "var(--color-income)", `平均收入 ${formatCurrencyK(avgIncome)}`, "top"],
+          {activeMonths.length > 0 &&
+            (
               [
-                avgExpense,
-                "var(--color-expense)",
-                `平均支出 ${formatCurrencyK(avgExpense)}`,
-                "insideBottomRight",
-              ],
-            ] as const
-          ).map(([y, stroke, value, position]) => (
-            <ReferenceLine
-              key={position}
-              yAxisId="left"
-              y={y}
-              stroke={stroke}
-              strokeDasharray="5 5"
-              strokeWidth={1.5}
-              label={{ value, fill: stroke, fontSize: 11, position }}
-            />
-          ))}
+                [avgIncome, "var(--color-income)", `平均收入 ${formatCurrencyK(avgIncome)}`, "top"],
+                [
+                  avgExpense,
+                  "var(--color-expense)",
+                  `平均支出 ${formatCurrencyK(avgExpense)}`,
+                  "insideBottomRight",
+                ],
+              ] as const
+            ).map(([y, stroke, value, position]) => (
+              <ReferenceLine
+                key={position}
+                yAxisId="left"
+                y={y}
+                stroke={stroke}
+                strokeDasharray="5 5"
+                strokeWidth={1.5}
+                label={{ value, fill: stroke, fontSize: 11, position }}
+              />
+            ))}
           {(
             [
               ["income", "收入", "var(--color-income)"],
@@ -141,6 +160,7 @@ export default function OverviewPage() {
             strokeWidth={2.5}
             dot={{ fill: chart.purple, r: 3, strokeWidth: 0 }}
             activeDot={{ r: 5, stroke: chart.purple, strokeWidth: 2 }}
+            connectNulls={false}
             isAnimationActive={false}
           />
         </SavingsComposedChart>

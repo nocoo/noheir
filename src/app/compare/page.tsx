@@ -8,7 +8,12 @@ import { useLoaderData } from "react-router";
 import { Bar, Line, ReferenceLine } from "recharts";
 import { SavingsComposedChart } from "@/components/shared/transaction-charts";
 import { PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
-import { buildMonthVsMonthData, buildYearVsYearData } from "@/domain/dashboard/metrics";
+import {
+  buildActiveMonthlyData,
+  buildAverageMonthly,
+  buildMonthVsMonthData,
+  buildYearVsYearData,
+} from "@/domain/dashboard/metrics";
 import { formatCurrencyK } from "@/lib/chart-config";
 import { MONTH_NAMES } from "@/lib/constants";
 import { financeApi } from "@/lib/finance-api";
@@ -56,11 +61,10 @@ export default function ComparePage() {
     [yearlyMonthlyData, yearA, yearB],
   );
   const { avgIncomeA, avgExpenseA } = useMemo(() => {
-    const m = yearlyMonthlyData[yearA] ?? [];
-    if (!m.length) return { avgIncomeA: 0, avgExpenseA: 0 };
+    const active = buildActiveMonthlyData(yearlyMonthlyData[yearA] ?? []);
     return {
-      avgIncomeA: m.reduce((s, r) => s + r.income, 0) / m.length,
-      avgExpenseA: m.reduce((s, r) => s + r.expense, 0) / m.length,
+      avgIncomeA: buildAverageMonthly(active, "income"),
+      avgExpenseA: buildAverageMonthly(active, "expense"),
     };
   }, [yearlyMonthlyData, yearA]);
 
@@ -196,6 +200,7 @@ export default function ComparePage() {
                   strokeWidth={2.5}
                   {...(dash ? { strokeDasharray: dash } : {})}
                   dot={{ fill: stroke, r: 3, strokeWidth: 0 }}
+                  connectNulls={false}
                   isAnimationActive={false}
                 />
               ))}
@@ -271,6 +276,7 @@ export default function ComparePage() {
                 stroke={SAVINGS_COLOR}
                 strokeWidth={2.5}
                 dot={{ fill: SAVINGS_COLOR, r: 5, strokeWidth: 0 }}
+                connectNulls={false}
                 isAnimationActive={false}
               />
             </SavingsComposedChart>

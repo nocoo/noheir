@@ -32,6 +32,7 @@ export interface MonthlyData {
   income: number;
   expense: number;
   balance: number;
+  count?: number;
 }
 
 export interface DomainTransfer {

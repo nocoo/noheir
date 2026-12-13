@@ -4,6 +4,16 @@ import type { DomainTransaction, MonthlyData } from "../types";
 
 export const buildSavingsRate = (totalIncome: number, totalExpense: number) =>
   totalIncome > 0 ? ((totalIncome - totalExpense) / totalIncome) * 100 : 0;
+export const hasMonthlyActivity = (
+  m: Pick<MonthlyData, "income" | "expense" | "count">,
+): boolean => (m.count !== undefined ? m.count > 0 : m.income > 0 || m.expense > 0);
+export const buildMonthlySavingsRate = (
+  income: number,
+  expense: number,
+  hasData = true,
+): number | null => (hasData && income > 0 ? ((income - expense) / income) * 100 : null);
+export const buildActiveMonthlyData = (monthlyData: MonthlyData[]): MonthlyData[] =>
+  monthlyData.filter(hasMonthlyActivity);
 export const buildSafeMonthlyData = (monthlyData: MonthlyData[]): MonthlyData[] =>
   Array.isArray(monthlyData) ? monthlyData : [];
 export const buildSafeTotalIncome = (totalIncome: number): number =>
@@ -48,15 +58,21 @@ export const buildTransactionLabels = (type: TransactionType) => {
 };
 
 export const buildSavingsRateChartData = (data: MonthlyData[]) => {
-  const chartData = data.map((item) => ({
-    ...item,
-    savingsRate: buildSavingsRate(item.income, item.expense),
-    savings: item.income - item.expense,
-  }));
-  const totalIncome = chartData.reduce((s, d) => s + d.income, 0);
-  const totalExpense = chartData.reduce((s, d) => s + d.expense, 0);
+  const chartData = data.map((item) => {
+    const hasData = hasMonthlyActivity(item);
+    return {
+      ...item,
+      savingsRate: buildMonthlySavingsRate(item.income, item.expense, hasData),
+      savings: hasData ? item.income - item.expense : null,
+    };
+  });
+  const totalIncome = data.reduce((s, d) => s + d.income, 0);
+  const totalExpense = data.reduce((s, d) => s + d.expense, 0);
   const totalSavings = totalIncome - totalExpense;
-  const first = chartData[0] ?? null;
+  const rated = chartData.filter(
+    (d): d is (typeof chartData)[number] & { savingsRate: number } => d.savingsRate !== null,
+  );
+  const firstRated = rated[0] ?? null;
   return {
     chartData,
     totals: {
@@ -64,14 +80,11 @@ export const buildSavingsRateChartData = (data: MonthlyData[]) => {
       totalExpense,
       totalSavings,
       annualSavingsRate: buildSavingsRate(totalIncome, totalExpense),
-      bestMonth: first
-        ? chartData.reduce((b, c) => (c.savingsRate > b.savingsRate ? c : b), first)
+      bestMonth: firstRated
+        ? rated.reduce((b, c) => (c.savingsRate > b.savingsRate ? c : b), firstRated)
         : null,
-      worstMonth: first
-        ? chartData.reduce(
-            (w, c) => (c.income > 0 && c.savingsRate < w.savingsRate ? c : w),
-            chartData.find((d) => d.income > 0) ?? first,
-          )
+      worstMonth: firstRated
+        ? rated.reduce((w, c) => (c.savingsRate < w.savingsRate ? c : w), firstRated)
         : null,
     },
   };
@@ -88,16 +101,18 @@ export const buildSavingsRateSummary = (
 
 export const buildYearVsYearData = (yearA: MonthlyData[], yearB: MonthlyData[]) =>
   MONTH_NAMES.map((month) => {
-    const a = yearA.find((m) => m.month === month) ?? { income: 0, expense: 0 };
-    const b = yearB.find((m) => m.month === month) ?? { income: 0, expense: 0 };
+    const a = yearA.find((m) => m.month === month);
+    const b = yearB.find((m) => m.month === month);
+    const hasA = a ? hasMonthlyActivity(a) : false;
+    const hasB = b ? hasMonthlyActivity(b) : false;
     return {
       month,
-      incomeA: a.income,
-      expenseA: a.expense,
-      savingsRateA: buildSavingsRate(a.income, a.expense),
-      incomeB: b.income,
-      expenseB: b.expense,
-      savingsRateB: buildSavingsRate(b.income, b.expense),
+      incomeA: hasA && a ? a.income : null,
+      expenseA: hasA && a ? a.expense : null,
+      savingsRateA: hasA && a ? buildMonthlySavingsRate(a.income, a.expense, true) : null,
+      incomeB: hasB && b ? b.income : null,
+      expenseB: hasB && b ? b.expense : null,
+      savingsRateB: hasB && b ? buildMonthlySavingsRate(b.income, b.expense, true) : null,
     };
   });
 
@@ -113,8 +128,13 @@ export const buildMonthVsMonthData = (
       [labelB, monthB],
     ] as const
   ).map(([label, m]) => {
-    const { income, expense } = m ?? { income: 0, expense: 0 };
-    return { label, income, expense, savingsRate: buildSavingsRate(income, expense) };
+    const has = m ? hasMonthlyActivity(m) : false;
+    return {
+      label,
+      income: has && m ? m.income : null,
+      expense: has && m ? m.expense : null,
+      savingsRate: has && m ? buildMonthlySavingsRate(m.income, m.expense, true) : null,
+    };
   });
 
 export const buildIncomeBreakdown = (

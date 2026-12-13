@@ -36,7 +36,6 @@ import {
   TableHeads,
   TableScroll,
 } from "@/components/shared/ui-primitives";
-import type { MonthlyData } from "@/domain/types";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { CHART_COLORS, chart, withAlpha } from "@/lib/palette";
 import { cn } from "@/lib/utils";
@@ -85,7 +84,7 @@ export function MonthlyTrendChart({
   icon,
 }: {
   title: string;
-  monthlyData: MonthlyData[];
+  monthlyData: Array<{ month: string; income: number | null; expense: number | null }>;
   averageValue: number;
   colorHex: string;
   dataKey: "income" | "expense";
@@ -96,7 +95,7 @@ export function MonthlyTrendChart({
   return (
     <SectionCard icon={icon} title={title}>
       <ChartBox height="h-[300px]">
-        <AreaChart data={monthlyData}>
+        <AreaChart data={monthlyData} margin={{ top: 16, right: 112, left: 8, bottom: 5 }}>
           <defs>
             <linearGradient id={grad} x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor={colorHex} stopOpacity={0.3} />
@@ -107,24 +106,27 @@ export function MonthlyTrendChart({
           <XAxis dataKey="month" {...AXIS} />
           <YAxis {...AXIS} tickFormatter={formatCurrencyK} />
           <CurrencyTooltip labelPrefix={labelText} />
-          <ReferenceLine
-            y={averageValue}
-            stroke={colorHex}
-            strokeWidth={2}
-            strokeDasharray="5 5"
-            label={{
-              value: `平均 ${formatCurrencyFull(averageValue)}`,
-              fill: colorHex,
-              fontSize: 11,
-              position: "right",
-            }}
-          />
+          {averageValue > 0 && (
+            <ReferenceLine
+              y={averageValue}
+              stroke={colorHex}
+              strokeWidth={2}
+              strokeDasharray="5 5"
+              label={{
+                value: `平均 ${formatCurrencyFull(averageValue)}`,
+                fill: colorHex,
+                fontSize: 11,
+                position: "right",
+              }}
+            />
+          )}
           <Area
             type="monotone"
             dataKey={dataKey}
             stroke={colorHex}
             strokeWidth={2}
             fill={`url(#${grad})`}
+            connectNulls={false}
             isAnimationActive={false}
           />
         </AreaChart>
@@ -210,12 +212,15 @@ export function CategoryDistributionChart({
   tooltipColor: string;
 }) {
   const [selected, setSelected] = useState("all");
+  const selectedPrimary = detailList.find((p) => p.primary === selected);
   const data =
     selected === "all"
-      ? detailList.map((c) => ({ name: c.primary, value: c.total }))
-      : (detailList
-          .find((p) => p.primary === selected)
-          ?.secondaryCategories.map((s) => ({ name: s.name, value: s.total })) ?? []);
+      ? detailList.map((c) => ({ name: c.primary, value: c.total, percentage: c.percentage }))
+      : (selectedPrimary?.secondaryCategories.map((s) => ({
+          name: s.name || "未细分",
+          value: s.total,
+          percentage: selectedPrimary.total > 0 ? (s.total / selectedPrimary.total) * 100 : 0,
+        })) ?? []);
   return (
     <RankedBarChart
       title={title}
@@ -560,11 +565,12 @@ export function SavingsComposedChart({
           domain={[-50, 100]}
         />
         <Tooltip
-          content={({ active, payload, label }) =>
-            active && payload?.length ? (
+          content={({ active, payload, label }) => {
+            const items = active ? (payload ?? []).filter((entry) => entry.value != null) : [];
+            return items.length ? (
               <ChartTip>
                 <p className="mb-1 font-medium">{label}</p>
-                {payload.map((entry) => {
+                {items.map((entry) => {
                   const key = String(entry.dataKey ?? "");
                   const val = Number(entry.value ?? 0);
                   const isRate = key.startsWith("savingsRate");
@@ -588,8 +594,8 @@ export function SavingsComposedChart({
                   目标储蓄率: {targetSavingsRate}%
                 </p>
               </ChartTip>
-            ) : null
-          }
+            ) : null;
+          }}
         />
         <Legend />
         <ReferenceLine

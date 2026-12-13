@@ -12,12 +12,13 @@ import {
 } from "@/components/shared/transaction-charts";
 import { StatRow } from "@/components/shared/ui-primitives";
 import {
+  buildActiveMonthlyData,
   buildAverageMonthly,
   buildFilteredTransactions,
-  buildMonthlyFiltered,
   buildTopTransactions,
   buildTotalAmount,
   buildTransactionLabels,
+  hasMonthlyActivity,
 } from "@/domain/dashboard/metrics";
 import type { DomainTransaction } from "@/domain/types";
 import { buildAccountData, buildCategoryData } from "@/lib/category-builders";
@@ -47,7 +48,16 @@ export function TransactionAnalysisView({
   const filtered = buildFilteredTransactions(transactions, type);
   const totalAmount = buildTotalAmount(filtered);
   const monthlyData = buildMonthlyData(transactions);
-  const avgMonthly = buildAverageMonthly(buildMonthlyFiltered(monthlyData, type), type);
+  const activeMonths = buildActiveMonthlyData(monthlyData);
+  const avgMonthly = buildAverageMonthly(activeMonths, type);
+  const trendData = monthlyData.map((m) => {
+    const active = hasMonthlyActivity(m);
+    return {
+      month: m.month,
+      income: active ? m.income : null,
+      expense: active ? m.expense : null,
+    };
+  });
   const { chartData, detailList } = buildCategoryData(filtered, totalAmount);
   const labels = buildTransactionLabels(type);
 
@@ -87,7 +97,7 @@ export function TransactionAnalysisView({
 
       <MonthlyTrendChart
         title={labels.trend}
-        monthlyData={monthlyData}
+        monthlyData={trendData}
         averageValue={avgMonthly}
         colorHex={colorHex}
         dataKey={type}

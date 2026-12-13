@@ -23,13 +23,14 @@ export async function resolveSelectedYear(request: Request) {
 }
 
 export function summaryToMonthlyData(
-  months: Array<{ month: number; income: number; expense: number }>,
+  months: Array<{ month: number; income: number; expense: number; count?: number }>,
 ): MonthlyData[] {
   return months.map((m) => ({
     month: MONTH_NAMES[m.month - 1] ?? `${m.month}月`,
     income: m.income / 100,
     expense: m.expense / 100,
     balance: (m.income - m.expense) / 100,
+    count: m.count ?? (m.income > 0 || m.expense > 0 ? 1 : 0),
   }));
 }
 

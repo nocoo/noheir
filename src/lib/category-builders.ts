@@ -62,15 +62,14 @@ export function buildCategoryData(transactions: DomainTransaction[], totalAmount
       percentage: p.percentage,
       secondaryCategories: p.secondaryCategories.map(({ name, total }) => ({ name, total })),
     }));
-  const othersTotal = detailList
-    .filter((p) => p.percentage < THRESHOLD)
-    .reduce((s, p) => s + p.total, 0);
+  const othersList = detailList.filter((p) => p.percentage < THRESHOLD);
+  const othersTotal = othersList.reduce((s, p) => s + p.total, 0);
   if (othersTotal > 0)
     chartData.push({
       primary: "其他",
       total: othersTotal,
       percentage: pct(othersTotal, totalAmount),
-      secondaryCategories: [],
+      secondaryCategories: othersList.map((p) => ({ name: p.primary, total: p.total })),
     });
 
   return { chartData, detailList };

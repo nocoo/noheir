@@ -12,6 +12,7 @@ import {
   buildUniqueAccounts,
 } from "@/domain/dashboard/account-detail";
 import {
+  buildActiveMonthlyData,
   buildAverageMonthly,
   buildFilteredTransactions,
   buildFinancialHealthResult,
@@ -19,6 +20,7 @@ import {
   buildIncomeBreakdown,
   buildIncreaseIncomeScenario,
   buildMonthlyFiltered,
+  buildMonthlySavingsRate,
   buildMonthVsMonthData,
   buildReduceExpenseScenario,
   buildSafeMonthlyData,
@@ -30,6 +32,7 @@ import {
   buildTotalAmount,
   buildTransactionLabels,
   buildYearVsYearData,
+  hasMonthlyActivity,
 } from "@/domain/dashboard/metrics";
 import type { DomainTransaction, DomainTransfer } from "@/domain/types";
 
@@ -158,11 +161,32 @@ describe("dashboard domain", () => {
     ]).toEqual([true, 0, true, 0, true, 0, [], 0, 100, 0, 80]);
 
     const sr = buildSavingsRateChartData([
-      { month: "1月", income: 1000, expense: 400, balance: 600 },
-      { month: "2月", income: 0, expense: 100, balance: -100 },
-      { month: "3月", income: 500, expense: 600, balance: -100 },
+      { month: "1月", income: 1000, expense: 400, balance: 600, count: 2 },
+      { month: "2月", income: 0, expense: 100, balance: -100, count: 1 },
+      { month: "3月", income: 500, expense: 600, balance: -100, count: 2 },
+      { month: "4月", income: 0, expense: 0, balance: 0, count: 0 },
     ]);
     expect(sr.chartData[0]?.savingsRate).toBeCloseTo(60);
+    expect(sr.chartData[1]?.savingsRate).toBeNull();
+    expect(sr.chartData[1]?.savings).toBe(-100);
+    expect(sr.chartData[3]?.savings).toBeNull();
+    expect(sr.chartData[3]?.savingsRate).toBeNull();
+    expect(sr.totals.bestMonth?.month).toBe("1月");
+    expect(sr.totals.worstMonth?.month).toBe("3月");
+    expect(
+      buildActiveMonthlyData([
+        { month: "1月", income: 0, expense: 0, balance: 0, count: 0 },
+        { month: "2月", income: 100, expense: 0, balance: 100 },
+      ]),
+    ).toHaveLength(1);
+    expect([
+      hasMonthlyActivity({ income: 0, expense: 0, count: 0 }),
+      hasMonthlyActivity({ income: 0, expense: 0, count: 1 }),
+      hasMonthlyActivity({ income: 0, expense: 10 }),
+      buildMonthlySavingsRate(100, 40, true),
+      buildMonthlySavingsRate(0, 40, true),
+      buildMonthlySavingsRate(100, 40, false),
+    ]).toEqual([false, true, true, 60, null, null]);
     expect([
       buildSavingsRateSummary(sr.totals, 30).annualSavingsRate > 0,
       buildSavingsRateSummary(buildSavingsRateChartData([]).totals, 30).annualSavingsRate,
@@ -190,20 +214,28 @@ describe("dashboard domain", () => {
 
     const yvy = buildYearVsYearData(
       [
-        { month: "一月", income: 5000, expense: 3000, balance: 2000 },
-        { month: "三月", income: 0, expense: 500, balance: -500 },
+        { month: "一月", income: 5000, expense: 3000, balance: 2000, count: 3 },
+        { month: "三月", income: 0, expense: 500, balance: -500, count: 1 },
+        { month: "十月", income: 0, expense: 0, balance: 0, count: 0 },
       ],
-      [{ month: "一月", income: 6000, expense: 2500, balance: 3500 }],
+      [{ month: "一月", income: 6000, expense: 2500, balance: 3500, count: 2 }],
     );
-    expect([yvy.length, yvy[2]?.savingsRateA]).toEqual([12, 0]);
+    expect([yvy.length, yvy[2]?.savingsRateA, yvy[9]?.incomeA, yvy[9]?.savingsRateA]).toEqual([
+      12,
+      null,
+      null,
+      null,
+    ]);
     expect(yvy[0]?.savingsRateA).toBeCloseTo(40);
+    expect(yvy[0]?.savingsRateB).toBeCloseTo((3500 / 6000) * 100);
     const mvm = buildMonthVsMonthData(
       "2024-01",
-      { month: "一月", income: 5000, expense: 3000, balance: 2000 },
+      { month: "一月", income: 5000, expense: 3000, balance: 2000, count: 2 },
       "2025-01",
       undefined,
     );
     expect(mvm[0]?.savingsRate).toBeCloseTo(40);
-    expect(mvm[1]?.savingsRate).toBe(0);
+    expect(mvm[1]?.savingsRate).toBeNull();
+    expect(mvm[1]?.income).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import { LayerCard, Meter } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
+import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import {
   AlertCircle,
@@ -17,6 +18,7 @@ import { useLoaderData } from "react-router";
 import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, Tooltip } from "recharts";
 import { ChartBox, ChartTip, SectionCard } from "@/components/shared/ui-primitives";
 import {
+  buildActiveMonthlyData,
   buildFinancialHealthResult,
   buildSafeMonthlyData,
   buildSafeTotalIncome,
@@ -34,14 +36,16 @@ export async function financialHealthLoader({ request }: { request: Request }) {
     financeApi.getFinancialPreferences(),
   ]);
   const monthlyData = buildSafeMonthlyData(summaryToMonthlyData(summary.months));
+  const activeMonths = buildActiveMonthlyData(monthlyData);
   return {
     healthResult: buildFinancialHealthResult(
       transactions,
-      monthlyData,
+      activeMonths,
       buildSafeTotalIncome(summary.totals.income / 100),
       preferences.data.fixedExpenseCategories,
     ),
-    monthlyData,
+    monthlyData: activeMonths,
+    hasData: transactions.length > 0 && activeMonths.length > 0,
   };
 }
 
@@ -119,7 +123,22 @@ const DIMENSIONS = [
 ] as const;
 
 export default function FinancialHealthPage() {
-  const { healthResult, monthlyData } = useLoaderData<typeof financialHealthLoader>();
+  const { healthResult, monthlyData, hasData } = useLoaderData<typeof financialHealthLoader>();
+  if (!hasData) {
+    return (
+      <div className="space-y-basalt-layout">
+        <PageHeader title="财务健康分析" description="5维度反脆弱评估体系" />
+        <LayerCard>
+          <LayerCard.Body className="py-12">
+            <Empty
+              title="暂无财务健康数据"
+              description="导入该年份的收支记录后即可生成 5 维度评估"
+            />
+          </LayerCard.Body>
+        </LayerCard>
+      </div>
+    );
+  }
   const { totalScore, maxScore, grade, dimensions } = healthResult;
   const style = GRADE_STYLE[grade] ?? { text: "text-basalt-destructive", tone: "danger" as const };
   const pctTotal = (totalScore / maxScore) * 100;
@@ -140,7 +159,7 @@ export default function FinancialHealthPage() {
           <div className="flex-1">
             <h3 className="text-basalt-lg font-semibold">综合评分</h3>
             <p className="mt-1 text-basalt-sm text-basalt-muted-foreground">
-              基于 {monthlyData.length} 个月数据评估
+              基于 {monthlyData.length} 个有数据月份评估
             </p>
           </div>
           <div className="flex items-center gap-3">
