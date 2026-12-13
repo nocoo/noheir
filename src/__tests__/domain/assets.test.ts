@@ -2,12 +2,16 @@ import { addMonths, format, startOfMonth } from "date-fns";
 import { describe, expect, test } from "vitest";
 import {
   buildAvailabilityDistribution,
+  buildChannelAndProductConcentration,
   buildCurrencyDistribution,
   buildDeploymentRate,
   buildIdleUnits,
+  buildLiquidityLadderChartData,
   buildStatusDistribution,
+  buildStrategyAvailabilityMatrix,
   buildTotalAssetsAll,
   buildTotalAssetsByCurrency,
+  buildWeightedExpectedYield,
 } from "@/domain/assets/capital-dashboard";
 import {
   buildDecisionStats,
@@ -20,7 +24,6 @@ import {
   buildSummaryStats,
   buildUpcomingUnits,
 } from "@/domain/assets/liquidity-ladder";
-import { buildStrategyHierarchy, buildTotalAmount } from "@/domain/assets/strategy-sunburst";
 import type { DomainProduct, UnitDisplayInfo } from "@/domain/types";
 
 const makeP = (over: Partial<DomainProduct> = {}): DomainProduct => ({
@@ -28,7 +31,7 @@ const makeP = (over: Partial<DomainProduct> = {}): DomainProduct => ({
   id: "p1",
   name: "招行季季宝",
   code: null,
-  channel: null,
+  channel: "招商银行",
   category: "固定收益",
   currency: null,
   lockPeriodDays: 90,
@@ -61,7 +64,7 @@ const makeU = (over: Partial<UnitDisplayInfo> = {}): UnitDisplayInfo => ({
 });
 
 describe("assets domain", () => {
-  test("dashboard, decisions, liquidity-ladder & strategy-sunburst", () => {
+  test("dashboard, decisions & liquidity-ladder", () => {
     const totals = buildTotalAssetsByCurrency([
       makeU({ amount: 100 }),
       makeU({ currency: "USD", amount: 50 }),
@@ -72,11 +75,15 @@ describe("assets domain", () => {
       buildTotalAssetsAll(totals),
       buildDeploymentRate({ total_assets: 100, invested_amount: 20 }),
       buildDeploymentRate({ total_assets: 0, invested_amount: 0 }),
-      buildIdleUnits([makeU(), makeU({ product: makeP() })]).length,
+      buildIdleUnits([
+        makeU(),
+        makeU({ product: makeP() }),
+        makeU({ product: makeP({ category: "现金+" }) }),
+      ]).length,
       buildCurrencyDistribution(pair, 150)[0]?.percentage,
       buildCurrencyDistribution(pair, 0)[0]?.percentage,
       buildStatusDistribution(pair, 150)[0]?.amount,
-    ]).toEqual([100, 150, 20, 0, 1, 100, 0, 150]);
+    ]).toEqual([100, 150, 20, 0, 2, 100, 0, 150]);
     expect(
       buildAvailabilityDistribution(
         [
@@ -172,24 +179,77 @@ describe("assets domain", () => {
       ["today", 0],
       ["next", 2],
     ]);
+  });
 
-    expect(buildStrategyHierarchy([], "资产")).toEqual({ id: "资产", name: "资产", children: [] });
-    const sUnits = [
-      makeU({ amount: 5000, product: makeP({ name: "P1" }) }),
-      makeU({ id: "2", amount: 3000, product: null }),
-      makeU({ id: "3", amount: 9000, strategy: "短期理财", product: makeP({ name: "P2" }) }),
+  test("weighted yield, strategy-availability matrix, concentration HHI, and cumulative ladder", () => {
+    const units = [
+      makeU({
+        id: "1",
+        amount: 100000,
+        strategy: "远期理财",
+        product: makeP({ name: "年金A", channel: "平安", annualReturnRate: 0.04 }),
+        daysUntilAvailable: 200,
+        availableDate: "2026-12-01",
+      }),
+      makeU({
+        id: "2",
+        amount: 50000,
+        strategy: "短期理财",
+        product: makeP({ name: "季季宝", channel: "招行", annualReturnRate: 0.02 }),
+        daysUntilAvailable: 20,
+        availableDate: "2026-06-20",
+      }),
+      makeU({
+        id: "3",
+        amount: 50000,
+        strategy: "短期理财",
+        product: makeP({ name: "活期", channel: "招行", annualReturnRate: null }),
+        isAvailable: true,
+        availableDate: "2026-05-01",
+      }),
       makeU({
         id: "4",
-        amount: 2000,
-        currency: "USD",
-        strategy: "美元资产",
-        product: makeP({ name: "P3" }),
+        amount: 20000,
+        strategy: "远期理财",
+        product: makeP({ name: "中期债", channel: "招行", annualReturnRate: 0.03 }),
+        daysUntilAvailable: 60,
+        availableDate: "2026-07-30",
       }),
-      makeU({ id: "5", status: "计划中", amount: 99999 }),
+      makeU({ id: "5", amount: 10000, strategy: "短期理财", product: null }),
+      makeU({ id: "6", amount: 5000, currency: "USD", strategy: "美元资产", product: makeP() }),
     ];
-    expect([
-      buildStrategyHierarchy(sUnits, "资产").children?.map((c) => c.currencyCode),
-      buildTotalAmount(sUnits),
-    ]).toEqual([["CNY", "USD"], 19000]);
+
+    const y = buildWeightedExpectedYield(units);
+    expect(y.coveredAmount).toBe(170000);
+    expect(y.annualizedYieldYuan).toBeCloseTo(100000 * 0.04 + 50000 * 0.02 + 20000 * 0.03, 5);
+    expect(y.weightedYieldPct).toBeCloseTo((5600 / 170000) * 100, 4);
+    expect(buildWeightedExpectedYield([]).weightedYieldPct).toBeNull();
+
+    const matrix = buildStrategyAvailabilityMatrix(units);
+    expect(matrix).toHaveLength(2);
+    expect(matrix[0]).toMatchObject({
+      strategy: "远期理财",
+      over90: 100000,
+      within90: 20000,
+      total: 120000,
+    });
+    expect(matrix[1]).toMatchObject({
+      strategy: "短期理财",
+      available: 60000,
+      within30: 50000,
+      total: 110000,
+    });
+
+    const conc = buildChannelAndProductConcentration(units);
+    expect(conc.total).toBe(230000);
+    expect(conc.channels[0]).toMatchObject({ name: "招行", value: 120000 });
+    expect(conc.channelHhi.hhi).toBeGreaterThan(0.35);
+
+    const anchor = new Date("2026-06-01T08:00:00Z");
+    const ladder = buildLiquidityLadderChartData(units, 12, anchor);
+    expect(ladder.baseAvailable).toBe(60000);
+    expect(ladder.points).toHaveLength(12);
+    expect(ladder.points[0]?.cumulativeAvailable).toBe(110000);
+    expect(ladder.total12m).toBe(170000);
   });
 });
