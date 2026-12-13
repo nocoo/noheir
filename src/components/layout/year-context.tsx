@@ -8,7 +8,6 @@ const CURRENT_YEAR = new Date().getFullYear();
  */
 export const YEAR_ENABLED_PATHS = new Set([
   "/",
-  "/savings",
   "/freedom",
   "/income",
   "/expense",

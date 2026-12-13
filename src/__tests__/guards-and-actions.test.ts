@@ -26,14 +26,14 @@ import cloudflareConfig from "../../cloudflare.config.ts";
 
 vi.mock("@/lib/finance-api", () => ({
   financeApi: Object.fromEntries(
-    "getFinancialPreferences listBalanceAnchors listAccountClassifications replaceAccountClassifications replaceBalanceAnchors resetFinancialPreferences"
+    "getFinancialPreferences getBalanceSheet listBalanceAnchors listAccountClassifications replaceAccountClassifications replaceBalanceAnchors resetFinancialPreferences"
       .split(" ")
       .map((k) => [k, vi.fn()]),
   ),
 }));
 vi.mock("@/lib/worker-db-client", () => ({
   workerDbClient: Object.fromEntries(
-    "getMetadata getYearlySummary searchTransactions getAllTransactionsByYear getAllTransfersByYear exportData importData listProducts deleteProduct listUnits deleteUnit createExpenseCategory updateExpenseCategory deleteExpenseCategory createRecurringExpense updateRecurringExpense deleteRecurringExpense transitionRecurringExpense"
+    "getMetadata getYearlySummary getCategorySummary searchTransactions getAllTransactionsByYear getAllTransfersByYear exportData importData listProducts deleteProduct listUnits deleteUnit listRecurringExpenses createExpenseCategory updateExpenseCategory deleteExpenseCategory createRecurringExpense updateRecurringExpense deleteRecurringExpense transitionRecurringExpense"
       .split(" ")
       .map((k) => [k, vi.fn()]),
   ),
@@ -166,9 +166,13 @@ describe("architectural invariants, actions & single-currency guards", () => {
       months: [],
       totals: { income: 100, expense: 50, count: 2 },
     });
+    mv(workerDbClient.getCategorySummary, { categories: [] });
     mv(workerDbClient.searchTransactions, { transactions: rows, total_returned: 2 });
     mv(workerDbClient.getAllTransactionsByYear, { transactions: rows, total_returned: 2 });
     mv(workerDbClient.getAllTransfersByYear, { transfers: [], total_returned: 0 });
+    mv(workerDbClient.listUnits, { units: [], total_returned: 0 });
+    mv(workerDbClient.listRecurringExpenses, { rules: [] });
+    mv(financeApi.getBalanceSheet, { data: [], meta: {} });
     mv(financeApi.getFinancialPreferences, {
       data: {
         savingsRateTarget: 30,

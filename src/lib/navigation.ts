@@ -17,7 +17,6 @@ import {
   Lightbulb,
   type LucideIcon,
   Package,
-  PiggyBank,
   Settings,
   Tags,
   Target,
@@ -55,7 +54,6 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "现金流分析",
     defaultOpen: true,
     items: [
-      { href: "/savings", label: "储蓄率", icon: PiggyBank },
       { href: "/freedom", label: "财务自由", icon: Target },
       { href: "/income", label: "收入分析", icon: TrendingUp },
       { href: "/expense", label: "支出分析", icon: TrendingDown },

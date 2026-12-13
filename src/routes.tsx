@@ -44,7 +44,6 @@ export const routes: RouteObject[] = [
                 lazy: L(() => import("@/app/income/page"), "expenseLoader", "ExpensePage"),
               },
               { path: "/flow", lazy: L(() => import("@/app/flow/page"), "flowLoader") },
-              { path: "/savings", lazy: L(() => import("@/app/savings/page"), "savingsLoader") },
               { path: "/compare", lazy: L(() => import("@/app/compare/page"), "compareLoader") },
               { path: "/account", lazy: L(() => import("@/app/account/page"), "accountLoader") },
               {
