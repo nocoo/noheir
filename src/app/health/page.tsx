@@ -118,11 +118,11 @@ const GRADE_STYLE: Record<
   A: { text: "text-basalt-primary", tone: "info" },
   B: { text: "text-basalt-primary", tone: "info" },
   C: { text: "text-basalt-warning", tone: "warning" },
-  D: { text: "text-basalt-destructive", tone: "danger" },
+  D: { text: "text-basalt-danger", tone: "danger" },
 };
 
 const LEVELS = [
-  ["需改善", "danger", "text-basalt-destructive"],
+  ["需改善", "danger", "text-basalt-danger"],
   ["一般", "warning", "text-basalt-warning"],
   ["优秀", "success", "text-basalt-success"],
 ] as const;
@@ -167,7 +167,7 @@ export default function HealthPage() {
   }
 
   const { totalScore, maxScore, grade, dimensions } = healthResult;
-  const style = GRADE_STYLE[grade] ?? { text: "text-basalt-destructive", tone: "danger" as const };
+  const style = GRADE_STYLE[grade] ?? { text: "text-basalt-danger", tone: "danger" as const };
   const pctTotal = (totalScore / maxScore) * 100;
   const StatusIcon = pctTotal >= 80 ? CheckCircle2 : pctTotal >= 60 ? AlertCircle : XCircle;
   const scoreDiff = priorHealthResult ? totalScore - priorHealthResult.totalScore : null;

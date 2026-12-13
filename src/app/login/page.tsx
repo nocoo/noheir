@@ -80,7 +80,7 @@ export default function LoginPage() {
                 登录以管理你的财务数据
               </p>
               {error && (
-                <div className="mt-3 w-full rounded-basalt-lg bg-basalt-destructive/10 px-3 py-2 text-center text-basalt-xs text-basalt-destructive">
+                <div className="mt-3 w-full rounded-basalt-lg bg-basalt-danger/10 px-3 py-2 text-center text-basalt-xs text-basalt-danger">
                   {error === "AccessDenied"
                     ? "访问被拒绝，你的账号未获授权。"
                     : "登录失败，请重试。"}

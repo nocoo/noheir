@@ -247,7 +247,7 @@ export default function SettingsPage() {
                     ? "text-basalt-success"
                     : tone === "high"
                       ? "text-basalt-warning"
-                      : "text-basalt-destructive",
+                      : "text-basalt-danger",
                 )}
               >
                 {tone === "low"
@@ -299,7 +299,7 @@ export default function SettingsPage() {
                 min={0}
                 max={15}
                 step={0.1}
-                valueClassName="text-basalt-destructive"
+                valueClassName="text-basalt-danger"
                 onChange={(v) => setForm((f) => ({ ...f, maxReturnRate: clampMaxReturnRate(v) }))}
               />
             </div>
@@ -313,7 +313,7 @@ export default function SettingsPage() {
                   style={{ width: `${Math.max(highPct - lowPct, 0)}%` }}
                 />
                 <div
-                  className="h-full bg-basalt-destructive/30"
+                  className="h-full bg-basalt-danger/30"
                   style={{ width: `${Math.max(100 - highPct, 0)}%` }}
                 />
                 <div
@@ -325,7 +325,7 @@ export default function SettingsPage() {
                   style={{ left: `${expectedPct}%` }}
                 />
                 <div
-                  className="absolute top-0 bottom-0 w-0.5 bg-basalt-destructive"
+                  className="absolute top-0 bottom-0 w-0.5 bg-basalt-danger"
                   style={{ left: `${highPct}%` }}
                 />
               </div>
@@ -345,7 +345,7 @@ export default function SettingsPage() {
                       "bg-basalt-primary",
                       `预期：${Number.isFinite(form.expectedReturnRate) ? form.expectedReturnRate.toFixed(2) : "—"}%`,
                     ],
-                    ["bg-basalt-destructive", `偏高：>${form.maxReturnRate.toFixed(2)}%`],
+                    ["bg-basalt-danger", `偏高：>${form.maxReturnRate.toFixed(2)}%`],
                   ] as const
                 ).map(([dot, text]) => (
                   <div key={dot} className="flex items-center gap-1.5">

@@ -106,9 +106,7 @@ export const clampMaxReturnRate = (v: number) => clamp(v, 0, 15);
 export const getReturnRateStatus = (rate: number, min: number, max: number): ReturnRateStatus =>
   rate < min ? "low" : rate > max ? "high" : "normal";
 export const getReturnRateTextClass = (s: ReturnRateStatus) =>
-  ({ low: "text-basalt-warning", high: "text-basalt-destructive", normal: "text-basalt-success" })[
-    s
-  ];
+  ({ low: "text-basalt-warning", high: "text-basalt-danger", normal: "text-basalt-success" })[s];
 
 export const clampSavingsRate = (v: number) =>
   Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : 0;

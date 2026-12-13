@@ -35,8 +35,8 @@ export const LOG_OP_META: Record<
   withdraw: {
     label: "取出",
     icon: ArrowUpRight,
-    dot: "bg-basalt-destructive",
-    text: "text-basalt-destructive",
+    dot: "bg-basalt-danger",
+    text: "text-basalt-danger",
     flowColor: "text-expense",
   },
   adjust: {
@@ -112,7 +112,7 @@ export function UnitLogTimeline({
           <span
             className={cn(
               "font-mono text-basalt-xs tabular-nums",
-              totalPnl > 0 ? "text-basalt-success" : "text-basalt-destructive",
+              totalPnl > 0 ? "text-basalt-success" : "text-basalt-danger",
             )}
           >
             累计损益 {totalPnl > 0 ? "+" : ""}
@@ -206,7 +206,7 @@ export function UnitLogTimeline({
                         <span
                           className={cn(
                             "font-mono tabular-nums",
-                            log.pnl >= 0 ? "text-basalt-success" : "text-basalt-destructive",
+                            log.pnl >= 0 ? "text-basalt-success" : "text-basalt-danger",
                           )}
                         >
                           {log.pnl > 0 ? "+" : ""}

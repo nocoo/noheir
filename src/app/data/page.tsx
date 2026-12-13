@@ -405,7 +405,7 @@ function CsvImportPanel({ onImported }: { onImported: () => void }) {
             {(step === "confirming" || step === "done") && (
               <CheckCircle2 className="size-8 text-basalt-success" />
             )}
-            {step === "error" && <AlertTriangle className="size-8 text-basalt-destructive" />}
+            {step === "error" && <AlertTriangle className="size-8 text-basalt-danger" />}
           </div>
           <div>
             <h3 className="text-basalt-lg font-semibold">{stepCopy[step][0]}</h3>

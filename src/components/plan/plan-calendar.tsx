@@ -520,7 +520,7 @@ export function RuleList({
                   <React.Fragment key="delete-wrap">
                     {idx > 0 && <DropdownMenuSeparator />}
                     <DropdownMenuItem
-                      className="text-basalt-destructive focus:text-basalt-destructive"
+                      className="text-basalt-danger focus:text-basalt-danger"
                       onSelect={() => setConfirmTarget({ rule, kind: "delete" })}
                     >
                       删除

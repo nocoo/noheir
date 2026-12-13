@@ -81,7 +81,7 @@ export function AvailabilityText({
     : days != null && days <= 30
       ? "text-basalt-warning"
       : days != null
-        ? "text-basalt-destructive"
+        ? "text-basalt-danger"
         : "text-basalt-muted-foreground";
   if (dateOnly)
     return (

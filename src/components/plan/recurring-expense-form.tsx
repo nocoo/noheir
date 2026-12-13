@@ -352,7 +352,7 @@ export function RecurringExpenseForm({
         />
       </Field>
       {errors.form && (
-        <p role="alert" className="text-basalt-sm text-basalt-destructive">
+        <p role="alert" className="text-basalt-sm text-basalt-danger">
           {errors.form}
         </p>
       )}

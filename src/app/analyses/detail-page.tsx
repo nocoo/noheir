@@ -157,7 +157,7 @@ export default function AnalysisPage() {
           <>
             此操作无法撤销，外部标识仍保留以阻止延迟请求重新创建。
             {error && (
-              <span role="alert" className="block text-basalt-destructive">
+              <span role="alert" className="block text-basalt-danger">
                 {error}
               </span>
             )}

@@ -91,7 +91,7 @@ export function AnalysisEditor({
       <LayerCard.Body>
         <form onSubmit={save} className="space-y-4">
           {error && (
-            <p role="alert" className="text-basalt-sm text-basalt-destructive">
+            <p role="alert" className="text-basalt-sm text-basalt-danger">
               {error}
             </p>
           )}

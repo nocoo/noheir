@@ -174,8 +174,4 @@ export function getHealthScore(m: HealthScoreInput): number {
 export const getHealthLabel = (score: number) =>
   score >= 90 ? "优秀" : score >= 70 ? "良好" : score >= 50 ? "一般" : "较差";
 export const getHealthColorClass = (score: number) =>
-  score >= 90
-    ? "text-basalt-success"
-    : score >= 70
-      ? "text-basalt-warning"
-      : "text-basalt-destructive";
+  score >= 90 ? "text-basalt-success" : score >= 70 ? "text-basalt-warning" : "text-basalt-danger";

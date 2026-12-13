@@ -96,7 +96,7 @@ function InvestmentTimeline({
               key={`${seg.type}-${seg.startDate.getTime()}`}
               className={
                 seg.type === "locked"
-                  ? "flex items-center justify-center bg-basalt-destructive/20 text-basalt-destructive"
+                  ? "flex items-center justify-center bg-basalt-danger/20 text-basalt-danger"
                   : "flex items-center justify-center bg-basalt-success/20 text-basalt-success"
               }
               style={{ width: `${width}%` }}

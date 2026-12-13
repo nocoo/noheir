@@ -153,7 +153,7 @@ export function RouteErrorBoundary() {
         : "加载财务数据失败，请重试。";
   return (
     <div className="flex min-h-[400px] flex-col items-center justify-center p-6 text-center">
-      <div className="mb-4 rounded-full bg-basalt-destructive/10 p-4 text-basalt-destructive">
+      <div className="mb-4 rounded-full bg-basalt-danger/10 p-4 text-basalt-danger">
         <AlertCircle className="size-8" />
       </div>
       <h2 className="mb-2 text-basalt-xl font-semibold">

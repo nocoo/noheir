@@ -487,7 +487,7 @@ export default function CapitalUnitsPage() {
             { value: "soon", label: "30天内" },
             { value: "locked", label: "锁定中" },
           ]}
-          triggerClassName="w-[112px]"
+          triggerClassName="w-[128px] whitespace-nowrap"
           onChange={(v) => updateFilters({ availability: v as UnitAvailabilityFilter })}
         />
         <SelectField
@@ -501,14 +501,14 @@ export default function CapitalUnitsPage() {
           value={filters.strategy}
           allOption={{ label: "全部策略" }}
           options={STRATEGIES}
-          triggerClassName="w-[112px]"
+          triggerClassName="w-[128px] whitespace-nowrap"
           onChange={(v) => updateFilters({ strategy: v })}
         />
         <SelectField
           value={filters.tactics}
           allOption={{ label: "全部战术" }}
           options={TACTICS}
-          triggerClassName="w-[112px]"
+          triggerClassName="w-[128px] whitespace-nowrap"
           onChange={(v) => updateFilters({ tactics: v })}
         />
         {channels.length > 0 && (
@@ -516,7 +516,7 @@ export default function CapitalUnitsPage() {
             value={filters.channel}
             allOption={{ label: "全部渠道" }}
             options={channels}
-            triggerClassName="w-[112px]"
+            triggerClassName="w-[128px] whitespace-nowrap"
             onChange={(v) => updateFilters({ channel: v })}
           />
         )}
@@ -662,7 +662,7 @@ export default function CapitalUnitsPage() {
                                 </span>
                                 {isUrgent && (
                                   <span
-                                    className="size-2 rounded-full bg-basalt-destructive"
+                                    className="size-2 rounded-full bg-basalt-danger"
                                     title={unit.decision?.reason}
                                     aria-hidden="true"
                                   />

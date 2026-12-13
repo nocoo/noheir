@@ -129,9 +129,7 @@ export function IconBtn({
       aria-label={label}
       onClick={onClick}
       {...(disabled ? { disabled } : {})}
-      {...(destructive
-        ? { className: "text-basalt-destructive hover:text-basalt-destructive" }
-        : {})}
+      {...(destructive ? { className: "text-basalt-danger hover:text-basalt-danger" } : {})}
     >
       <Icon className={iconClassName} />
     </Button>
@@ -304,7 +302,7 @@ const wrapLabel = (
   ) : (
     <div className="space-y-1.5">
       <Label className={cn("text-basalt-xs", muted && "text-basalt-muted-foreground")}>
-        {label} {required && <span className="text-basalt-destructive">*</span>}
+        {label} {required && <span className="text-basalt-danger">*</span>}
       </Label>
       {node}
     </div>

@@ -99,7 +99,7 @@ const PRESETS = [
 const ACTIONS = [
   ["read", "读取", "text-basalt-foreground"],
   ["write", "写入", "text-basalt-warning"],
-  ["delete", "删除", "text-basalt-destructive"],
+  ["delete", "删除", "text-basalt-danger"],
 ] as const;
 
 export default function ApiKeysPage() {
@@ -396,7 +396,7 @@ export default function ApiKeysPage() {
                                 setError("");
                                 setRevoke(key);
                               }}
-                              className="text-basalt-destructive hover:text-basalt-destructive"
+                              className="text-basalt-danger hover:text-basalt-danger"
                             >
                               <Trash2 className="size-3.5" />
                               撤销
@@ -540,7 +540,7 @@ export default function ApiKeysPage() {
                           onCheckedChange={() => setScopes((cur) => toggleScope(cur, s))}
                         />
                         <Icon
-                          className={`size-4 shrink-0 ${isDangerous ? "text-basalt-destructive" : "text-basalt-muted-foreground"}`}
+                          className={`size-4 shrink-0 ${isDangerous ? "text-basalt-danger" : "text-basalt-muted-foreground"}`}
                         />
                         <span>{title}</span>
                       </Label>
@@ -715,7 +715,7 @@ export default function ApiKeysPage() {
           <>
             {revoke?.label} 将立即失效，已有外部请求不会被撤回。
             {error && (
-              <span role="alert" className="block text-basalt-destructive">
+              <span role="alert" className="block text-basalt-danger">
                 {error}
               </span>
             )}

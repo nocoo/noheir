@@ -163,7 +163,7 @@ export function UnitDetailSheet({
             variant="outline"
             size="icon"
             aria-label={`删除 ${unit.unitCode}`}
-            className="text-basalt-destructive hover:text-basalt-destructive"
+            className="text-basalt-danger hover:text-basalt-danger"
             onClick={() => {
               onOpenChange(false);
               onDelete(unit);
