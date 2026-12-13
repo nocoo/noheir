@@ -26,7 +26,7 @@ worker/.wrangler/
 *.sw?
 
 # User data
-data/
+/data/
 *.csv
 
 # Temporary scripts

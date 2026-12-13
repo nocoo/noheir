@@ -82,9 +82,7 @@ export const routes: RouteObject[] = [
                 path: "/analyses/:id",
                 lazy: L(() => import("@/app/analyses/detail-page"), "analysisLoader"),
               },
-              { path: "/manage", lazy: L(() => import("@/app/manage/page"), "manageLoader") },
-              { path: "/quality", lazy: L(() => import("@/app/quality/page"), "qualityLoader") },
-              { path: "/import", lazy: L(() => import("@/app/import/page")) },
+              { path: "/data", lazy: L(() => import("@/app/data/page"), "dataLoader") },
               { path: "/terms", lazy: L(() => import("@/app/legal/page"), undefined, "TermsPage") },
               {
                 path: "/privacy",

@@ -150,7 +150,19 @@ export function buildDataSummary(transactions: DomainTransaction[], transfers: D
   };
 }
 
-export function getHealthScore(m: ReturnType<typeof buildDataHealthMetrics>): number {
+export interface HealthScoreInput {
+  totalRecords: number;
+  dateCompleteness: number;
+  categoryCompleteness: number;
+  amountCompleteness: number;
+  accountCompleteness: number;
+  missingDates: number;
+  futureDates: number;
+  zeroAmounts: number;
+  negativeAmounts: number;
+}
+
+export function getHealthScore(m: HealthScoreInput): number {
   if (m.totalRecords === 0) return 100;
   const completeness =
     (m.dateCompleteness + m.categoryCompleteness + m.amountCompleteness + m.accountCompleteness) /

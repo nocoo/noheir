@@ -185,6 +185,7 @@ describe("worker/src/index browser routes", () => {
 
     for (const [code, path] of [
       [200, "/api/reports/metadata"],
+      [200, "/api/reports/data-health"],
       [400, "/api/reports/yearly-summary"],
       [400, "/api/reports/yearly-summary?year=2026&currency=EUR"],
       [200, "/api/reports/yearly-summary?year=2026"],

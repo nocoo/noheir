@@ -64,7 +64,7 @@ test("creating a product and exporting backup preserve financial records", async
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("Browser fixture product", { exact: true })).toBeVisible();
 
-  await page.goto("/manage");
+  await page.goto("/data?tab=backup");
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "导出 JSON 备份", exact: true }).click();
   const download = await downloadPromise;
@@ -78,7 +78,7 @@ test("creating a product and exporting backup preserve financial records", async
 });
 
 test("CSV preview and commit persist the selected year", async ({ page, request }) => {
-  await page.goto("/import");
+  await page.goto("/data");
   const csv =
     "日期,交易分类,交易类型,流入金额,流出金额,币种,资金账户,标签,备注\n2023-06-15,餐饮,支出,0,12.34,人民币,招商银行,,browser-import\n";
   await page

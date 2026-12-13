@@ -11,6 +11,7 @@ import {
   findUsersByNormalizedEmail,
   getAccountSummary,
   getCategorySummary,
+  getDataHealthSummary,
   getFlowSummary,
   getLatestInvestLogs,
   getMetadata,
@@ -259,6 +260,69 @@ describe("worker/src/queries (D1 SQL)", () => {
       cnyLogCount: 0,
     });
     expect(empty.monthly).toEqual([]);
+  });
+
+  test("getDataHealthSummary aggregates yearly totals, completeness, anomalies and unmapped categories", async () => {
+    const emptyHealth = await getDataHealthSummary(h.d1, "owner", "2026-06-01");
+    expect(emptyHealth.yearly).toEqual([]);
+    expect(emptyHealth.health.totalRecords).toBe(0);
+    expect(emptyHealth.health.dateCompleteness).toBe(100);
+
+    h.sqlite.exec(`
+      INSERT INTO transactions(id,user_id,date,year,month,day,primary_category,secondary_category,tertiary_category,amount_cents,type,account,currency,tags) VALUES
+        ('dh1','owner','2026-03-01',2026,3,1,'收入','工资','月薪',500000,'income','招行','CNY','[]'),
+        ('dh2','owner','2026-03-10',2026,3,10,'餐饮',NULL,'神秘小吃',3500,'expense','招行','CNY','[]'),
+        ('dh3','owner','2026-09-01',2026,9,1,'餐饮','其他','待映射消费',0,'expense','','CNY','[]'),
+        ('dh4','owner','2025-05-05',2025,5,5,'投资','海外','美股股息',20000,'income','盈透','USD','[]');
+      INSERT INTO transfers(id,user_id,date,year,month,day,primary_category,secondary_category,transaction_type,inflow_amount_cents,outflow_amount_cents,currency,account,tags) VALUES
+        ('tr1','owner','2026-03-02',2026,3,2,'转账','内部','转入',10000,0,'CNY','支付宝','[]'),
+        ('tr2','owner','2024-01-01',2024,1,1,'转账','内部','转入',5000,0,'CNY','招行','[]');
+    `);
+
+    const summary = await getDataHealthSummary(h.d1, "owner", "2026-06-01");
+    expect(summary.yearly.map((y) => y.year)).toEqual([2026, 2025, 2024]);
+    expect(summary.yearly[0]).toMatchObject({
+      year: 2026,
+      transactionCount: 3,
+      transferCount: 1,
+      incomeCnyCents: 500000,
+      expenseCnyCents: 3500,
+      netCnyCents: 496500,
+      monthsCovered: [3, 9],
+      dateRange: { start: "2026-03-01", end: "2026-09-01" },
+    });
+    // Non-CNY income in 2025 is excluded from CNY sum
+    expect(summary.yearly[1]).toMatchObject({
+      year: 2025,
+      transactionCount: 1,
+      incomeCnyCents: 0,
+      expenseCnyCents: 0,
+    });
+    // Transfer-only year 2024 is still present with null dateRange
+    expect(summary.yearly[2]).toMatchObject({
+      year: 2024,
+      transactionCount: 0,
+      transferCount: 1,
+      dateRange: null,
+    });
+    expect(summary.totals).toEqual({
+      transactionCount: 4,
+      transferCount: 2,
+      incomeCnyCents: 500000,
+      expenseCnyCents: 3500,
+      netCnyCents: 496500,
+    });
+    expect(summary.health).toMatchObject({
+      totalRecords: 4,
+      missingDates: 0,
+      futureDates: 1,
+      zeroAmounts: 1,
+      negativeAmounts: 0,
+      missingSecondaryMappings: 2,
+      unmappedTertiaryCategories: ["待映射消费", "神秘小吃"],
+      accountCompleteness: 75,
+      amountCompleteness: 75,
+    });
   });
 });
 

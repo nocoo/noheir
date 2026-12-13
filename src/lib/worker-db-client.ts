@@ -68,6 +68,47 @@ export interface SearchContributionLogsResponse {
   monthly: ContributionLogsMonthlyPoint[];
 }
 
+export interface DataHealthYearlyRow {
+  year: number;
+  transactionCount: number;
+  transferCount: number;
+  incomeCount: number;
+  expenseCount: number;
+  incomeCnyCents: number;
+  expenseCnyCents: number;
+  netCnyCents: number;
+  accountCount: number;
+  categoryCount: number;
+  dateRange: { start: string; end: string } | null;
+  monthsCovered: number[];
+}
+
+export interface DataHealthMetrics {
+  totalRecords: number;
+  dateCompleteness: number;
+  categoryCompleteness: number;
+  amountCompleteness: number;
+  accountCompleteness: number;
+  missingDates: number;
+  futureDates: number;
+  zeroAmounts: number;
+  negativeAmounts: number;
+  missingSecondaryMappings: number;
+  unmappedTertiaryCategories: string[];
+}
+
+export interface DataHealthResponse {
+  yearly: DataHealthYearlyRow[];
+  totals: {
+    transactionCount: number;
+    transferCount: number;
+    incomeCnyCents: number;
+    expenseCnyCents: number;
+    netCnyCents: number;
+  };
+  health: DataHealthMetrics;
+}
+
 export interface MetadataResponse {
   years: number[];
   accounts: string[];
@@ -190,6 +231,7 @@ export class WorkerDbClient {
     }
     return this.metadataInFlight;
   };
+  getDataHealth = () => this.get<DataHealthResponse>("/api/reports/data-health");
   getYearlySummary = (year: number, currency = "CNY") =>
     this.get<{
       months: Array<{ month: number; income: number; expense: number; count: number }>;

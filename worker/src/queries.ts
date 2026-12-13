@@ -5,7 +5,7 @@ import {
   sortLogsForTimeline,
 } from "../lib/contribution-log-time";
 import type { ExistingUser } from "../lib/identity";
-import { type Row, wire } from "./financial-service";
+import { type Row, todayShanghai, wire } from "./financial-service";
 
 const prep = (d1: D1Database, sql: string, ...p: unknown[]) => d1.prepare(sql).bind(...p);
 const allRows = async (d1: D1Database, sql: string, ...p: unknown[]) =>
@@ -171,6 +171,152 @@ export async function getMetadata(d1: D1Database, userId: string) {
     tags: strs(6),
     transaction_count: Number(res[7]?.results[0]?.c ?? 0),
     transfer_count: Number(res[8]?.results[0]?.c ?? 0),
+  };
+}
+
+export async function getDataHealthSummary(
+  d1: D1Database,
+  userId: string,
+  today = todayShanghai(),
+) {
+  const [txYearRes, trYearRes, monthsRes, healthRes, unmappedRes] = await d1.batch<Row>([
+    prep(
+      d1,
+      `SELECT year,
+        count(*) tx_count,
+        sum(CASE WHEN type='income' THEN 1 ELSE 0 END) income_count,
+        sum(CASE WHEN type='expense' THEN 1 ELSE 0 END) expense_count,
+        coalesce(sum(CASE WHEN type='income' AND currency='CNY' THEN amount_cents ELSE 0 END), 0) income_cny_cents,
+        coalesce(sum(CASE WHEN type='expense' AND currency='CNY' THEN amount_cents ELSE 0 END), 0) expense_cny_cents,
+        count(DISTINCT account) account_count,
+        count(DISTINCT primary_category) category_count,
+        min(CASE WHEN trim(date)!='' THEN date END) min_date,
+        max(CASE WHEN trim(date)!='' THEN date END) max_date
+      FROM transactions WHERE user_id=? GROUP BY year ORDER BY year DESC`,
+      userId,
+    ),
+    prep(
+      d1,
+      "SELECT year, count(*) transfer_count, count(DISTINCT account) account_count FROM transfers WHERE user_id=? GROUP BY year ORDER BY year DESC",
+      userId,
+    ),
+    prep(
+      d1,
+      "SELECT DISTINCT year, month FROM transactions WHERE user_id=? ORDER BY year DESC, month ASC",
+      userId,
+    ),
+    prep(
+      d1,
+      `SELECT
+        count(*) total_records,
+        sum(CASE WHEN date IS NULL OR trim(date)='' THEN 1 ELSE 0 END) missing_dates,
+        sum(CASE WHEN trim(date)!='' AND date > ? THEN 1 ELSE 0 END) future_dates,
+        sum(CASE WHEN primary_category IS NOT NULL AND trim(primary_category)!='' THEN 1 ELSE 0 END) valid_categories,
+        sum(CASE WHEN amount_cents = 0 THEN 1 ELSE 0 END) zero_amounts,
+        sum(CASE WHEN amount_cents < 0 THEN 1 ELSE 0 END) negative_amounts,
+        sum(CASE WHEN account IS NOT NULL AND trim(account)!='' THEN 1 ELSE 0 END) valid_accounts,
+        sum(CASE WHEN tertiary_category IS NOT NULL AND trim(tertiary_category)!='' AND (secondary_category IS NULL OR secondary_category='' OR secondary_category='其他') THEN 1 ELSE 0 END) missing_secondary_mappings
+      FROM transactions WHERE user_id=?`,
+      today,
+      userId,
+    ),
+    prep(
+      d1,
+      `SELECT DISTINCT tertiary_category v FROM transactions
+      WHERE user_id=? AND tertiary_category IS NOT NULL AND trim(tertiary_category)!=''
+        AND (secondary_category IS NULL OR secondary_category='' OR secondary_category='其他')
+      ORDER BY v ASC`,
+      userId,
+    ),
+  ]);
+
+  const monthsByYear = new Map<number, number[]>();
+  for (const r of monthsRes?.results ?? []) {
+    const y = Number(r.year);
+    const list = monthsByYear.get(y) ?? [];
+    list.push(Number(r.month));
+    monthsByYear.set(y, list);
+  }
+  const trByYear = new Map<number, { count: number; accounts: number }>();
+  for (const r of trYearRes?.results ?? []) {
+    trByYear.set(Number(r.year), {
+      count: Number(r.transfer_count ?? 0),
+      accounts: Number(r.account_count ?? 0),
+    });
+  }
+  const txByYear = new Map<number, Row>();
+  for (const r of txYearRes?.results ?? []) txByYear.set(Number(r.year), r);
+
+  const allYears = [...new Set([...txByYear.keys(), ...trByYear.keys()])].sort((a, b) => b - a);
+  let totalTransactions = 0;
+  let totalTransfers = 0;
+  let totalIncomeCnyCents = 0;
+  let totalExpenseCnyCents = 0;
+
+  const yearly = allYears.map((year) => {
+    const tx = txByYear.get(year);
+    const tr = trByYear.get(year);
+    const transactionCount = Number(tx?.tx_count ?? 0);
+    const transferCount = tr?.count ?? 0;
+    const incomeCnyCents = Number(tx?.income_cny_cents ?? 0);
+    const expenseCnyCents = Number(tx?.expense_cny_cents ?? 0);
+    totalTransactions += transactionCount;
+    totalTransfers += transferCount;
+    totalIncomeCnyCents += incomeCnyCents;
+    totalExpenseCnyCents += expenseCnyCents;
+    const minDate = tx?.min_date ? String(tx.min_date) : null;
+    const maxDate = tx?.max_date ? String(tx.max_date) : null;
+    return {
+      year,
+      transactionCount,
+      transferCount,
+      incomeCount: Number(tx?.income_count ?? 0),
+      expenseCount: Number(tx?.expense_count ?? 0),
+      incomeCnyCents,
+      expenseCnyCents,
+      netCnyCents: incomeCnyCents - expenseCnyCents,
+      accountCount: Math.max(Number(tx?.account_count ?? 0), tr?.accounts ?? 0),
+      categoryCount: Number(tx?.category_count ?? 0),
+      dateRange: minDate && maxDate ? { start: minDate, end: maxDate } : null,
+      monthsCovered: monthsByYear.get(year) ?? [],
+    };
+  });
+
+  const h = healthRes?.results[0];
+  const totalRecords = Number(h?.total_records ?? 0);
+  const missingDates = Number(h?.missing_dates ?? 0);
+  const futureDates = Number(h?.future_dates ?? 0);
+  const validCategories = Number(h?.valid_categories ?? 0);
+  const zeroAmounts = Number(h?.zero_amounts ?? 0);
+  const negativeAmounts = Number(h?.negative_amounts ?? 0);
+  const validAccounts = Number(h?.valid_accounts ?? 0);
+  const missingSecondaryMappings = Number(h?.missing_secondary_mappings ?? 0);
+  const validDates = Math.max(0, totalRecords - missingDates);
+  const validAmounts = Math.max(0, totalRecords - zeroAmounts - negativeAmounts);
+  const pct = (n: number) => (totalRecords > 0 ? (n / totalRecords) * 100 : 100);
+
+  return {
+    yearly,
+    totals: {
+      transactionCount: totalTransactions,
+      transferCount: totalTransfers,
+      incomeCnyCents: totalIncomeCnyCents,
+      expenseCnyCents: totalExpenseCnyCents,
+      netCnyCents: totalIncomeCnyCents - totalExpenseCnyCents,
+    },
+    health: {
+      totalRecords,
+      dateCompleteness: pct(validDates),
+      categoryCompleteness: pct(validCategories),
+      amountCompleteness: pct(validAmounts),
+      accountCompleteness: pct(validAccounts),
+      missingDates,
+      futureDates,
+      zeroAmounts,
+      negativeAmounts,
+      missingSecondaryMappings,
+      unmappedTertiaryCategories: (unmappedRes?.results ?? []).map((r) => String(r.v)),
+    },
   };
 }
 

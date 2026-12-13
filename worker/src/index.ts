@@ -273,6 +273,7 @@ app.delete("/api/settings", async (c) =>
 );
 
 app.get("/api/reports/metadata", async (c) => c.json(await q.getMetadata(...du(c))));
+app.get("/api/reports/data-health", async (c) => c.json(await q.getDataHealthSummary(...du(c))));
 for (const [path, query] of [
   ["/api/reports/yearly-summary", (d, u, p) => q.getYearlySummary(d, u, p.year, p.currency)],
   [

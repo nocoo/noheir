@@ -5,7 +5,6 @@ import {
   Coins,
   Database,
   FileText,
-  FileUp,
   GitCompare,
   HeartPulse,
   History,
@@ -75,8 +74,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/settings", label: "财务设置", icon: Settings },
       { href: "/api-keys", label: "API 密钥", icon: KeyRound },
-      { href: "/import", label: "数据导入", icon: FileUp },
-      { href: "/manage", label: "数据管理", icon: Database },
+      { href: "/data", label: "数据管理", icon: Database },
     ],
   },
 ];
@@ -112,7 +110,6 @@ export const EXTRA_ROUTE_META: readonly ExtraRouteMeta[] = [
     label: "账户配置",
     parent: { label: "账户管理", href: "/accounts" },
   },
-  { href: "/quality", label: "数据质量", parent: { label: "数据管理", href: "/manage" } },
   { href: "/terms", label: "服务条款", parent: { label: "系统" } },
   { href: "/privacy", label: "隐私政策", parent: { label: "系统" } },
 ];
