@@ -38,12 +38,10 @@ export const routes: RouteObject[] = [
             errorElement: <RouteErrorBoundary />,
             children: [
               { path: "/", lazy: L(() => import("@/app/page"), "overviewLoader") },
-              { path: "/income", lazy: L(() => import("@/app/income/page"), "incomeLoader") },
               {
-                path: "/expense",
-                lazy: L(() => import("@/app/income/page"), "expenseLoader", "ExpensePage"),
+                path: "/cashflow",
+                lazy: L(() => import("@/app/cashflow/page"), "cashflowLoader"),
               },
-              { path: "/flow", lazy: L(() => import("@/app/flow/page"), "flowLoader") },
               { path: "/compare", lazy: L(() => import("@/app/compare/page"), "compareLoader") },
               { path: "/account", lazy: L(() => import("@/app/account/page"), "accountLoader") },
               {

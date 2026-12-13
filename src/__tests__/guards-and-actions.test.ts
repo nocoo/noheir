@@ -15,8 +15,8 @@ import {
   updateExpenseCategory,
   updateRecurringExpense,
 } from "@/app/actions";
+import { cashflowLoader } from "@/app/cashflow/page";
 import { healthLoader } from "@/app/health/page";
-import { expenseLoader, incomeLoader } from "@/app/income/page";
 import { overviewLoader } from "@/app/page";
 import { financeApi } from "@/lib/finance-api";
 import { NAV_GROUPS } from "@/lib/navigation";
@@ -32,7 +32,7 @@ vi.mock("@/lib/finance-api", () => ({
 }));
 vi.mock("@/lib/worker-db-client", () => ({
   workerDbClient: Object.fromEntries(
-    "getMetadata getYearlySummary getCategorySummary searchTransactions getAllTransactionsByYear getAllTransfersByYear exportData importData listProducts deleteProduct listUnits deleteUnit listRecurringExpenses createExpenseCategory updateExpenseCategory deleteExpenseCategory createRecurringExpense updateRecurringExpense deleteRecurringExpense transitionRecurringExpense"
+    "getMetadata getYearlySummary getCategorySummary getFlowSummary searchTransactions getAllTransactionsByYear getAllTransfersByYear exportData importData listProducts deleteProduct listUnits deleteUnit listRecurringExpenses createExpenseCategory updateExpenseCategory deleteExpenseCategory createRecurringExpense updateRecurringExpense deleteRecurringExpense transitionRecurringExpense"
       .split(" ")
       .map((k) => [k, vi.fn()]),
   ),
@@ -166,6 +166,7 @@ describe("architectural invariants, actions & single-currency guards", () => {
       totals: { income: 100, expense: 50, count: 2 },
     });
     mv(workerDbClient.getCategorySummary, { categories: [] });
+    mv(workerDbClient.getFlowSummary, { account_to_category: [], category_to_subcategory: [] });
     mv(workerDbClient.searchTransactions, { transactions: rows, total_returned: 2 });
     mv(workerDbClient.getAllTransactionsByYear, { transactions: rows, total_returned: 2 });
     mv(workerDbClient.getAllTransfersByYear, { transfers: [], total_returned: 0 });
@@ -190,7 +191,7 @@ describe("architectural invariants, actions & single-currency guards", () => {
       meta: {},
     });
 
-    for (const loader of [overviewLoader, incomeLoader, expenseLoader, healthLoader])
+    for (const loader of [overviewLoader, cashflowLoader, healthLoader])
       expect((await loader({ request })).transactions.map((r) => r.currency)).toEqual(["CNY"]);
     expect((await accountDetailLoader({ request })).summary).toMatchObject({
       initialBalance: 10,

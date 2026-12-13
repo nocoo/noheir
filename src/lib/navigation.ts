@@ -19,8 +19,6 @@ import {
   Package,
   Settings,
   Tags,
-  TrendingDown,
-  TrendingUp,
   Wallet,
   Warehouse,
 } from "@nocoo/basalt/icons";
@@ -53,9 +51,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "现金流分析",
     defaultOpen: true,
     items: [
-      { href: "/income", label: "收入分析", icon: TrendingUp },
-      { href: "/expense", label: "支出分析", icon: TrendingDown },
-      { href: "/flow", label: "流向分析", icon: ArrowRightLeft },
+      { href: "/cashflow", label: "收支分析", icon: ArrowRightLeft },
       { href: "/compare", label: "时段对比", icon: GitCompare },
     ],
   },

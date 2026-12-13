@@ -9,9 +9,7 @@ const CURRENT_YEAR = new Date().getFullYear();
 export const YEAR_ENABLED_PATHS = new Set([
   "/",
   "/health",
-  "/income",
-  "/expense",
-  "/flow",
+  "/cashflow",
   "/account",
   "/account-detail",
 ]);

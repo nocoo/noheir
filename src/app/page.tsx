@@ -366,8 +366,8 @@ export default function OverviewPage() {
               </Link>
             </Button>
             <Button asChild variant="outline" size="sm">
-              <Link to={`/expense?year=${selectedYear}`}>
-                支出分析
+              <Link to={`/cashflow?type=expense&year=${selectedYear}`}>
+                收支分析
                 <ArrowRight className="ml-1 size-3.5" />
               </Link>
             </Button>
@@ -417,7 +417,7 @@ export default function OverviewPage() {
           description={`${selectedYear} 年一级支出分类金额与占比`}
           actions={
             <Button asChild variant="ghost" size="sm">
-              <Link to={`/expense?year=${selectedYear}`}>
+              <Link to={`/cashflow?type=expense&year=${selectedYear}`}>
                 查看全部
                 <ArrowRight className="ml-1 size-3.5" />
               </Link>
@@ -568,7 +568,7 @@ export default function OverviewPage() {
           description={`展示 ${selectedYear} 年最新 ${transactions.length} 笔 CNY 流水`}
           actions={
             <Button asChild variant="ghost" size="sm">
-              <Link to={`/expense?year=${selectedYear}`}>
+              <Link to={`/cashflow?type=expense&year=${selectedYear}`}>
                 完整收支
                 <ArrowRight className="ml-1 size-3.5" />
               </Link>
