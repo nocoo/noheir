@@ -10,6 +10,7 @@ import {
   SearchPicker,
   SelectField,
 } from "@/components/shared/ui-primitives";
+import { FinanceDateField } from "@/components/shared/url-filter-bar";
 import type {
   ContributionOperationType,
   DomainContributionLog,
@@ -121,10 +122,17 @@ function LogFormInner({
   };
 
   return (
-    <>
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        handleSubmit();
+      }}
+    >
       <div className="space-y-4 py-2">
         <SearchPicker
           label="资金单元"
+          ariaLabel="资金单元"
           required
           disabled={isEditing}
           placeholder="选择资金单元..."
@@ -140,6 +148,7 @@ function LogFormInner({
         />
         <SearchPicker
           label="关联产品（可选）"
+          ariaLabel="关联产品"
           disabled={isEditing}
           placeholder="选择产品..."
           searchPlaceholder="搜索产品..."
@@ -155,12 +164,14 @@ function LogFormInner({
         />
         <SelectField
           label="操作类型"
+          ariaLabel="操作类型"
           required
           value={form.operationType}
           options={OPERATION_TYPES}
           onChange={(v) => set("operationType", v as ContributionOperationType)}
         />
         <InputField
+          id="log-amount"
           label="金额（元）"
           required
           hint={form.operationType === "withdraw" ? "取出金额将自动记为负数" : "投入金额记为正数"}
@@ -181,15 +192,16 @@ function LogFormInner({
           onChange={(v) => set("pnl", v)}
           placeholder="如 500 或 -200"
         />
-        <InputField
+        <FinanceDateField
+          id="log-operation-date"
           label="操作日期"
           required
-          type="date"
           value={form.operationDate}
           onChange={(v) => set("operationDate", v)}
         />
-        <Field label="备注">
+        <Field label="备注" htmlFor="log-note">
           <Textarea
+            id="log-note"
             value={form.note}
             onChange={(e) => set("note", e.target.value)}
             placeholder="可选备注..."
@@ -199,10 +211,9 @@ function LogFormInner({
       </div>
       <FormActions
         onCancel={() => onOpenChange(false)}
-        onSubmit={handleSubmit}
         pending={isPending}
         submitLabel={isEditing ? "更新" : "创建"}
       />
-    </>
+    </form>
   );
 }
