@@ -84,12 +84,8 @@ export const routes: RouteObject[] = [
                 lazy: L(() => import("@/app/category-settings/page"), "categorySettingsLoader"),
               },
               {
-                path: "/account-types",
-                lazy: L(() => import("@/app/account-types/page"), "accountTypesLoader"),
-              },
-              {
-                path: "/balance-anchors",
-                lazy: L(() => import("@/app/balance-anchors/page"), "balanceAnchorsLoader"),
+                path: "/accounts/settings",
+                lazy: L(() => import("@/app/accounts/settings-page"), "accountsSettingsLoader"),
               },
               { path: "/api-keys", lazy: L(() => import("@/app/api-keys/page"), "apiKeysLoader") },
               { path: "/analyses", lazy: L(() => import("@/app/analyses/page"), "analysesLoader") },

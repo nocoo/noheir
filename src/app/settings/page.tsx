@@ -61,8 +61,8 @@ export default function SettingsPage() {
         {(
           [
             ["/category-settings", "收支分类"],
-            ["/account-types", "账户分类"],
-            ["/balance-anchors", "余额锚点"],
+            ["/accounts/settings", "账户属性"],
+            ["/accounts/settings?tab=anchors", "余额锚点"],
           ] as const
         ).map(([to, label]) => (
           <Button key={to} variant="outline" asChild>

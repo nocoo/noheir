@@ -1,12 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { accountTypesLoader } from "@/app/account-types/page";
+import { accountsSettingsLoader } from "@/app/accounts/settings-page";
 import {
   reconcileAccountBalance,
   saveAccountTypes,
   saveBalanceAnchors,
   saveFinancialPreferences,
 } from "@/app/actions";
-import { balanceAnchorsLoader } from "@/app/balance-anchors/page";
 import { categorySettingsLoader } from "@/app/category-settings/page";
 import { settingsLoader } from "@/app/settings/page";
 import { financeApi } from "@/lib/finance-api";
@@ -73,7 +72,8 @@ describe("typed financial settings", () => {
       expenseCategories: ["Salary"],
       version: 2,
     });
-    expect(await accountTypesLoader()).toMatchObject({
+    expect(await accountsSettingsLoader()).toMatchObject({
+      accounts: ["A", "Z"],
       accountTypes: [
         {
           accountName: "A",
@@ -84,13 +84,10 @@ describe("typed financial settings", () => {
           note: null,
         },
       ],
-      revision: 7,
-    });
-    expect(await balanceAnchorsLoader()).toMatchObject({
-      accounts: ["A", "Z"],
       anchors: [{ accountName: "A", date: "2026-01-01", balance: 1.23, currency: "USD" }],
       balances: [],
-      revision: 8,
+      typesRevision: 7,
+      anchorsRevision: 8,
     });
     expect(
       await reconcileAccountBalance({

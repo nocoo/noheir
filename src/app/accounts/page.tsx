@@ -475,9 +475,9 @@ export default function AccountsPage() {
               />
             )}
             <Button variant="outline" size="sm" asChild>
-              <Link to="/account-types">
+              <Link to="/accounts/settings">
                 <Settings className="mr-1.5 size-4" />
-                账户设置
+                账户配置
               </Link>
             </Button>
           </div>
@@ -670,7 +670,7 @@ export default function AccountsPage() {
                 </Badge>
               </div>
               <Button variant="outline" size="sm" asChild>
-                <Link to="/balance-anchors">校准锚点</Link>
+                <Link to="/accounts/settings?tab=anchors">校准锚点</Link>
               </Button>
             </div>
 
