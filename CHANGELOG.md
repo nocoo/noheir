@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.0.1] - 2026-12-13
+
+### Fixes
+
+- **accounts** — remove nested overscroll trap
+- **layout** — repair cashflow and accounts panels
+- **ui** — align global skeleton with app shell
+
 ## [4.0.0] - 2026-12-13
 
 ### Features
