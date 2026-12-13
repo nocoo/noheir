@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/chart-config";
 import type { BalanceAnchor, DomainTransaction, DomainTransfer } from "../types";
 
 export interface DailyBalance {
@@ -142,7 +143,7 @@ export const buildAccountDetailData = (
         amount: 0,
         balance: cur.balance,
         balanceAfter: cur.balance,
-        note: `校准至 ¥${cur.balance.toFixed(2)}`,
+        note: `校准至 ${formatMoney(cur.balance, cur.currency ?? "CNY")}`,
         isAnchor: true,
       });
     }

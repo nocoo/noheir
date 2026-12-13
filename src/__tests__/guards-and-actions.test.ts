@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { accountDetailLoader } from "@/app/account-detail/page";
+import { accountsLoader } from "@/app/accounts/page";
 import {
   clearAllData,
   createExpenseCategory,
@@ -25,7 +25,7 @@ import cloudflareConfig from "../../cloudflare.config.ts";
 
 vi.mock("@/lib/finance-api", () => ({
   financeApi: Object.fromEntries(
-    "getFinancialPreferences getBalanceSheet listBalanceAnchors listAccountClassifications replaceAccountClassifications replaceBalanceAnchors resetFinancialPreferences"
+    "getFinancialPreferences getBalanceSheet getAccountBalances listBalanceAnchors listAccountClassifications replaceAccountClassifications replaceBalanceAnchors resetFinancialPreferences"
       .split(" ")
       .map((k) => [k, vi.fn()]),
   ),
@@ -173,6 +173,7 @@ describe("architectural invariants, actions & single-currency guards", () => {
     mv(workerDbClient.listUnits, { units: [], total_returned: 0 });
     mv(workerDbClient.listRecurringExpenses, { rules: [] });
     mv(financeApi.getBalanceSheet, { data: [], meta: {} });
+    mv(financeApi.getAccountBalances, { data: [], meta: {} });
     mv(financeApi.getFinancialPreferences, {
       data: {
         savingsRateTarget: 30,
@@ -193,7 +194,7 @@ describe("architectural invariants, actions & single-currency guards", () => {
 
     for (const loader of [overviewLoader, cashflowLoader, healthLoader])
       expect((await loader({ request })).transactions.map((r) => r.currency)).toEqual(["CNY"]);
-    expect((await accountDetailLoader({ request })).summary).toMatchObject({
+    expect((await accountsLoader({ request })).summary).toMatchObject({
       initialBalance: 10,
       finalBalance: 11,
       hasAnchor: true,

@@ -3,7 +3,6 @@ import {
   BarChart3,
   CalendarClock,
   Coins,
-  CreditCard,
   Database,
   Droplets,
   FileText,
@@ -58,10 +57,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: "账户管理",
     defaultOpen: true,
-    items: [
-      { href: "/account", label: "账户总览", icon: Wallet },
-      { href: "/account-detail", label: "账户详情", icon: CreditCard },
-    ],
+    items: [{ href: "/accounts", label: "账户管理", icon: Wallet }],
   },
   {
     label: "存量资金管理",
@@ -117,7 +113,7 @@ export const EXTRA_ROUTE_META: readonly ExtraRouteMeta[] = [
     label: "收支分类",
     parent: { label: "财务假设", href: "/settings" },
   },
-  { href: "/balance-anchors", label: "余额校准", parent: { label: "账户总览", href: "/account" } },
+  { href: "/balance-anchors", label: "余额校准", parent: { label: "账户管理", href: "/accounts" } },
   { href: "/quality", label: "数据质量", parent: { label: "数据管理", href: "/manage" } },
   { href: "/terms", label: "服务条款", parent: { label: "系统" } },
   { href: "/privacy", label: "隐私政策", parent: { label: "系统" } },

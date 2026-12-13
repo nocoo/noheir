@@ -6,13 +6,7 @@ const CURRENT_YEAR = new Date().getFullYear();
 /**
  * Paths where the global year selector should be visible and year param applies.
  */
-export const YEAR_ENABLED_PATHS = new Set([
-  "/",
-  "/health",
-  "/cashflow",
-  "/account",
-  "/account-detail",
-]);
+export const YEAR_ENABLED_PATHS = new Set(["/", "/health", "/cashflow", "/accounts"]);
 
 interface YearContextValue {
   year: number;
