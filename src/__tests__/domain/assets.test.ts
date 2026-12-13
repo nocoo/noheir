@@ -157,6 +157,22 @@ describe("assets domain", () => {
       buildUpcomingUnits(lUnits, 6).map((u) => u.id),
     ]).toEqual([24, 2, 15000, ["1", "3", "2"]]);
 
+    // Asia/Shanghai midnight boundary: 2026-09-28T18:00:00Z is 2026-09-29 in Shanghai
+    const shanghaiAnchor = new Date("2026-09-28T18:00:00Z");
+    const tzUpcoming = buildUpcomingUnits(
+      [
+        makeU({ id: "past", availableDate: "2026-09-28", product: makeP() }),
+        makeU({ id: "today", availableDate: "2026-09-29", product: makeP() }),
+        makeU({ id: "next", availableDate: "2026-10-01", product: makeP() }),
+      ],
+      6,
+      shanghaiAnchor,
+    );
+    expect(tzUpcoming.map((u) => [u.id, u.daysUntilAvailable])).toEqual([
+      ["today", 0],
+      ["next", 2],
+    ]);
+
     expect(buildStrategyHierarchy([], "资产")).toEqual({ id: "资产", name: "资产", children: [] });
     const sUnits = [
       makeU({ amount: 5000, product: makeP({ name: "P1" }) }),

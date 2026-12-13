@@ -6,13 +6,14 @@ import { Shield } from "@nocoo/basalt/icons";
 import { Suspense } from "react";
 import { useSearchParams } from "react-router";
 import { EnvironmentSwitch, ThemeToggle } from "@/components/layout/sidebar";
+import { getLocalDateString } from "@/lib/local-date";
 
 const BARS = [2, 1, 3, 1, 2, 1, 1, 3, 1, 2, 1, 3, 2, 1, 1, 2, 3, 1, 2, 1];
 
 function LoginContent() {
   const error = useSearchParams()[0].get("error");
-  const now = new Date();
-  const stamp = `${now.getFullYear()}-${now.toISOString().slice(5, 10).replace("-", "")}`;
+  const today = getLocalDateString();
+  const stamp = `${today.slice(0, 4)}-${today.slice(5, 7)}${today.slice(8, 10)}`;
 
   return (
     <TooltipProvider delayDuration={150}>

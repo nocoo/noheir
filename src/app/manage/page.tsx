@@ -37,6 +37,7 @@ import {
   getHealthLabel,
   getHealthScore,
 } from "@/domain/data-management";
+import { getLocalDateString } from "@/lib/local-date";
 import { toDomainTransaction, toDomainTransfer } from "@/lib/transaction-mappers";
 import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";
@@ -97,7 +98,7 @@ export default function ManagePage() {
       );
       Object.assign(document.createElement("a"), {
         href: url,
-        download: `noheir-backup-${new Date().toISOString().slice(0, 10)}.json`,
+        download: `noheir-backup-${getLocalDateString()}.json`,
       }).click();
       URL.revokeObjectURL(url);
       toast.success("数据已导出");

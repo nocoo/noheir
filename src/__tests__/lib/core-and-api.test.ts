@@ -11,7 +11,12 @@ import {
   formatDate,
   formatMoney,
 } from "@/lib/chart-config";
-import { formatOperationDate, getLocalDateString } from "@/lib/local-date";
+import {
+  diffCalendarDays,
+  formatLocalDateTime,
+  formatOperationDate,
+  getLocalDateString,
+} from "@/lib/local-date";
 import { FEATURE_PLAN_CALENDAR, isNavItemActive, NAV_GROUPS } from "@/lib/navigation";
 import {
   CHART_COLORS,
@@ -108,7 +113,10 @@ describe("core utilities, theme bootstrap & WorkerDbClient", () => {
       getLocalDateString(new Date("2026-04-10T18:00:00Z")),
       formatOperationDate("2026-04-10T12:00:00Z"),
       formatOperationDate(""),
-    ]).toEqual(["2026-04-11", "2026-04-10", ""]);
+      formatLocalDateTime("2026-04-10T18:30:00Z"),
+      formatLocalDateTime("not-a-date"),
+      diffCalendarDays("2026-04-15", "2026-04-11"),
+    ]).toEqual(["2026-04-11", "2026-04-10", "", "2026-04-11 02:30", "not-a-date", 4]);
     expect(FEATURE_PLAN_CALENDAR && NAV_GROUPS.some((g) => g.label === "资金计划")).toBe(true);
     expect([
       isNavItemActive("/", "/"),

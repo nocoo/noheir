@@ -5,6 +5,7 @@ import { Link, useLoaderData, useNavigate, useRevalidator } from "react-router";
 import { reportRevisionState } from "@/domain/analyses";
 import type { Analysis } from "@/domain/api-contract";
 import { financeApi } from "@/lib/finance-api";
+import { formatLocalDateTime } from "@/lib/local-date";
 import { AnalysisEditor, ReportMarkdown } from "./analysis-editor";
 
 export async function analysisLoader({ params }: { params: { id?: string } }) {
@@ -105,8 +106,7 @@ export default function AnalysisPage() {
             </dd>
             <dt className="text-basalt-muted-foreground">创建 / 更新</dt>
             <dd className="tabular-nums">
-              {report.createdAt.slice(0, 16).replace("T", " ")} /{" "}
-              {report.updatedAt.slice(0, 16).replace("T", " ")}
+              {formatLocalDateTime(report.createdAt)} / {formatLocalDateTime(report.updatedAt)}
             </dd>
             <dt className="text-basalt-muted-foreground">外部标识</dt>
             <dd>{report.externalId ?? "未提供"}</dd>

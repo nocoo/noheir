@@ -1,3 +1,4 @@
+import { getLocalDateString } from "@/lib/local-date";
 import type { DomainTransaction, DomainTransfer } from "./types";
 
 export const formatCurrency = (cents: number): string =>
@@ -71,7 +72,7 @@ export function buildDataHealthMetrics(transactions: DomainTransaction[]) {
       primaryCategories: [] as string[],
     };
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getLocalDateString();
   let missingDates = 0,
     futureDates = 0,
     zeroAmounts = 0,

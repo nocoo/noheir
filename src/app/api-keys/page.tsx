@@ -33,6 +33,7 @@ import { InputField, PageTitle, SectionCard, SelectField } from "@/components/sh
 import type { ApiKeyInfo, ApiResource, ApiScope, AuditEvent } from "@/domain/api-contract";
 import { buildKeyInput, getKeyStatus, KEY_PRESETS, toggleScope } from "@/domain/settings";
 import { financeApi } from "@/lib/finance-api";
+import { formatLocalDateTime } from "@/lib/local-date";
 
 export async function apiKeysLoader() {
   const [keysRes, auditRes] = await Promise.all([
@@ -88,7 +89,7 @@ const ACTIONS = [
   ["write", "写入", "text-basalt-warning"],
   ["delete", "删除", "text-basalt-destructive"],
 ] as const;
-const fmtTs = (s: string) => s.slice(0, 16).replace("T", " ");
+const fmtTs = formatLocalDateTime;
 
 export default function ApiKeysPage() {
   const { keys: initKeys, audit: initAudit } = useLoaderData<typeof apiKeysLoader>();

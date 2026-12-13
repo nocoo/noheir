@@ -12,6 +12,7 @@ import {
 } from "@/components/plan/plan-calendar";
 import { RecurringExpenseForm } from "@/components/plan/recurring-expense-form";
 import { FormDialog } from "@/components/shared/ui-primitives";
+import { getLocalDateString } from "@/lib/local-date";
 import { FEATURE_PLAN_CALENDAR } from "@/lib/navigation";
 import {
   addDaysIso,
@@ -39,7 +40,7 @@ export async function planCalendarLoader() {
       sortOrder,
     })),
     rules: ruleRes.rules.map((r) => toRecurrenceRule(r as RecurringExpenseRow)),
-    today: new Date().toISOString().slice(0, 10),
+    today: getLocalDateString(),
   };
 }
 

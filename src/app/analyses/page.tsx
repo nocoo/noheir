@@ -6,6 +6,7 @@ import { Link, useLoaderData, useNavigate, useNavigation, useSearchParams } from
 import { InputField, SelectField } from "@/components/shared/ui-primitives";
 import { buildAnalysisFilters } from "@/domain/analyses";
 import { financeApi } from "@/lib/finance-api";
+import { formatLocalDateTime } from "@/lib/local-date";
 import { AnalysisEditor } from "./analysis-editor";
 
 export async function analysesLoader({ request }: { request: Request }) {
@@ -149,7 +150,7 @@ export default function AnalysesPage() {
                     {report.createdBy.kind === "human"
                       ? "用户提交"
                       : `API 密钥 ${report.createdBy.keyId}`}{" "}
-                    · 更新 {report.updatedAt.slice(0, 16).replace("T", " ")}
+                    · 更新 {formatLocalDateTime(report.updatedAt)}
                   </p>
                 </li>
               ))}
