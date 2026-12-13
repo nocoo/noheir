@@ -15,8 +15,7 @@ import {
   updateExpenseCategory,
   updateRecurringExpense,
 } from "@/app/actions";
-import { financialHealthLoader } from "@/app/financial-health/page";
-import { freedomLoader } from "@/app/freedom/page";
+import { healthLoader } from "@/app/health/page";
 import { expenseLoader, incomeLoader } from "@/app/income/page";
 import { overviewLoader } from "@/app/page";
 import { financeApi } from "@/lib/finance-api";
@@ -191,9 +190,8 @@ describe("architectural invariants, actions & single-currency guards", () => {
       meta: {},
     });
 
-    for (const loader of [overviewLoader, incomeLoader, expenseLoader, freedomLoader])
+    for (const loader of [overviewLoader, incomeLoader, expenseLoader, healthLoader])
       expect((await loader({ request })).transactions.map((r) => r.currency)).toEqual(["CNY"]);
-    await financialHealthLoader({ request });
     expect((await accountDetailLoader({ request })).summary).toMatchObject({
       initialBalance: 10,
       finalBalance: 11,

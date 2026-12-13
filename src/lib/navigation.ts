@@ -19,7 +19,6 @@ import {
   Package,
   Settings,
   Tags,
-  Target,
   TrendingDown,
   TrendingUp,
   Wallet,
@@ -46,7 +45,7 @@ export const NAV_GROUPS: NavGroup[] = [
     defaultOpen: true,
     items: [
       { href: "/", label: "总览", icon: LayoutDashboard },
-      { href: "/financial-health", label: "财务健康", icon: HeartPulse },
+      { href: "/health", label: "财务健康", icon: HeartPulse },
       { href: "/analyses", label: "分析报告", icon: FileText },
     ],
   },
@@ -54,7 +53,6 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "现金流分析",
     defaultOpen: true,
     items: [
-      { href: "/freedom", label: "财务自由", icon: Target },
       { href: "/income", label: "收入分析", icon: TrendingUp },
       { href: "/expense", label: "支出分析", icon: TrendingDown },
       { href: "/flow", label: "流向分析", icon: ArrowRightLeft },

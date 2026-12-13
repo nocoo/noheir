@@ -51,8 +51,8 @@ export const routes: RouteObject[] = [
                 lazy: L(() => import("@/app/account-detail/page"), "accountDetailLoader"),
               },
               {
-                path: "/financial-health",
-                lazy: L(() => import("@/app/financial-health/page"), "financialHealthLoader"),
+                path: "/health",
+                lazy: L(() => import("@/app/health/page"), "healthLoader"),
               },
               {
                 path: "/capital-dashboard",
@@ -107,7 +107,6 @@ export const routes: RouteObject[] = [
               { path: "/manage", lazy: L(() => import("@/app/manage/page"), "manageLoader") },
               { path: "/quality", lazy: L(() => import("@/app/quality/page"), "qualityLoader") },
               { path: "/import", lazy: L(() => import("@/app/import/page")) },
-              { path: "/freedom", lazy: L(() => import("@/app/freedom/page"), "freedomLoader") },
               { path: "/terms", lazy: L(() => import("@/app/legal/page"), undefined, "TermsPage") },
               {
                 path: "/privacy",

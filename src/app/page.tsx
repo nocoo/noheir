@@ -360,7 +360,7 @@ export default function OverviewPage() {
         actions={
           <div className="flex items-center gap-2">
             <Button asChild variant="outline" size="sm">
-              <Link to={`/financial-health?year=${selectedYear}`}>
+              <Link to={`/health?year=${selectedYear}`}>
                 健康诊断
                 <ArrowRight className="ml-1 size-3.5" />
               </Link>
