@@ -37,7 +37,7 @@ import {
   TableScroll,
 } from "@/components/shared/ui-primitives";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
-import { CHART_COLORS, chart, withAlpha } from "@/lib/palette";
+import { CHART_COLORS, chart, FINANCE_SERIES } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 
 type RankedItem = { name: string; value: number; percentage?: number };
@@ -456,8 +456,8 @@ export function CategoryDetailList({
 }
 
 const RANK_TONES = ["warning", "info", "neutral"] as const;
-const DONUT_COLORS = [...CHART_COLORS.slice(0, 5), chart.steel];
-const SAVINGS_B_COLOR = withAlpha("chart-13", 0.55);
+const DONUT_COLORS = CHART_COLORS;
+const SAVINGS_B_COLOR = FINANCE_SERIES.savingsRateMuted;
 
 export function DonutChart({
   data,
@@ -577,7 +577,7 @@ export function SavingsComposedChart({
                   const color = isRate
                     ? key === "savingsRateB"
                       ? SAVINGS_B_COLOR
-                      : chart.purple
+                      : FINANCE_SERIES.savingsRate
                     : String(entry.color ?? "");
                   return (
                     <p key={key} style={{ color }}>

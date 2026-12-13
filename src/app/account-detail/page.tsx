@@ -22,6 +22,7 @@ import {
 } from "@/domain/dashboard/account-detail";
 import { formatCompactMoney, formatMoney } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";
+import { FINANCE_SERIES } from "@/lib/palette";
 import { toDomainTransaction, toDomainTransfer } from "@/lib/transaction-mappers";
 import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";
@@ -199,7 +200,7 @@ export default function AccountDetailPage() {
                 type="monotone"
                 dataKey="balance"
                 name="余额"
-                stroke="hsl(var(--chart-1))"
+                stroke={FINANCE_SERIES.balance}
                 strokeWidth={2}
                 dot={false}
                 activeDot={{ r: 4 }}

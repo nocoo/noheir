@@ -24,6 +24,7 @@ import {
   buildSafeTotalIncome,
 } from "@/domain/dashboard/metrics";
 import { financeApi } from "@/lib/finance-api";
+import { chart } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";
 import { loadCnyTransactions, resolveSelectedYear, summaryToMonthlyData } from "../loader-helpers";
@@ -203,8 +204,8 @@ export default function FinancialHealthPage() {
             <Radar
               name="得分"
               dataKey="score"
-              stroke="hsl(var(--chart-1))"
-              fill="hsl(var(--chart-1))"
+              stroke={chart.primary}
+              fill={chart.primary}
               fillOpacity={0.3}
               strokeWidth={2}
               isAnimationActive={false}

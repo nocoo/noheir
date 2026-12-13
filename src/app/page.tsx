@@ -15,7 +15,7 @@ import {
 } from "@/domain/dashboard/metrics";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";
-import { chart } from "@/lib/palette";
+import { FINANCE_SERIES } from "@/lib/palette";
 import { toDomainTransaction } from "@/lib/transaction-mappers";
 import { workerDbClient } from "@/lib/worker-db-client";
 import { resolveSelectedYear, summaryToMonthlyData } from "./loader-helpers";
@@ -156,10 +156,10 @@ export default function OverviewPage() {
             type="monotone"
             dataKey="savingsRate"
             name="储蓄率"
-            stroke={chart.purple}
+            stroke={FINANCE_SERIES.savingsRate}
             strokeWidth={2.5}
-            dot={{ fill: chart.purple, r: 3, strokeWidth: 0 }}
-            activeDot={{ r: 5, stroke: chart.purple, strokeWidth: 2 }}
+            dot={{ fill: FINANCE_SERIES.savingsRate, r: 3, strokeWidth: 0 }}
+            activeDot={{ r: 5, stroke: FINANCE_SERIES.savingsRate, strokeWidth: 2 }}
             connectNulls={false}
             isAnimationActive={false}
           />

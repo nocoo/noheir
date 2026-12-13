@@ -28,6 +28,7 @@ import {
 } from "@/domain/dashboard/metrics";
 import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";
+import { FINANCE_SERIES } from "@/lib/palette";
 import { workerDbClient } from "@/lib/worker-db-client";
 import { resolveSelectedYear, summaryToMonthlyData } from "../loader-helpers";
 
@@ -175,23 +176,23 @@ export default function SavingsPage() {
             <ReferenceLine
               yAxisId="left"
               y={summary.annualSavingsRate}
-              stroke="hsl(var(--chart-1))"
+              stroke={FINANCE_SERIES.savingsRate}
               strokeDasharray="5 5"
               label={{
                 value: `年度 ${summary.annualSavingsRate.toFixed(1)}%`,
-                fill: "hsl(var(--chart-1))",
+                fill: FINANCE_SERIES.savingsRate,
                 fontSize: 11,
               }}
             />
             <ReferenceLine
               yAxisId="left"
               y={targetSavingsRate}
-              stroke="hsl(var(--chart-3))"
+              stroke={FINANCE_SERIES.target}
               strokeDasharray="3 3"
               strokeWidth={2}
               label={{
                 value: `目标 ${targetSavingsRate}%`,
-                fill: "hsl(var(--chart-3))",
+                fill: FINANCE_SERIES.target,
                 fontSize: 11,
                 position: "insideTopRight",
               }}
@@ -214,10 +215,10 @@ export default function SavingsPage() {
               yAxisId="left"
               type="monotone"
               dataKey="savingsRate"
-              stroke="hsl(var(--chart-1))"
+              stroke={FINANCE_SERIES.savingsRate}
               strokeWidth={3}
-              dot={{ fill: "hsl(var(--chart-1))", strokeWidth: 2, r: 4 }}
-              activeDot={{ r: 6, fill: "hsl(var(--chart-1))" }}
+              dot={{ fill: FINANCE_SERIES.savingsRate, strokeWidth: 2, r: 4 }}
+              activeDot={{ r: 6, fill: FINANCE_SERIES.savingsRate }}
               connectNulls={false}
               isAnimationActive={false}
             />

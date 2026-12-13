@@ -1,5 +1,4 @@
 import "@fontsource-variable/inter/index.css";
-import "@fontsource-variable/dm-sans/index.css";
 import "@/app/globals.css";
 
 import { Button } from "@nocoo/basalt/components/button";
@@ -37,7 +36,7 @@ function EnvironmentStartupError({ message }: { message: string }) {
   };
   return (
     <main className="grid min-h-screen place-content-center gap-4 bg-basalt-background p-6 text-basalt-foreground">
-      <h1 className="text-xl font-semibold">环境启动失败</h1>
+      <h1 className="text-basalt-xl font-semibold">环境启动失败</h1>
       <p role="alert" className="max-w-lg text-basalt-sm">
         {error}
       </p>

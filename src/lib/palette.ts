@@ -1,90 +1,107 @@
-const v = (token: string) => `hsl(var(--${token}))`;
+import {
+  CHART_COLORS as BASALT_CHART_COLORS,
+  chart as basaltChart,
+  withAlpha as basaltWithAlpha,
+  chartAxis,
+  chartMuted,
+} from "@nocoo/basalt/components/chart";
 
-export const withAlpha = (token: string, alpha: number) => `hsl(var(--${token}) / ${alpha})`;
+export { chartAxis, chartMuted };
+
+export const withAlpha = (token: string, alpha: number) => basaltWithAlpha(token, alpha);
 export const shadeChartColor = (token: string, deltaL: number) =>
-  `hsl(from hsl(var(--${token})) h s clamp(0, calc(l + ${deltaL}), 100))`;
-export const chartVar = v;
+  `hsl(from hsl(var(--basalt-${token})) h s clamp(0, calc(l + ${deltaL}), 100))`;
+export const chartVar = (token: string) => `hsl(var(--basalt-${token}))`;
 
 export const chart = {
-  sky: v("chart-1"),
-  teal: v("chart-2"),
-  jade: v("chart-3"),
-  green: v("chart-4"),
-  lime: v("chart-5"),
-  amber: v("chart-6"),
-  orange: v("chart-7"),
-  vermilion: v("chart-8"),
-  red: v("chart-9"),
-  rose: v("chart-10"),
-  magenta: v("chart-11"),
-  orchid: v("chart-12"),
-  purple: v("chart-13"),
-  indigo: v("chart-14"),
-  cobalt: v("chart-15"),
-  steel: v("chart-16"),
-  cadet: v("chart-17"),
-  seafoam: v("chart-18"),
-  olive: v("chart-19"),
-  gold: v("chart-20"),
-  tangerine: v("chart-21"),
-  crimson: v("chart-22"),
-  gray: v("chart-23"),
-  blue: v("chart-24"),
+  ...basaltChart,
+  blue: basaltChart.cobalt,
 } as const;
 
-export const CHART_COLORS = Object.values(chart);
+export const CHART_COLORS = [...BASALT_CHART_COLORS];
+export const getChartColor = (index: number): string =>
+  BASALT_CHART_COLORS[
+    ((index % BASALT_CHART_COLORS.length) + BASALT_CHART_COLORS.length) % BASALT_CHART_COLORS.length
+  ] ?? basaltChart.primary;
+
+export const FINANCE_SERIES = {
+  income: "var(--color-income)",
+  expense: "var(--color-expense)",
+  savingsRate: basaltChart.primary,
+  savingsRateMuted: basaltWithAlpha("chart-1", 0.45),
+  target: basaltChart.amber,
+  cumulative: basaltChart.teal,
+  balance: basaltChart.indigo,
+  priorYear: basaltChart.gray,
+  passive: basaltChart.green,
+} as const;
+
 export const CHART_TOKENS = Array.from(
   { length: 24 },
   (_, i) => `chart-${i + 1}`,
 ) as readonly string[];
+
+export const PLAN_COLOR_TOKENS = [
+  "chart-1",
+  "chart-2",
+  "chart-3",
+  "chart-4",
+  "chart-5",
+  "chart-6",
+  "chart-8",
+  "chart-10",
+  "chart-13",
+  "chart-16",
+] as const;
+
 export const VIVID_COLOR_INDICES = [
-  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 22, 24,
+  1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 13, 14, 15, 16, 19, 23,
 ] as const;
 
 const STRATEGY_TOKENS: Record<string, string> = {
-  远期理财: "chart-24",
-  美元资产: "chart-13",
-  "36存单": "chart-2",
-  长期理财: "chart-3",
+  远期理财: "chart-16",
+  美元资产: "chart-4",
+  "36存单": "chart-3",
+  长期理财: "chart-10",
   短期理财: "chart-6",
-  中期理财: "chart-7",
-  进攻计划: "chart-9",
-  麻麻理财: "chart-10",
+  中期理财: "chart-22",
+  进攻计划: "chart-13",
+  麻麻理财: "chart-2",
 };
 const TACTICS_TOKENS: Record<string, string> = {
-  养老年金: "chart-24",
-  个人养老金: "chart-14",
-  定期存款: "chart-2",
-  理财产品: "chart-3",
+  养老年金: "chart-16",
+  个人养老金: "chart-8",
+  定期存款: "chart-3",
+  理财产品: "chart-10",
   现金产品: "chart-5",
-  债券基金: "chart-15",
-  偏股基金: "chart-9",
-  稳健理财: "chart-4",
-  增额寿险: "chart-12",
-  货币基金: "chart-18",
+  债券基金: "chart-1",
+  偏股基金: "chart-13",
+  稳健理财: "chart-19",
+  增额寿险: "chart-4",
+  货币基金: "chart-9",
   混债基金: "chart-17",
-  现金管理: "chart-19",
+  现金管理: "chart-11",
 };
-const CURRENCY_TOKENS: Record<string, string> = { CNY: "chart-9", USD: "chart-24", HKD: "chart-6" };
+const CURRENCY_TOKENS: Record<string, string> = { CNY: "chart-1", USD: "chart-4", HKD: "chart-6" };
 const STATUS_TOKENS: Record<string, string> = {
-  已成立: "chart-3",
-  计划中: "chart-9",
+  已成立: "chart-5",
+  计划中: "chart-13",
   筹集中: "chart-6",
-  已归档: "chart-16",
+  已归档: "chart-24",
 };
 const PRODUCT_CATEGORY_TOKENS: Record<string, string> = {
   "现金+": "chart-1",
-  货币基金: "chart-2",
-  定期存款: "chart-15",
+  货币基金: "chart-9",
+  定期存款: "chart-16",
   债券基金: "chart-3",
   混债基金: "chart-18",
-  理财产品: "chart-4",
-  股票基金: "chart-9",
-  指数基金: "chart-7",
-  宽基指数: "chart-21",
-  私募基金: "chart-10",
-  养老年金: "chart-13",
-  储蓄保险: "chart-12",
+  理财产品: "chart-10",
+  股票基金: "chart-13",
+  指数基金: "chart-6",
+  宽基指数: "chart-22",
+  私募基金: "chart-2",
+  养老年金: "chart-4",
+  储蓄保险: "chart-15",
 };
 
 export function stableHash(str: string): number {
@@ -109,8 +126,8 @@ export const getAvailabilityToken = (
   status: string,
 ) =>
   status === "计划中"
-    ? "chart-7"
+    ? "chart-6"
     : daysUntilAvailable == null || daysUntilAvailable <= 0
-      ? "chart-4"
-      : "chart-9";
-export const strategyColor = (s: string) => v(getStrategyToken(s));
+      ? "chart-5"
+      : "chart-13";
+export const strategyColor = (s: string) => chartVar(getStrategyToken(s));

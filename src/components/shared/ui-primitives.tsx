@@ -51,7 +51,7 @@ import {
 } from "react";
 import { ResponsiveContainer, Tooltip } from "recharts";
 import { formatMoney } from "@/lib/chart-config";
-import { CHART_TOKENS } from "@/lib/palette";
+import { CHART_TOKENS, chartVar } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 
 export { Field };
@@ -456,9 +456,7 @@ export function PageTitle({
 }
 
 export const chartTokenColor = (token?: string) =>
-  token && CHART_TOKENS.includes(token)
-    ? `hsl(var(--${token}))`
-    : "hsl(var(--basalt-muted-foreground))";
+  token && CHART_TOKENS.includes(token) ? chartVar(token) : "hsl(var(--basalt-muted-foreground))";
 
 export function SectionTitle({ icon, label }: { icon: ReactNode; label: string }) {
   return (

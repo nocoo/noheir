@@ -5,34 +5,9 @@
 
 :root {
   --basalt-font-sans: "Inter Variable", system-ui, sans-serif;
-  --basalt-font-display: "DM Sans Variable", system-ui, sans-serif;
   color-scheme: light;
   --income: 160 84% 39%;
   --expense: 350 89% 60%;
-  --chart-1: 200 90% 55%;
-  --chart-2: 186 80% 45%;
-  --chart-3: 166 72% 44%;
-  --chart-4: 142 71% 45%;
-  --chart-5: 84 65% 46%;
-  --chart-6: 45 93% 47%;
-  --chart-7: 30 90% 55%;
-  --chart-8: 15 85% 52%;
-  --chart-9: 0 72% 51%;
-  --chart-10: 340 82% 55%;
-  --chart-11: 320 70% 55%;
-  --chart-12: 290 65% 55%;
-  --chart-13: 270 70% 60%;
-  --chart-14: 250 65% 58%;
-  --chart-15: 230 70% 56%;
-  --chart-16: 210 55% 50%;
-  --chart-17: 195 45% 55%;
-  --chart-18: 160 50% 50%;
-  --chart-19: 100 50% 48%;
-  --chart-20: 60 65% 45%;
-  --chart-21: 22 80% 50%;
-  --chart-22: 350 65% 50%;
-  --chart-23: 0 0% 25%;
-  --chart-24: 217 91% 60%;
 }
 
 .color-scheme-swapped,
@@ -45,30 +20,6 @@
   color-scheme: dark;
   --income: 160 100% 50%;
   --expense: 350 100% 65%;
-  --chart-1: 200 90% 60%;
-  --chart-2: 186 80% 50%;
-  --chart-3: 166 72% 50%;
-  --chart-4: 142 71% 50%;
-  --chart-5: 84 65% 52%;
-  --chart-6: 45 93% 52%;
-  --chart-7: 30 90% 60%;
-  --chart-8: 15 85% 57%;
-  --chart-9: 0 72% 56%;
-  --chart-10: 340 82% 60%;
-  --chart-11: 320 70% 60%;
-  --chart-12: 290 65% 60%;
-  --chart-13: 270 70% 65%;
-  --chart-14: 250 65% 63%;
-  --chart-15: 230 70% 61%;
-  --chart-16: 210 55% 56%;
-  --chart-17: 195 45% 60%;
-  --chart-18: 160 50% 55%;
-  --chart-19: 100 50% 53%;
-  --chart-20: 60 65% 50%;
-  --chart-21: 22 80% 55%;
-  --chart-22: 350 65% 55%;
-  --chart-23: 0 0% 65%;
-  --chart-24: 217 91% 65%;
 }
 
 .dark.color-scheme-swapped,
@@ -84,20 +35,12 @@
   --color-income: hsl(var(--income));
   --color-expense: hsl(var(--expense));
   --animate-route-enter: route-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-pending-bar: pending-bar 1.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   --font-sans: var(--basalt-font-sans);
   --font-serif: var(--basalt-font-display);
   --font-mono:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
     monospace;
-}
-
-@layer base {
-  * {
-    @apply border-basalt-border;
-  }
-  body {
-    @apply bg-basalt-background text-basalt-foreground;
-  }
 }
 
 @utility font-display {
@@ -115,8 +58,21 @@
   }
 }
 
+@keyframes pending-bar {
+  0% {
+    transform: translateX(-100%) scaleX(0.35);
+  }
+  50% {
+    transform: translateX(35%) scaleX(0.6);
+  }
+  100% {
+    transform: translateX(220%) scaleX(0.35);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-route-enter {
+  .animate-route-enter,
+  .animate-pending-bar {
     animation: none;
   }
 }

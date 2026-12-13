@@ -23,6 +23,7 @@ import {
   CHART_TOKENS,
   chartVar,
   getAvailabilityToken,
+  getChartColor,
   getCurrencyToken,
   getProductCategoryToken,
   getProductToken,
@@ -30,6 +31,7 @@ import {
   getStrategyToken,
   getTacticsToken,
   hashToChartToken,
+  PLAN_COLOR_TOKENS,
   shadeChartColor,
   stableHash,
   strategyColor,
@@ -50,9 +52,20 @@ describe("core utilities, theme bootstrap & WorkerDbClient", () => {
     expect([
       CHART_TOKENS.length,
       CHART_COLORS.length,
+      PLAN_COLOR_TOKENS.length,
+      getChartColor(0) === getChartColor(5),
+      getChartColor(-1),
       withAlpha("chart-1", 0.5),
       chartVar("chart-1"),
-    ]).toEqual([24, 24, "hsl(var(--chart-1) / 0.5)", "hsl(var(--chart-1))"]);
+    ]).toEqual([
+      24,
+      5,
+      10,
+      true,
+      CHART_COLORS[4],
+      "hsl(var(--basalt-chart-1) / 0.5)",
+      "hsl(var(--basalt-chart-1))",
+    ]);
     expect(shadeChartColor("chart-1", 5)).toContain("calc(l + 5)");
     expect(stableHash("abc")).toBe(stableHash("abc"));
     expect(hashToChartToken("x")).toMatch(/^chart-\d+$/);

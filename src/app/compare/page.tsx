@@ -17,7 +17,7 @@ import {
 import { formatCurrencyK } from "@/lib/chart-config";
 import { MONTH_NAMES } from "@/lib/constants";
 import { financeApi } from "@/lib/finance-api";
-import { chart, withAlpha } from "@/lib/palette";
+import { FINANCE_SERIES } from "@/lib/palette";
 import { workerDbClient } from "@/lib/worker-db-client";
 import { summaryToMonthlyData } from "../loader-helpers";
 
@@ -41,8 +41,8 @@ export async function compareLoader() {
   };
 }
 
-const SAVINGS_COLOR = chart.purple;
-const SAVINGS_B_COLOR = withAlpha("chart-13", 0.55);
+const SAVINGS_COLOR = FINANCE_SERIES.savingsRate;
+const SAVINGS_B_COLOR = FINANCE_SERIES.savingsRateMuted;
 
 export default function ComparePage() {
   const { yearlyMonthlyData, availableYears, targetSavingsRate } =

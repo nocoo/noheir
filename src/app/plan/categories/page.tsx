@@ -16,7 +16,7 @@ import {
   useRunAction,
 } from "@/components/shared/ui-primitives";
 import { FEATURE_PLAN_CALENDAR } from "@/lib/navigation";
-import { CHART_TOKENS } from "@/lib/palette";
+import { CHART_TOKENS, chartVar } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";
 
@@ -159,7 +159,7 @@ function CategoryForm({
                   const target = CHART_TOKENS[next];
                   if (target) setColorToken(target);
                 }}
-                style={{ backgroundColor: `hsl(var(--${token}))` }}
+                style={{ backgroundColor: chartVar(token) }}
                 className={cn(
                   "size-8 rounded-basalt-md outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-basalt-ring focus-visible:ring-offset-2 focus-visible:ring-offset-basalt-background",
                   selected &&
