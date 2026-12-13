@@ -21,7 +21,7 @@ import {
   SelectField,
   useRunAction,
 } from "@/components/shared/ui-primitives";
-import { FinanceDateField, UrlFilterBar } from "@/components/shared/url-filter-bar";
+import { CompactSearchInput, FinanceDateField } from "@/components/shared/url-filter-bar";
 import type { AccountBalanceItem, BalanceDirection } from "@/domain/api-contract";
 import {
   buildAccountTypesUpdate,
@@ -595,13 +595,12 @@ export default function AccountsSettingsPage() {
             }
             bodyClassName="space-y-3"
           >
-            <UrlFilterBar
-              label="筛选账户属性"
-              search={typeSearch}
-              onSearchChange={setTypeSearch}
-              searchPlaceholder="搜索账户名或备注..."
-              active={typeSearch.length > 0}
-              onClear={() => setTypeSearch("")}
+            <CompactSearchInput
+              value={typeSearch}
+              onChange={setTypeSearch}
+              placeholder="搜索账户名或备注..."
+              ariaLabel="筛选账户属性"
+              className="max-w-xs"
             />
             <FinanceDataTable
               aria-label="账户属性配置表"
@@ -631,13 +630,12 @@ export default function AccountsSettingsPage() {
             title={`活跃账户一键校准 (${balances.length})`}
             description={`截至 ${asOf} 的活跃账户余额推算；已销户账户已自动隐藏`}
             actions={
-              <UrlFilterBar
-                label="筛选活跃账户余额"
-                search={balanceSearch}
-                onSearchChange={setBalanceSearch}
-                searchPlaceholder="搜索账户名或币种..."
-                active={balanceSearch.length > 0}
-                onClear={() => setBalanceSearch("")}
+              <CompactSearchInput
+                value={balanceSearch}
+                onChange={setBalanceSearch}
+                placeholder="搜索账户名或币种..."
+                ariaLabel="筛选活跃账户余额"
+                className="w-full sm:w-[220px]"
               />
             }
             bodyClassName="p-0"

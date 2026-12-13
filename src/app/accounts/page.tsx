@@ -28,7 +28,7 @@ import {
 import { type DataTableColumn, FinanceDataTable } from "@/components/shared/finance-table";
 import { type KpiItem, KpiStrip } from "@/components/shared/kpi-strip";
 import { SectionCard, SectionRule } from "@/components/shared/ui-primitives";
-import { UrlFilterBar } from "@/components/shared/url-filter-bar";
+import { CompactSearchInput } from "@/components/shared/url-filter-bar";
 import type { AccountBalanceItem, BalanceSheetCurrencySummary } from "@/domain/api-contract";
 import {
   buildAccountDetailData,
@@ -228,7 +228,16 @@ export default function AccountsPage() {
   const [showArchived, setShowArchived] = useState(false);
   const [accountQuery, setAccountQuery] = useState("");
   const [entryQuery, setEntryQuery] = useState("");
-  const [mobileDetailOpen, setMobileDetailOpen] = useState(Boolean(searchParams.get("account")));
+  const [detailOpen, setDetailOpen] = useState(Boolean(selectedAccount));
+
+  const filteredAccountRows = useMemo(() => {
+    const q = accountQuery.trim().toLowerCase();
+    if (!q) return accountRows;
+    return accountRows.filter((r) => {
+      const typeLabel = r.accountType ? (ACCOUNT_TYPE_LABELS[r.accountType] ?? r.accountType) : "";
+      return r.name.toLowerCase().includes(q) || typeLabel.toLowerCase().includes(q);
+    });
+  }, [accountRows, accountQuery]);
 
   const updateParams = (mutate: (p: URLSearchParams) => void) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -237,7 +246,7 @@ export default function AccountsPage() {
   };
 
   const selectAccount = (name: string) => {
-    setMobileDetailOpen(true);
+    setDetailOpen(true);
     updateParams((p) => p.set("account", name));
   };
 
@@ -281,72 +290,6 @@ export default function AccountsPage() {
       axis: "right",
       format: "money",
       opacity: 0.6,
-    },
-  ];
-
-  const accountColumns: DataTableColumn<AccountRow>[] = [
-    {
-      id: "name",
-      header: "账户",
-      sortValue: (r) => r.name,
-      filterValue: (r) =>
-        `${r.name} ${r.accountType ? (ACCOUNT_TYPE_LABELS[r.accountType] ?? "") : ""}`,
-      accessor: (r) => {
-        const isSel = r.name === selectedAccount;
-        return (
-          <button
-            type="button"
-            onClick={() => selectAccount(r.name)}
-            className={cn(
-              "flex w-full flex-col items-start text-left outline-none focus-visible:underline",
-              isSel ? "font-semibold text-basalt-primary" : "font-medium text-basalt-foreground",
-            )}
-          >
-            <span className="truncate">{r.name}</span>
-            <span className="mt-0.5 flex items-center gap-1.5 text-basalt-xs font-normal text-basalt-muted-foreground">
-              <span>
-                {r.accountType ? (ACCOUNT_TYPE_LABELS[r.accountType] ?? r.accountType) : "未分类"}
-              </span>
-              {r.hasAnchor && (
-                <Badge tone="info" variant="soft" className="px-1.5 py-0 text-basalt-xs">
-                  已校准
-                </Badge>
-              )}
-            </span>
-          </button>
-        );
-      },
-    },
-    {
-      id: "currentBalance",
-      header: "当前余额",
-      textAlign: "end",
-      sortValue: (r) => r.currentBalanceCents ?? Number.NEGATIVE_INFINITY,
-      accessor: (r) => (
-        <span className="font-semibold tabular-nums text-basalt-foreground">
-          {r.currentBalanceCents !== null ? formatCents(r.currentBalanceCents, r.currency) : "未知"}
-        </span>
-      ),
-    },
-    {
-      id: "net",
-      header: "年内净变动",
-      textAlign: "end",
-      sortValue: (r) => r.net,
-      accessor: (r) => (
-        <span className={cn("tabular-nums", r.net >= 0 ? "text-income" : "text-expense")}>
-          {r.net >= 0 ? "+" : ""}
-          {formatMoney(r.net, r.currency)}
-        </span>
-      ),
-    },
-    {
-      id: "count",
-      header: "笔数",
-      textAlign: "end",
-      sortValue: (r) => r.count,
-      width: 68,
-      accessor: (r) => <span className="tabular-nums text-basalt-muted-foreground">{r.count}</span>,
     },
   ];
 
@@ -616,56 +559,123 @@ export default function AccountsPage() {
         listLabel="账户列表"
         detailLabel="账户余额与流水明细"
         backLabel="返回账户列表"
-        detailOpen={mobileDetailOpen}
-        onDetailOpenChange={setMobileDetailOpen}
+        detailOpen={Boolean(selectedAccount) && detailOpen}
+        onDetailOpenChange={setDetailOpen}
         selectedId={selectedAccount || null}
+        className="bg-basalt-card md:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]"
         list={
-          <SectionCard
-            icon={Wallet}
-            title={`${selectedCurrency} 账户 (${accountRows.length})`}
-            description="点击账户名称查看余额走势与流水明细"
-            actions={
-              <UrlFilterBar
-                label="筛选账户"
-                search={accountQuery}
-                onSearchChange={setAccountQuery}
-                searchPlaceholder="搜索账户名..."
-                active={accountQuery.length > 0}
-                onClear={() => setAccountQuery("")}
+          <div className="flex h-full min-w-0 flex-col bg-basalt-card">
+            <div className="space-y-3 border-b border-basalt-border p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-basalt-base font-semibold text-basalt-foreground">
+                  <Wallet className="size-basalt-icon text-basalt-primary" />
+                  <span>{selectedCurrency} 账户</span>
+                </div>
+                <Badge variant="soft" className="tabular-nums">
+                  {filteredAccountRows.length}
+                </Badge>
+              </div>
+              <CompactSearchInput
+                value={accountQuery}
+                onChange={setAccountQuery}
+                placeholder="搜索账户名或类型..."
+                ariaLabel="筛选账户"
               />
-            }
-            bodyClassName="p-0"
-          >
-            <FinanceDataTable
-              aria-label="账户列表"
-              data={accountRows}
-              columns={accountColumns}
-              filter={accountQuery}
-              getRowId={(r) => r.name}
-              pageSize={15}
-              emptyTitle="暂无账户记录"
-            />
-          </SectionCard>
+            </div>
+
+            {filteredAccountRows.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center p-6">
+                <Empty size="sm" title="暂无匹配账户" description="尝试更换关键词或切换币种" />
+              </div>
+            ) : (
+              <ul className="divide-y divide-basalt-border/60">
+                {filteredAccountRows.map((r) => {
+                  const isSel = r.name === selectedAccount;
+                  const typeLabel = r.accountType
+                    ? (ACCOUNT_TYPE_LABELS[r.accountType] ?? r.accountType)
+                    : "未分类";
+                  return (
+                    <li key={r.name}>
+                      <button
+                        type="button"
+                        onClick={() => selectAccount(r.name)}
+                        aria-current={isSel ? "true" : undefined}
+                        className={cn(
+                          "w-full border-l-2 px-4 py-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-basalt-primary",
+                          isSel
+                            ? "border-l-basalt-primary bg-basalt-primary/10"
+                            : "border-l-transparent hover:bg-basalt-secondary/60",
+                        )}
+                      >
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span
+                            className={cn(
+                              "truncate text-basalt-sm",
+                              isSel
+                                ? "font-semibold text-basalt-primary"
+                                : "font-medium text-basalt-foreground",
+                            )}
+                          >
+                            {r.name}
+                          </span>
+                          <span className="shrink-0 text-basalt-sm font-semibold tabular-nums text-basalt-foreground">
+                            {r.currentBalanceCents !== null
+                              ? formatCents(r.currentBalanceCents, r.currency)
+                              : "未知"}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex items-center justify-between gap-2 text-basalt-xs">
+                          <div className="flex min-w-0 items-center gap-1.5 text-basalt-muted-foreground">
+                            <span className="truncate">{typeLabel}</span>
+                            {r.hasAnchor && (
+                              <Badge
+                                tone="info"
+                                variant="soft"
+                                className="shrink-0 whitespace-nowrap"
+                              >
+                                已校准
+                              </Badge>
+                            )}
+                          </div>
+                          <span className="shrink-0 tabular-nums">
+                            <span className={r.net >= 0 ? "text-income" : "text-expense"}>
+                              {r.net >= 0 ? "+" : ""}
+                              {formatMoney(r.net, r.currency)}
+                            </span>
+                            <span className="ml-1.5 text-basalt-muted-foreground">
+                              · {r.count}笔
+                            </span>
+                          </span>
+                        </div>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         }
         empty={
-          <LayerCard>
-            <LayerCard.Body className="py-12">
-              <Empty title="请选择左侧账户" description="点击账户查看交易日余额走势与流水明细" />
-            </LayerCard.Body>
-          </LayerCard>
+          <div className="flex min-h-[360px] items-center justify-center p-6">
+            <Empty title="请选择左侧账户" description="点击账户查看交易日余额走势与流水明细" />
+          </div>
         }
       >
         {selectedAccount ? (
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4 p-4 md:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-basalt-xl font-semibold text-basalt-foreground">
                   {selectedAccount}
                 </h2>
-                <Badge tone="neutral" variant="soft">
+                <Badge tone="neutral" variant="soft" className="whitespace-nowrap">
                   {selectedCurrency}
                 </Badge>
-                <Badge tone={summary.hasAnchor ? "success" : "warning"} variant="soft">
+                <Badge
+                  tone={summary.hasAnchor ? "success" : "warning"}
+                  variant="soft"
+                  className="whitespace-nowrap"
+                >
                   {summary.hasAnchor ? "已设期初锚点" : "未设期初锚点"}
                 </Badge>
               </div>
@@ -674,7 +684,7 @@ export default function AccountsPage() {
               </Button>
             </div>
 
-            <KpiStrip items={detailKpis} columns={2} />
+            <KpiStrip items={detailKpis} columns={4} />
 
             <SectionCard
               title="交易日余额走势与日收支"
@@ -708,13 +718,12 @@ export default function AccountsPage() {
               title="账户流水明细"
               description={`共 ${displayEntries.length} 条记录（含转账与锚点）`}
               actions={
-                <UrlFilterBar
-                  label="筛选账户流水"
-                  search={entryQuery}
-                  onSearchChange={setEntryQuery}
-                  searchPlaceholder="搜索分类或备注..."
-                  active={entryQuery.length > 0}
-                  onClear={() => setEntryQuery("")}
+                <CompactSearchInput
+                  value={entryQuery}
+                  onChange={setEntryQuery}
+                  placeholder="搜索分类或备注..."
+                  ariaLabel="筛选账户流水"
+                  className="w-full sm:w-[220px]"
                 />
               }
               bodyClassName="p-0"

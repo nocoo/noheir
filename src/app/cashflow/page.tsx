@@ -2,7 +2,6 @@ import { LayerCard, Meter } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { ResponsiveMasterDetail } from "@nocoo/basalt/components/responsive-master-detail";
 import { SegmentControl } from "@nocoo/basalt/components/segment-control";
 import {
   ArrowRightLeft,
@@ -24,7 +23,7 @@ import { FlowSankeyChart, RankedBarPanel } from "@/components/shared/finance-cha
 import { type DataTableColumn, FinanceDataTable } from "@/components/shared/finance-table";
 import { type KpiItem, KpiStrip } from "@/components/shared/kpi-strip";
 import { SectionCard, SectionRule } from "@/components/shared/ui-primitives";
-import { UrlFilterBar } from "@/components/shared/url-filter-bar";
+import { CompactSearchInput } from "@/components/shared/url-filter-bar";
 import {
   buildCashflowMonthlySeries,
   buildCategoryMonthlyMiniSeries,
@@ -78,7 +77,6 @@ export default function CashflowPage() {
 
   const [dimension, setDimension] = useState<"category" | "account">("category");
   const [selectedName, setSelectedName] = useState<string | null>(null);
-  const [detailOpen, setDetailOpen] = useState(false);
   const [tableQuery, setTableQuery] = useState("");
 
   const setType = (next: string) => {
@@ -87,7 +85,6 @@ export default function CashflowPage() {
     else params.delete("type");
     setSearchParams(params, { replace: true });
     setSelectedName(null);
-    setDetailOpen(false);
   };
 
   const filtered = useMemo(
@@ -409,160 +406,159 @@ export default function CashflowPage() {
 
       <SectionRule title="分类与账户明细" />
 
-      <ResponsiveMasterDetail
-        label={`${word}分布与明细`}
-        listLabel="分类或账户排行"
-        detailLabel="选中项明细"
-        backLabel="返回排行"
-        detailOpen={detailOpen}
-        onDetailOpenChange={setDetailOpen}
-        selectedId={effectiveSelected}
-        list={
-          <SectionCard
-            title={dimension === "category" ? `${word}分类排行` : `${word}账户排行`}
-            description="点击柱条查看右侧子分类与月度趋势"
-            actions={
-              <SegmentControl
-                value={dimension}
-                onValueChange={(v) => {
-                  setDimension(v === "account" ? "account" : "category");
-                  setSelectedName(null);
-                  setDetailOpen(false);
-                }}
-                aria-label="排行维度切换"
-                options={[
-                  { value: "category", label: "按分类" },
-                  { value: "account", label: "按账户" },
-                ]}
-              />
-            }
-          >
-            <RankedBarPanel
-              ariaLabel={`${selectedYear} 年${word}${dimension === "category" ? "分类" : "账户"}排行`}
-              data={rankedItems.slice(0, 12)}
-              selectedName={effectiveSelected}
-              {...(dimension === "account" ? { singleColor: accentColor } : {})}
-              onSelect={(name) => {
-                setSelectedName(name);
-                setDetailOpen(true);
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+        <SectionCard
+          className="min-w-0 lg:col-span-5"
+          title={dimension === "category" ? `${word}分类排行` : `${word}账户排行`}
+          description="点击柱条查看右侧子分类与月度趋势"
+          actions={
+            <SegmentControl
+              value={dimension}
+              onValueChange={(v) => {
+                setDimension(v === "account" ? "account" : "category");
+                setSelectedName(null);
               }}
-              height="h-basalt-80 w-full"
-            />
-          </SectionCard>
-        }
-        empty={
-          <LayerCard>
-            <LayerCard.Body className="py-12">
-              <Empty title="选择左侧分类或账户" description="点击任一条形柱查看明细构成" />
-            </LayerCard.Body>
-          </LayerCard>
-        }
-      >
-        {selectedCategoryDetail ? (
-          <SectionCard
-            title={selectedCategoryDetail.primary}
-            description={`占全年总${word} ${selectedCategoryDetail.percentage.toFixed(1)}% · 共 ${selectedCategoryDetail.secondaryCategories.length} 个二级分类`}
-            actions={
-              <Badge tone={isIncome ? "success" : "danger"} variant="soft" className="tabular-nums">
-                {formatCurrencyFull(selectedCategoryDetail.total)}
-              </Badge>
-            }
-            bodyClassName="space-y-4"
-          >
-            <ComposedFinanceChart<CategoryMiniPoint>
-              ariaLabel={`${selectedCategoryDetail.primary} 月度趋势`}
-              data={categoryMiniData}
-              xKey="month"
-              height="mini"
-              series={[
-                {
-                  key: "amount",
-                  label: selectedCategoryDetail.primary,
-                  kind: "bar",
-                  color: accentColor,
-                },
+              aria-label="排行维度切换"
+              options={[
+                { value: "category", label: "按分类" },
+                { value: "account", label: "按账户" },
               ]}
             />
+          }
+        >
+          <RankedBarPanel
+            ariaLabel={`${selectedYear} 年${word}${dimension === "category" ? "分类" : "账户"}排行`}
+            data={rankedItems.slice(0, 12)}
+            selectedName={effectiveSelected}
+            {...(dimension === "account" ? { singleColor: accentColor } : {})}
+            onSelect={(name) => setSelectedName(name)}
+            height="h-basalt-80 w-full"
+          />
+        </SectionCard>
 
-            <div className="space-y-3">
-              {selectedCategoryDetail.secondaryCategories.map((sec) => {
-                const secShare =
-                  selectedCategoryDetail.total > 0
-                    ? (sec.total / selectedCategoryDetail.total) * 100
+        <div className="min-w-0 lg:col-span-7">
+          {selectedCategoryDetail ? (
+            <SectionCard
+              title={selectedCategoryDetail.primary}
+              description={`占全年总${word} ${selectedCategoryDetail.percentage.toFixed(1)}% · 共 ${selectedCategoryDetail.secondaryCategories.length} 个二级分类`}
+              actions={
+                <Badge
+                  tone={isIncome ? "success" : "danger"}
+                  variant="soft"
+                  className="shrink-0 whitespace-nowrap tabular-nums"
+                >
+                  {formatCurrencyFull(selectedCategoryDetail.total)}
+                </Badge>
+              }
+              bodyClassName="space-y-4"
+            >
+              <ComposedFinanceChart<CategoryMiniPoint>
+                ariaLabel={`${selectedCategoryDetail.primary} 月度趋势`}
+                data={categoryMiniData}
+                xKey="month"
+                height="mini"
+                series={[
+                  {
+                    key: "amount",
+                    label: selectedCategoryDetail.primary,
+                    kind: "bar",
+                    color: accentColor,
+                  },
+                ]}
+              />
+
+              <div className="space-y-3">
+                {selectedCategoryDetail.secondaryCategories.map((sec) => {
+                  const secShare =
+                    selectedCategoryDetail.total > 0
+                      ? (sec.total / selectedCategoryDetail.total) * 100
+                      : 0;
+                  return (
+                    <div key={sec.name || "_none"} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-basalt-sm">
+                        <span className="truncate font-medium text-basalt-foreground">
+                          {sec.name || "未细分"}
+                        </span>
+                        <span className="shrink-0 tabular-nums text-basalt-muted-foreground">
+                          {formatCurrencyFull(sec.total)} ({secShare.toFixed(1)}%)
+                        </span>
+                      </div>
+                      <Meter
+                        hideValue
+                        value={secShare}
+                        tone={isIncome ? "success" : "default"}
+                        size="sm"
+                        aria-label={`${sec.name || "未细分"}占比`}
+                      />
+                      {sec.tertiaryList.length > 1 && (
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          {sec.tertiaryList.slice(0, 6).map((ter) => (
+                            <Badge
+                              key={ter.name}
+                              tone="neutral"
+                              variant="soft"
+                              className="whitespace-nowrap tabular-nums"
+                            >
+                              {ter.name} {formatCurrencyK(ter.total)}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </SectionCard>
+          ) : selectedAccountDetail ? (
+            <SectionCard
+              title={selectedAccountDetail.name}
+              description={`占全年总${word} ${selectedAccountDetail.share.toFixed(1)}% · 共 ${selectedAccountDetail.count} 笔`}
+              actions={
+                <Badge
+                  tone={isIncome ? "success" : "danger"}
+                  variant="soft"
+                  className="shrink-0 whitespace-nowrap tabular-nums"
+                >
+                  {formatCurrencyFull(selectedAccountDetail.total)}
+                </Badge>
+              }
+              bodyClassName="space-y-3"
+            >
+              {selectedAccountDetail.categories.map((cat) => {
+                const share =
+                  selectedAccountDetail.total > 0
+                    ? (cat.amount / selectedAccountDetail.total) * 100
                     : 0;
                 return (
-                  <div key={sec.name || "_none"} className="space-y-1.5">
+                  <div key={cat.name} className="space-y-1">
                     <div className="flex items-center justify-between gap-2 text-basalt-sm">
                       <span className="truncate font-medium text-basalt-foreground">
-                        {sec.name || "未细分"}
+                        {cat.name}
                       </span>
                       <span className="shrink-0 tabular-nums text-basalt-muted-foreground">
-                        {formatCurrencyFull(sec.total)} ({secShare.toFixed(1)}%)
+                        {formatCurrencyFull(cat.amount)} ({share.toFixed(1)}%)
                       </span>
                     </div>
                     <Meter
                       hideValue
-                      value={secShare}
+                      value={share}
                       tone={isIncome ? "success" : "default"}
                       size="sm"
-                      aria-label={`${sec.name || "未细分"}占比`}
+                      aria-label={`${cat.name}占比`}
                     />
-                    {sec.tertiaryList.length > 1 && (
-                      <div className="flex flex-wrap gap-1.5 pt-0.5">
-                        {sec.tertiaryList.slice(0, 6).map((ter) => (
-                          <Badge
-                            key={ter.name}
-                            tone="neutral"
-                            variant="soft"
-                            className="tabular-nums"
-                          >
-                            {ter.name} {formatCurrencyK(ter.total)}
-                          </Badge>
-                        ))}
-                      </div>
-                    )}
                   </div>
                 );
               })}
-            </div>
-          </SectionCard>
-        ) : selectedAccountDetail ? (
-          <SectionCard
-            title={selectedAccountDetail.name}
-            description={`占全年总${word} ${selectedAccountDetail.share.toFixed(1)}% · 共 ${selectedAccountDetail.count} 笔`}
-            actions={
-              <Badge tone={isIncome ? "success" : "danger"} variant="soft" className="tabular-nums">
-                {formatCurrencyFull(selectedAccountDetail.total)}
-              </Badge>
-            }
-            bodyClassName="space-y-3"
-          >
-            {selectedAccountDetail.categories.map((cat) => {
-              const share =
-                selectedAccountDetail.total > 0
-                  ? (cat.amount / selectedAccountDetail.total) * 100
-                  : 0;
-              return (
-                <div key={cat.name} className="space-y-1">
-                  <div className="flex items-center justify-between text-basalt-sm">
-                    <span className="font-medium text-basalt-foreground">{cat.name}</span>
-                    <span className="tabular-nums text-basalt-muted-foreground">
-                      {formatCurrencyFull(cat.amount)} ({share.toFixed(1)}%)
-                    </span>
-                  </div>
-                  <Meter
-                    hideValue
-                    value={share}
-                    tone={isIncome ? "success" : "default"}
-                    size="sm"
-                    aria-label={`${cat.name}占比`}
-                  />
-                </div>
-              );
-            })}
-          </SectionCard>
-        ) : null}
-      </ResponsiveMasterDetail>
+            </SectionCard>
+          ) : (
+            <LayerCard>
+              <LayerCard.Body className="py-12">
+                <Empty title="选择左侧分类或账户" description="点击任一条形柱查看明细构成" />
+              </LayerCard.Body>
+            </LayerCard>
+          )}
+        </div>
+      </div>
 
       <SectionRule title={`大额${word} Top 20`} />
 
@@ -571,13 +567,12 @@ export default function CashflowPage() {
         title={`单笔大额${word} Top 20`}
         description="支持按分类、账户或备注快速过滤与列排序"
         actions={
-          <UrlFilterBar
-            label={`筛选大额${word}`}
-            search={tableQuery}
-            onSearchChange={setTableQuery}
-            searchPlaceholder="筛选分类、账户或备注..."
-            active={tableQuery.length > 0}
-            onClear={() => setTableQuery("")}
+          <CompactSearchInput
+            value={tableQuery}
+            onChange={setTableQuery}
+            placeholder="筛选分类、账户或备注..."
+            ariaLabel={`筛选大额${word}`}
+            className="w-full sm:w-[240px]"
           />
         }
         bodyClassName="p-0"
