@@ -1,7 +1,7 @@
 import type { createNativeFixture } from "./test-fixture.ts";
 import { TEST_USERS } from "./test-fixture.ts";
 
-export const CATALOG_VERSION = 3;
+export const CATALOG_VERSION = 4;
 export const DEMO_ANCHOR = "2026-09-28T12:00:00+08:00";
 export const fixtureId = (n: number) => `d0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -123,7 +123,7 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
       category: TACTICS[i],
       currency,
       lock_period_days: i === 0 ? 0 : i === 2 ? 365 : 30,
-      annual_return_rate: 1.8 + i * 0.35,
+      annual_return_rate: Number(((1.8 + i * 0.35) / 100).toFixed(4)),
       is_archived: i === 10 ? 1 : 0,
       open_days: i === 11 ? 7 : null,
       cycle_days: i === 11 ? 30 : null,
@@ -225,8 +225,8 @@ export async function seedDemo(fixture: Awaited<ReturnType<typeof createNativeFi
     expected_return_rate: 3,
     min_return_rate: 1.5,
     max_return_rate: 6,
-    active_income_categories: '["职业收入"]',
-    fixed_expense_categories: '["居住","医疗"]',
+    active_income_categories: '["月度薪酬"]',
+    fixed_expense_categories: '["房屋租金","健康保险"]',
     ...timestamps,
   });
   for (const [i, [account_name, type, balance_cents]] of [

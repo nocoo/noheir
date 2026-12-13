@@ -393,7 +393,7 @@ Same patterns as transactions with `transfers:*` scopes. Aggregate sums `inflowA
 
 ## Products
 
-Create schema: `name` (required), optional `code`, `channel`, `category` (enums in `worker/db/enums.ts`), `currency`, `lockPeriodDays`, `openDays`, `cycleDays`, `annualReturnRate`, `isArchived`. Open/cycle day coupling rules apply.
+Create schema: `name` (required), optional `code`, `channel`, `category` (enums in `worker/db/enums.ts`), `currency`, `lockPeriodDays`, `openDays`, `cycleDays`, `annualReturnRate` (decimal fraction, e.g. `0.035` for 3.5%), `isArchived`. Open/cycle day coupling rules apply.
 
 <!-- route: GET /api/v1/products -->
 <!-- route: POST /api/v1/products -->
