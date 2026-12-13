@@ -475,10 +475,10 @@ export default function WarehousePage() {
                           <Zap className="absolute right-1 top-1 size-2.5 fill-white/80 text-white/80" />
                         </div>
                       )}
-                      <div className="pointer-events-none absolute inset-0 flex items-center justify-end overflow-hidden pr-2">
+                      <div className="pointer-events-none absolute inset-0 flex select-none items-end justify-end overflow-hidden pb-1 pr-2">
                         <span
-                          className="font-display text-2xl font-black leading-none"
-                          style={{ color: withAlpha(strategyToken, 0.28) }}
+                          className="font-mono text-basalt-sm font-bold leading-none tracking-tight"
+                          style={{ color: withAlpha(strategyToken, 0.24) }}
                         >
                           {getSeriesPrefix(unit.unitCode)}
                         </span>

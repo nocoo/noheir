@@ -179,7 +179,7 @@ export default function AccountDetailPage() {
         ]}
       />
 
-      <SectionCard title="余额变化" description={`${selectedAccount} 的日均余额趋势`}>
+      <SectionCard title="余额变化" description={`${selectedAccount} 的交易日余额走势`}>
         {dailyBalances.length > 0 ? (
           <ChartBox>
             <LineChart data={dailyBalances} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>

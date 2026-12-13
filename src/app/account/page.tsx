@@ -241,13 +241,13 @@ export default function AccountPage() {
             variant: "warning",
           },
           {
-            title: "净流入",
+            title: "总流入",
             value: formatCurrencyFull(summaryStats.totalIncome),
             icon: TrendingUp,
             variant: "income",
           },
           {
-            title: "净流出",
+            title: "总流出",
             value: formatCurrencyFull(summaryStats.totalExpense),
             icon: TrendingDown,
             variant: "expense",

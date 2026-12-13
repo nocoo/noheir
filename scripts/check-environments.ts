@@ -169,7 +169,7 @@ try {
     await page.goto(`${origin}${route}`);
     await page.waitForLoadState("networkidle");
     if (route === notFoundPath)
-      await expect(page.getByRole("heading", { name: "数据加载失败", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "页面不存在", exact: true })).toBeVisible();
     else await expect(page.getByText("数据加载失败", { exact: true })).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText("Unauthorized");
     await page.waitForTimeout(1100);

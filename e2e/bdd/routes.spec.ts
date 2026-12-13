@@ -56,7 +56,7 @@ test("failed financial reads and missing routes stay inside the shell error boun
   await page.goto("/missing-financial-page");
   await expect(page.locator("[data-basalt-shell]")).toHaveCount(1);
   await expect(
-    page.locator("[data-basalt-island]").getByRole("heading", { name: "数据加载失败" }),
+    page.locator("[data-basalt-island]").getByRole("heading", { name: "页面不存在" }),
   ).toBeVisible();
   await page
     .getByRole("complementary", { name: "主导航", exact: true })

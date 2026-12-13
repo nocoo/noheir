@@ -28,6 +28,7 @@ import { AlertCircle, RefreshCw } from "@nocoo/basalt/icons";
 import { Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   isRouteErrorResponse,
+  Link,
   Outlet,
   useLoaderData,
   useLocation,
@@ -118,22 +119,34 @@ export function RootLayout() {
 
 export function RouteErrorBoundary() {
   const error = useRouteError();
-  const message = isRouteErrorResponse(error)
-    ? error.data?.message || `请求失败 (${error.status}): ${error.statusText}`
-    : error instanceof Error
-      ? error.message
-      : "加载财务数据失败，请重试。";
+  const isNotFound = isRouteErrorResponse(error) && error.status === 404;
+  const message = isNotFound
+    ? "您访问的页面不存在或已被移动。"
+    : isRouteErrorResponse(error)
+      ? error.data?.message || `请求失败 (${error.status}): ${error.statusText}`
+      : error instanceof Error
+        ? error.message
+        : "加载财务数据失败，请重试。";
   return (
     <div className="flex min-h-[400px] flex-col items-center justify-center p-6 text-center">
       <div className="mb-4 rounded-full bg-basalt-destructive/10 p-4 text-basalt-destructive">
         <AlertCircle className="size-8" />
       </div>
-      <h2 className="mb-2 text-xl font-bold">数据加载失败</h2>
+      <h2 className="mb-2 text-basalt-xl font-semibold">
+        {isNotFound ? "页面不存在" : "数据加载失败"}
+      </h2>
       <p className="mb-6 max-w-md text-basalt-sm text-basalt-muted-foreground">{message}</p>
-      <Button onClick={() => window.location.reload()} variant="outline" className="gap-2">
-        <RefreshCw className="size-4" />
-        重新加载
-      </Button>
+      <div className="flex items-center gap-2">
+        <Button asChild variant={isNotFound ? "default" : "outline"}>
+          <Link to="/">返回首页</Link>
+        </Button>
+        {!isNotFound && (
+          <Button onClick={() => window.location.reload()} variant="outline" className="gap-2">
+            <RefreshCw className="size-4" />
+            重新加载
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
