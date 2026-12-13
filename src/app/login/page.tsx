@@ -1,16 +1,15 @@
 import { Button } from "@nocoo/basalt";
 import { ProjectLinks } from "@nocoo/basalt/components/app-header";
-import { LoadingScreen } from "@nocoo/basalt/components/loading-screen";
+import { Link as BasaltLink } from "@nocoo/basalt/components/link";
 import { TooltipProvider } from "@nocoo/basalt/components/tooltip";
 import { Shield } from "@nocoo/basalt/icons";
-import { Suspense } from "react";
 import { useSearchParams } from "react-router";
 import { EnvironmentSwitch, ThemeToggle } from "@/components/layout/sidebar";
 import { getLocalDateString } from "@/lib/local-date";
 
 const BARS = [2, 1, 3, 1, 2, 1, 1, 3, 1, 2, 1, 3, 2, 1, 1, 2, 3, 1, 2, 1];
 
-function LoginContent() {
+export default function LoginPage() {
   const error = useSearchParams()[0].get("error");
   const today = getLocalDateString();
   const stamp = `${today.slice(0, 4)}-${today.slice(5, 7)}${today.slice(8, 10)}`;
@@ -90,6 +89,7 @@ function LoginContent() {
               <div className="mt-5 h-px w-full bg-basalt-border" />
               <div className="flex-1" />
               <Button
+                type="button"
                 variant="outline"
                 size="lg"
                 onClick={() => {
@@ -100,8 +100,8 @@ function LoginContent() {
                 <Shield className="size-4" />
                 Cloudflare Access 登录
               </Button>
-              <p className="mt-3 text-center text-basalt-xs leading-relaxed text-basalt-muted-foreground/70">
-                登录即表示你同意我们的服务条款和隐私政策
+              <p className="mt-3 text-center text-basalt-xs leading-relaxed text-basalt-muted-foreground/80">
+                本站由 Cloudflare Access 统一保护，登录后可在财务设置中查看服务条款与隐私政策
               </p>
             </div>
 
@@ -115,25 +115,16 @@ function LoginContent() {
         </div>
         <footer className="py-4 text-center text-basalt-xs text-basalt-muted-foreground">
           由{" "}
-          <a
+          <BasaltLink
             href="https://github.com/nocoo/noheir"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-basalt-primary hover:underline"
           >
             noheir
-          </a>{" "}
+          </BasaltLink>{" "}
           驱动
         </footer>
       </div>
     </TooltipProvider>
-  );
-}
-
-export default function LoginPage() {
-  return (
-    <Suspense fallback={<LoadingScreen label="加载中..." />}>
-      <LoginContent />
-    </Suspense>
   );
 }

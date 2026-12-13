@@ -73,6 +73,7 @@ test("a scoped key writes an external report, safe UI edits it, and revocation t
   const suffix = crypto.randomUUID().slice(0, 6);
   const keyName = `Browser key ${suffix}`;
   await page.goto("/api-keys");
+  await page.getByRole("tab", { name: "签发新密钥", exact: true }).click();
   await page.getByRole("button", { name: "报告撰写", exact: true }).click();
   await page.getByLabel("密钥名称", { exact: true }).fill(keyName);
   await page.getByRole("button", { name: "创建密钥", exact: true }).click();

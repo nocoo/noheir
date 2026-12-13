@@ -19,7 +19,7 @@ function LegalPage({
   return (
     <div className="space-y-basalt-layout">
       <PageHeader title={<PageTitle icon={icon}>{title}</PageTitle>} description={description} />
-      <SectionCard title={cardTitle} description="最后更新：2026年1月" bodyClassName="space-y-4">
+      <SectionCard title={cardTitle} description="最后更新：2026年12月" bodyClassName="space-y-4">
         {sections.map(([heading, body]) => (
           <section key={heading} className="space-y-1">
             <h2 className="text-basalt-base font-semibold">{heading}</h2>
@@ -50,7 +50,7 @@ const PRIVACY_SECTIONS = [
   ],
   [
     "5. 数据删除",
-    "用户可以随时通过数据管理功能导出或删除所有数据。删除账户将永久清除所有相关数据，此操作不可撤销。",
+    "用户可以随时通过「数据管理」导出 JSON 备份或清除所有财务记录、产品、资金单元及偏好设置；该操作不可撤销。身份认证由 Cloudflare Access 独立管理。",
   ],
 ] as const;
 
