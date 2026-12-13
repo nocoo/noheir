@@ -2,6 +2,68 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.0.0] - 2026-12-13
+
+### Features
+
+- **data** — unify /data and drop /quality
+- **settings** — merge categories into /settings
+- **capital** — rebuild /capital/products & e2e
+- **capital** — rebuild /capital/logs with chart
+- **worker** — add total and rollups for logs
+- **capital** — merge warehouse, funds and decisions
+- **capital** — merge overview, strategy and liquidity
+- **accounts** — unify types and anchors settings
+- **accounts** — merge account overview and detail
+- **plan** — merge categories dialog into /plan
+- **compare** — add ytd delta and multi-year trend
+- **cashflow** — merge income, expense and flow
+- **health** — merge health and freedom into /health
+- **overview** — rebuild cockpit and absorb savings
+- **ui** — add finance table and url filter bar
+- **charts** — add sankey, ranked bars and treemap
+- **charts** — add multi-axis composed chart
+- **ui** — add kpi strip and page skeletons
+
+### Fixes
+
+- **ui** — basalt-danger tokens and visual polish
+- **ui** — repair 404 copy, labels and watermark
+- **safety** — confirm destructive data writes
+- **date** — use shanghai date across ui and domain
+- **seed** — align demo rates and category prefs
+- **currency** — format multi-currency amounts
+- **metrics** — null empty months and health state
+- **api** — refine health, quality and liquidity
+
+### Refactoring
+
+- **api-keys** — tabs, clipboard & legal
+- **charts** — prune legacy transaction charts
+- **analyses** — use description list and basalt md
+- **nav** — align breadcrumbs and cmd palette
+- **shell** — add pending bar and dedup meta
+- **tokens** — adopt basalt chart palette
+
+### Tests
+
+- **e2e** — sync accounts routes in bdd suite
+- **e2e** — sync cashflow and plan bdd flows
+- **e2e** — sync overview and health routes in bdd
+
+### Chores
+
+- **frontend** — prune legacy code & sync docs
+- **deps** — bump react-router to 8.5.4 (#766)
+- **deps** — bump cf to 1.1.0 (#764)
+- **deps** — bump @types/node to 26.6.12 (#763)
+- **deps** — bump @testing-library/user-event to 14.6.15 (#762)
+- **deps** — bump @cloudflare/vite-plugin to 2.0.3 (#761)
+- **deps** — bump vite to 8.4.2 (#760)
+- **deps** — bump miniflare to 5.20261208.1 (#759)
+- **deps** — bump @fontsource-variable/dm-sans to 5.3.1 (#753)
+- **deps** — bump jose to 6.3.1 (#752)
+
 ## [3.3.0] - 2026-12-12
 
 ### Features
