@@ -73,10 +73,6 @@ export const routes: RouteObject[] = [
               },
               { path: "/settings", lazy: L(() => import("@/app/settings/page"), "settingsLoader") },
               {
-                path: "/category-settings",
-                lazy: L(() => import("@/app/category-settings/page"), "categorySettingsLoader"),
-              },
-              {
                 path: "/accounts/settings",
                 lazy: L(() => import("@/app/accounts/settings-page"), "accountsSettingsLoader"),
               },

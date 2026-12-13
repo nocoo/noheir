@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 const routes =
-  "/ /accounts /accounts/settings /analyses /api-keys /capital /capital/logs /capital/products /capital/units /cashflow /category-settings /compare /health /import /login /manage /plan /privacy /quality /settings /terms".split(
+  "/ /accounts /accounts/settings /analyses /api-keys /capital /capital/logs /capital/products /capital/units /cashflow /compare /health /import /login /manage /plan /privacy /quality /settings /terms".split(
     " ",
   );
 

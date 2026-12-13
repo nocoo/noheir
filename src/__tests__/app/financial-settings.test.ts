@@ -6,7 +6,6 @@ import {
   saveBalanceAnchors,
   saveFinancialPreferences,
 } from "@/app/actions";
-import { categorySettingsLoader } from "@/app/category-settings/page";
 import { settingsLoader } from "@/app/settings/page";
 import { financeApi } from "@/lib/finance-api";
 import { workerDbClient } from "@/lib/worker-db-client";
@@ -26,7 +25,7 @@ beforeEach(() => vi.resetAllMocks());
 
 describe("typed financial settings", () => {
   it("loads leaf categories, account types, anchors, reconcile & preferences", async () => {
-    mv(workerDbClient.getMetadata, { years: [2026], accounts: ["Z", "A"] });
+    mv(workerDbClient.getMetadata, { years: [2026, 2025], accounts: ["Z", "A"] });
     mv(workerDbClient.getCategorySummary, {
       categories: [
         {
@@ -67,11 +66,6 @@ describe("typed financial settings", () => {
       meta: { requestId: "req-1" },
     });
 
-    expect(await categorySettingsLoader()).toMatchObject({
-      incomeCategories: ["Salary"],
-      expenseCategories: ["Salary"],
-      version: 2,
-    });
     expect(await accountsSettingsLoader()).toMatchObject({
       accounts: ["A", "Z"],
       accountTypes: [
@@ -100,6 +94,9 @@ describe("typed financial settings", () => {
     ).toMatchObject({ success: true, data: { deltaCents: 100 } });
     expect(await settingsLoader()).toMatchObject({
       preferences: { savingsRateTarget: 0, version: 2 },
+      incomeCategories: ["Salary", "Work"],
+      expenseCategories: ["Salary", "Work"],
+      yearsCovered: [2026, 2025],
     });
   });
 

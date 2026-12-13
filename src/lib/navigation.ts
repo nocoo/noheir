@@ -73,7 +73,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "系统",
     defaultOpen: true,
     items: [
-      { href: "/settings", label: "财务假设", icon: Settings },
+      { href: "/settings", label: "财务设置", icon: Settings },
       { href: "/api-keys", label: "API 密钥", icon: KeyRound },
       { href: "/import", label: "数据导入", icon: FileUp },
       { href: "/manage", label: "数据管理", icon: Database },
@@ -107,11 +107,6 @@ export interface ExtraRouteMeta {
 }
 
 export const EXTRA_ROUTE_META: readonly ExtraRouteMeta[] = [
-  {
-    href: "/category-settings",
-    label: "收支分类",
-    parent: { label: "财务假设", href: "/settings" },
-  },
   {
     href: "/accounts/settings",
     label: "账户配置",
