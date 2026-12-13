@@ -194,6 +194,72 @@ describe("worker/src/queries (D1 SQL)", () => {
       (await listRecurringExpenses(h.d1, "owner")).length,
     ]).toEqual([1, 1]);
   });
+
+  test("searchContributionLogs returns full total, active CNY summary and monthly rollups across pages", async () => {
+    h.sqlite.exec(`
+      INSERT INTO financial_products(id,user_id,name,channel,category,currency,lock_period_days,is_archived)
+        VALUES('p-cny','owner','稳健A','招商银行','理财产品','CNY',30,0),('p-usd','owner','美元B','汇丰','理财产品','USD',0,0);
+      INSERT INTO capital_units(id,user_id,unit_code,amount_cents,currency,status,strategy,tactics,product_id)
+        VALUES('u-cny','owner','C-1',100000,'CNY','已成立','短期理财','理财产品','p-cny'),
+              ('u-usd','owner','U-1',50000,'USD','已成立','美元资产','美元理财','p-usd');
+      INSERT INTO contribution_logs(id,user_id,unit_id,product_id,product_name,operation_type,amount_cents,pnl_cents,operation_date,source,deleted_at,created_at,updated_at) VALUES
+        ('cl1','owner','u-cny','p-cny','稳健A','invest',100000,null,'2026-01-10','manual',null,1700000000,1700000000),
+        ('cl2','owner','u-cny','p-cny','稳健A','invest',50000,null,'2026-02-15','manual',null,1700000001,1700000001),
+        ('cl3','owner','u-cny','p-cny','稳健A','withdraw',-30000,1200,'2026-02-20','manual',null,1700000002,1700000002),
+        ('cl4','owner','u-usd','p-usd','美元B','invest',50000,null,'2026-02-22','manual',null,1700000003,1700000003),
+        ('cl5','owner','u-cny','p-cny','稳健A','adjust',99999,5000,'2026-02-25','auto',1700000010,1700000004,1700000004);
+    `);
+
+    const page2 = await searchContributionLogs(h.d1, "owner", { limit: 1, offset: 1 });
+    expect(page2.logs).toHaveLength(1);
+    expect(page2.total).toBe(4);
+    expect(page2.summary).toEqual({
+      totalInvestedCents: 150000,
+      totalWithdrawnCents: 30000,
+      netAmountCents: 120000,
+      totalPnlCents: 1200,
+      cnyLogCount: 3,
+    });
+    expect(page2.monthly).toEqual([
+      {
+        month: "2026-01",
+        investedCents: 100000,
+        withdrawnCents: 0,
+        netCents: 100000,
+        pnlCents: 0,
+        count: 1,
+      },
+      {
+        month: "2026-02",
+        investedCents: 50000,
+        withdrawnCents: 30000,
+        netCents: 20000,
+        pnlCents: 1200,
+        count: 2,
+      },
+    ]);
+
+    const withDeleted = await searchContributionLogs(h.d1, "owner", {
+      includeDeleted: true,
+      limit: 2,
+      offset: 0,
+    });
+    expect(withDeleted.logs).toHaveLength(2);
+    expect(withDeleted.total).toBe(5);
+    expect(withDeleted.summary.totalInvestedCents).toBe(150000);
+    expect(withDeleted.summary.cnyLogCount).toBe(3);
+
+    const empty = await searchContributionLogs(h.d1, "owner", { unitId: "missing" });
+    expect(empty.total).toBe(0);
+    expect(empty.summary).toEqual({
+      totalInvestedCents: 0,
+      totalWithdrawnCents: 0,
+      netAmountCents: 0,
+      totalPnlCents: 0,
+      cnyLogCount: 0,
+    });
+    expect(empty.monthly).toEqual([]);
+  });
 });
 
 describe("migrations & docs/api.md contract", () => {

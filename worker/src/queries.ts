@@ -553,13 +553,30 @@ export async function searchContributionLogs(
     ["substr(l.operation_date,1,10)", ">=", params.startDate],
     ["substr(l.operation_date,1,10)", "<=", params.endDate],
   ]);
-  const rows = await allRows(
-    d1,
-    `SELECT l.*,l.created_at raw_created_at,${UNIT_JOIN_COLS},${PRODUCT_JOIN_COLS} FROM contribution_logs l LEFT JOIN capital_units u ON u.id=l.unit_id AND u.user_id=l.user_id LEFT JOIN financial_products p ON p.id=l.product_id AND p.user_id=l.user_id WHERE ${w.sql()} ORDER BY substr(l.operation_date,1,10) DESC LIMIT ? OFFSET ?`,
-    ...w.binds(),
-    clampLimit(params.limit, 100, 1000),
-    Math.max(params.offset ?? 0, 0),
-  );
+  const whereSql = w.sql();
+  const whereBinds = w.binds();
+  const activeCnyWhere = `${whereSql} AND l.deleted_at IS NULL AND u.currency='CNY'`;
+  const [rowsRes, countRes, sumRes, monthlyRes] = await d1.batch<Row>([
+    prep(
+      d1,
+      `SELECT l.*,l.created_at raw_created_at,${UNIT_JOIN_COLS},${PRODUCT_JOIN_COLS} FROM contribution_logs l LEFT JOIN capital_units u ON u.id=l.unit_id AND u.user_id=l.user_id LEFT JOIN financial_products p ON p.id=l.product_id AND p.user_id=l.user_id WHERE ${whereSql} ORDER BY substr(l.operation_date,1,10) DESC, l.id DESC LIMIT ? OFFSET ?`,
+      ...whereBinds,
+      clampLimit(params.limit, 100, 1000),
+      Math.max(params.offset ?? 0, 0),
+    ),
+    prep(d1, `SELECT count(*) total FROM contribution_logs l WHERE ${whereSql}`, ...whereBinds),
+    prep(
+      d1,
+      `SELECT coalesce(sum(CASE WHEN l.amount_cents > 0 THEN l.amount_cents ELSE 0 END),0) invested, coalesce(sum(CASE WHEN l.amount_cents < 0 THEN -l.amount_cents ELSE 0 END),0) withdrawn, coalesce(sum(l.amount_cents),0) net, coalesce(sum(coalesce(l.pnl_cents,0)),0) pnl, count(*) cnt FROM contribution_logs l LEFT JOIN capital_units u ON u.id=l.unit_id AND u.user_id=l.user_id WHERE ${activeCnyWhere}`,
+      ...whereBinds,
+    ),
+    prep(
+      d1,
+      `SELECT substr(l.operation_date,1,7) month, coalesce(sum(CASE WHEN l.amount_cents > 0 THEN l.amount_cents ELSE 0 END),0) invested, coalesce(sum(CASE WHEN l.amount_cents < 0 THEN -l.amount_cents ELSE 0 END),0) withdrawn, coalesce(sum(l.amount_cents),0) net, coalesce(sum(coalesce(l.pnl_cents,0)),0) pnl, count(*) cnt FROM contribution_logs l LEFT JOIN capital_units u ON u.id=l.unit_id AND u.user_id=l.user_id WHERE ${activeCnyWhere} AND length(l.operation_date) >= 7 GROUP BY substr(l.operation_date,1,7) ORDER BY month ASC`,
+      ...whereBinds,
+    ),
+  ]);
+  const rows = rowsRes?.results ?? [];
   const logs = sortLogsForTimeline(
     rows.map((r) =>
       logTimelineEntry(
@@ -573,7 +590,26 @@ export async function searchContributionLogs(
       ),
     ),
   );
-  return { logs, total: logs.length };
+  const sumRow = sumRes?.results[0];
+  return {
+    logs,
+    total: Number(countRes?.results[0]?.total ?? logs.length),
+    summary: {
+      totalInvestedCents: Number(sumRow?.invested ?? 0),
+      totalWithdrawnCents: Number(sumRow?.withdrawn ?? 0),
+      netAmountCents: Number(sumRow?.net ?? 0),
+      totalPnlCents: Number(sumRow?.pnl ?? 0),
+      cnyLogCount: Number(sumRow?.cnt ?? 0),
+    },
+    monthly: (monthlyRes?.results ?? []).map((r) => ({
+      month: String(r.month),
+      investedCents: Number(r.invested ?? 0),
+      withdrawnCents: Number(r.withdrawn ?? 0),
+      netCents: Number(r.net ?? 0),
+      pnlCents: Number(r.pnl ?? 0),
+      count: Number(r.cnt ?? 0),
+    })),
+  };
 }
 
 export async function summarizeContributionLogs(

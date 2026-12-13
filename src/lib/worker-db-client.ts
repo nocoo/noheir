@@ -44,6 +44,30 @@ export interface RecurringExpenseCreatePayload {
 }
 export type RecurringExpenseUpdatePayload = Opt<RecurringExpenseCreatePayload>;
 
+export interface ContributionLogsSummary {
+  totalInvestedCents: number;
+  totalWithdrawnCents: number;
+  netAmountCents: number;
+  totalPnlCents: number;
+  cnyLogCount: number;
+}
+
+export interface ContributionLogsMonthlyPoint {
+  month: string;
+  investedCents: number;
+  withdrawnCents: number;
+  netCents: number;
+  pnlCents: number;
+  count: number;
+}
+
+export interface SearchContributionLogsResponse {
+  logs: unknown[];
+  total: number;
+  summary: ContributionLogsSummary;
+  monthly: ContributionLogsMonthlyPoint[];
+}
+
 export interface MetadataResponse {
   years: number[];
   accounts: string[];
@@ -148,7 +172,7 @@ export class WorkerDbClient {
     this.postV<{ unit: unknown }>(`/api/units/${unitId}/commit`, data, v);
 
   searchContributionLogs = (params: Dict = {}) =>
-    this.post<{ logs: unknown[]; total: number }>("/api/contribution-logs/search", params);
+    this.post<SearchContributionLogsResponse>("/api/contribution-logs/search", params);
   createContributionLog = (data: Dict) =>
     this.post<{ log: unknown }>("/api/contribution-logs", data);
   updateContributionLog = (id: string, data: Dict, v: Ver) =>
