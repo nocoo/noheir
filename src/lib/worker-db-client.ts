@@ -44,7 +44,21 @@ export interface RecurringExpenseCreatePayload {
 }
 export type RecurringExpenseUpdatePayload = Opt<RecurringExpenseCreatePayload>;
 
+export interface MetadataResponse {
+  years: number[];
+  accounts: string[];
+  categories: string[];
+  secondary_categories: string[];
+  tertiary_categories: string[];
+  currencies: string[];
+  tags: string[];
+  transaction_count: number;
+  transfer_count: number;
+}
+
 export class WorkerDbClient {
+  private metadataInFlight: Promise<MetadataResponse> | null = null;
+
   private async request<T>(
     method: string,
     path: string,
@@ -144,18 +158,14 @@ export class WorkerDbClient {
   restoreContributionLog = (id: string, v: Ver) =>
     this.postV<{ log: unknown }>(`/api/contribution-logs/${id}/restore`, undefined, v);
 
-  getMetadata = () =>
-    this.get<{
-      years: number[];
-      accounts: string[];
-      categories: string[];
-      secondary_categories: string[];
-      tertiary_categories: string[];
-      currencies: string[];
-      tags: string[];
-      transaction_count: number;
-      transfer_count: number;
-    }>("/api/reports/metadata");
+  getMetadata = (): Promise<MetadataResponse> => {
+    if (!this.metadataInFlight) {
+      this.metadataInFlight = this.get<MetadataResponse>("/api/reports/metadata").finally(() => {
+        this.metadataInFlight = null;
+      });
+    }
+    return this.metadataInFlight;
+  };
   getYearlySummary = (year: number, currency = "CNY") =>
     this.get<{
       months: Array<{ month: number; income: number; expense: number; count: number }>;

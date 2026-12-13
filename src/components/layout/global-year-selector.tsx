@@ -8,11 +8,14 @@ import {
 } from "@nocoo/basalt/components/select";
 import { ChevronLeft, ChevronRight } from "@nocoo/basalt/icons";
 import { useTransition } from "react";
+import { useNavigation } from "react-router";
 import { useYear } from "./year-context";
 
 export function GlobalYearSelector() {
   const { year, years, setYear, isYearEnabled } = useYear();
   const [isPending, startTransition] = useTransition();
+  const isNavigating = useNavigation().state !== "idle";
+  const busy = isPending || isNavigating;
 
   if (!isYearEnabled) return null;
 
@@ -44,16 +47,16 @@ export function GlobalYearSelector() {
         size="icon"
         className="hidden sm:inline-flex"
         onClick={goPrev}
-        disabled={!canGoPrev || isPending}
+        disabled={!canGoPrev || busy}
         aria-label="上一年"
       >
-        <ChevronLeft className="size-4" />
+        <ChevronLeft className="size-basalt-icon" />
       </Button>
 
       <Select
         value={String(year)}
         onValueChange={(value) => navigateToYear(Number(value))}
-        disabled={isPending}
+        disabled={busy}
       >
         <SelectTrigger aria-label="财务年份" className="w-24">
           <SelectValue />
@@ -73,10 +76,10 @@ export function GlobalYearSelector() {
         size="icon"
         className="hidden sm:inline-flex"
         onClick={goNext}
-        disabled={!canGoNext || isPending}
+        disabled={!canGoNext || busy}
         aria-label="下一年"
       >
-        <ChevronRight className="size-4" />
+        <ChevronRight className="size-basalt-icon" />
       </Button>
     </div>
   );

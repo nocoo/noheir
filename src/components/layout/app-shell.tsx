@@ -17,6 +17,7 @@ import {
 } from "@nocoo/basalt/components/app-shell";
 import { Badge } from "@nocoo/basalt/components/badge";
 import { SidebarDrawer } from "@nocoo/basalt/components/sidebar";
+import { Skeleton } from "@nocoo/basalt/components/skeleton";
 import { Toaster } from "@nocoo/basalt/components/toast";
 import {
   Tooltip,
@@ -33,10 +34,13 @@ import {
   useLoaderData,
   useLocation,
   useNavigate,
+  useNavigation,
+  useRevalidator,
   useRouteError,
 } from "react-router";
 import { ModalClose } from "@/components/shared/ui-primitives";
 import { ALL_NAV_ITEMS, isNavItemActive, NAV_GROUPS } from "@/lib/navigation";
+import { cn } from "@/lib/utils";
 import { GlobalYearSelector } from "./global-year-selector";
 import { EnvironmentSwitch, PersistedSidebarProvider, Sidebar, ThemeToggle } from "./sidebar";
 import { YearProvider } from "./year-context";
@@ -151,12 +155,36 @@ export function RouteErrorBoundary() {
   );
 }
 
+export function ShellHydrateFallback() {
+  return (
+    <main
+      className="flex min-h-dvh w-full flex-col gap-basalt-layout-lg bg-basalt-background p-basalt-layout-lg"
+      aria-busy="true"
+      aria-label="正在加载财务工作区"
+    >
+      <div className="flex items-center justify-between gap-4">
+        <Skeleton variant="line" className="w-40" />
+        <Skeleton variant="line" className="w-28" />
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} variant="block" height={96} />
+        ))}
+      </div>
+      <Skeleton variant="block" height={360} />
+    </main>
+  );
+}
+
 function AppShellInner() {
   const isMobile = useIsMobile();
   const [mobileOpen, setMobileOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const drawerId = useId();
   const { pathname } = useLocation();
+  const navigation = useNavigation();
+  const revalidator = useRevalidator();
+  const isBusy = navigation.state !== "idle" || revalidator.state !== "idle";
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: close drawer when route changes
   useEffect(() => setMobileOpen(false), [pathname]);
@@ -194,7 +222,16 @@ function AppShellInner() {
             <Sidebar ariaLabel="主导航" />
           </PersistedSidebarProvider>
         )}
-        <AppMain>
+        <AppMain className="relative">
+          {isBusy && (
+            <div
+              role="progressbar"
+              aria-label="页面加载中"
+              className="pointer-events-none absolute inset-x-0 top-0 z-50 h-[2px] overflow-hidden bg-basalt-primary/15"
+            >
+              <div className="animate-pending-bar h-full w-1/3 bg-basalt-primary" />
+            </div>
+          )}
           <AppHeader
             leading={
               isMobile ? (
@@ -238,15 +275,26 @@ function AppShellInner() {
               </>
             }
           />
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col px-basalt-space-lg pb-basalt-space-lg md:px-basalt-layout-sm md:pb-basalt-layout-sm">
-            <ContentIsland>
-              <div key={pathname} className="animate-route-enter">
-                <Suspense>
-                  <Outlet />
-                </Suspense>
-              </div>
-            </ContentIsland>
-          </div>
+          <ContentIsland className="mx-basalt-space-lg mb-basalt-space-lg md:mx-basalt-layout-sm md:mb-basalt-layout-sm">
+            <div
+              aria-busy={isBusy}
+              className={cn(
+                "animate-route-enter transition-opacity duration-150",
+                isBusy && "opacity-70",
+              )}
+            >
+              <Suspense
+                fallback={
+                  <div className="space-y-basalt-layout-lg">
+                    <Skeleton variant="line" className="w-48" />
+                    <Skeleton variant="block" height={320} />
+                  </div>
+                }
+              >
+                <Outlet />
+              </Suspense>
+            </div>
+          </ContentIsland>
         </AppMain>
       </BasaltAppShell>
     </TooltipProvider>

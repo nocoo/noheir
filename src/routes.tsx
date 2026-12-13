@@ -1,7 +1,12 @@
 import type { ComponentType } from "react";
 import type { LoaderFunction, RouteObject } from "react-router";
 import { getAvailableYears } from "@/app/actions";
-import { AppShell, RootLayout, RouteErrorBoundary } from "@/components/layout/app-shell";
+import {
+  AppShell,
+  RootLayout,
+  RouteErrorBoundary,
+  ShellHydrateFallback,
+} from "@/components/layout/app-shell";
 
 const L =
   <T extends Record<string, unknown>, K extends keyof T = never>(
@@ -25,6 +30,7 @@ export const routes: RouteObject[] = [
       { path: "/login", lazy: L(() => import("@/app/login/page")) },
       {
         element: <AppShell />,
+        HydrateFallback: ShellHydrateFallback,
         loader: getAvailableYears,
         shouldRevalidate: () => true,
         children: [

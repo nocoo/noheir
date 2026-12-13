@@ -3,6 +3,7 @@ import {
   AvatarFallback,
   AvatarImage,
   Sidebar as BasaltSidebar,
+  Separator,
   SidebarBrand,
   SidebarFooter,
   SidebarGroup,
@@ -35,7 +36,7 @@ import {
   switchEnvironment,
 } from "@/components/environment-runtime";
 import { useAuth } from "@/lib/auth-context";
-import { ALL_NAV_ITEMS, isNavItemActive, NAV_GROUPS } from "@/lib/navigation";
+import { isNavItemActive, NAV_GROUPS } from "@/lib/navigation";
 import pkg from "../../../package.json";
 import { useYear, YEAR_ENABLED_PATHS } from "./year-context";
 
@@ -167,27 +168,32 @@ function NoheirSidebarBody({
       </SidebarHeader>
       <SidebarNav aria-label="主导航链接">
         {railCollapsed
-          ? ALL_NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active = isNavItemActive(pathname, item.href);
-              return (
-                <Tooltip key={item.href} delayDuration={0}>
-                  <TooltipTrigger asChild>
-                    <SidebarIconItem
-                      href={buildHrefWithYear(item.href, year)}
-                      active={active}
-                      aria-label={item.label}
-                      onClick={onNavigate}
-                    >
-                      <Icon strokeWidth={1.5} aria-hidden="true" />
-                    </SidebarIconItem>
-                  </TooltipTrigger>
-                  <TooltipContent side="right" sideOffset={8}>
-                    {item.label}
-                  </TooltipContent>
-                </Tooltip>
-              );
-            })
+          ? NAV_GROUPS.map((group, groupIdx) => (
+              <div key={group.label} className="flex flex-col items-center">
+                {groupIdx > 0 && <Separator className="my-1.5 w-5 opacity-60" />}
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = isNavItemActive(pathname, item.href);
+                  return (
+                    <Tooltip key={item.href} delayDuration={0}>
+                      <TooltipTrigger asChild>
+                        <SidebarIconItem
+                          href={buildHrefWithYear(item.href, year)}
+                          active={active}
+                          aria-label={item.label}
+                          onClick={onNavigate}
+                        >
+                          <Icon className="size-basalt-icon" strokeWidth={1.5} aria-hidden="true" />
+                        </SidebarIconItem>
+                      </TooltipTrigger>
+                      <TooltipContent side="right" sideOffset={8}>
+                        {item.label}
+                      </TooltipContent>
+                    </Tooltip>
+                  );
+                })}
+              </div>
+            ))
           : NAV_GROUPS.map((group) => (
               <SidebarGroup
                 key={group.label}
@@ -204,7 +210,11 @@ function NoheirSidebarBody({
                       active={active}
                       onClick={onNavigate}
                     >
-                      <Icon className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                      <Icon
+                        className="size-basalt-icon shrink-0"
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
                       <span className="flex-1 truncate text-left">{item.label}</span>
                     </SidebarItem>
                   );
