@@ -94,7 +94,7 @@ test("CSV preview and commit persist the selected year", async ({ page, request 
   expect(await response.json()).toEqual({ count: 1 });
   await page
     .getByRole("complementary", { name: "主导航", exact: true })
-    .getByRole("link", { name: "收入分析", exact: true })
+    .getByRole("link", { name: "收支分析", exact: true })
     .click();
   await page.getByRole("combobox", { name: "财务年份" }).click();
   await expect(page.getByRole("option", { name: "2023", exact: true })).toBeVisible();
@@ -103,13 +103,12 @@ test("CSV preview and commit persist the selected year", async ({ page, request 
 });
 
 test("recurring expense creation updates the planning view", async ({ page }) => {
-  await page.goto("/plan/calendar");
+  await page.goto("/plan");
   await page.getByTestId("open-create-rule").click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名称", { exact: true }).fill("Browser recurring fixture");
   await dialog.getByLabel("金额 (元)", { exact: true }).fill("25");
   await dialog.getByLabel("日", { exact: true }).fill("15");
-  await dialog.getByLabel("开始日期", { exact: true }).fill("2026-01-01");
   await dialog.getByRole("button", { name: "创建", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("Browser recurring fixture", { exact: true }).first()).toBeVisible();

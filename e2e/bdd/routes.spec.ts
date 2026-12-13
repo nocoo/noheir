@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 const routes =
-  "/ /account /account-detail /account-types /analyses /api-keys /balance-anchors /capital-dashboard /capital-decisions /capital-logs /category-settings /compare /expense /flow /funds /health /import /income /liquidity /login /manage /plan/calendar /plan/categories /privacy /products /quality /settings /strategy /terms /warehouse".split(
+  "/ /account /account-detail /account-types /analyses /api-keys /balance-anchors /capital-dashboard /capital-decisions /capital-logs /cashflow /category-settings /compare /funds /health /import /liquidity /login /manage /plan /privacy /products /quality /settings /strategy /terms /warehouse".split(
     " ",
   );
 
