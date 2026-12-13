@@ -240,7 +240,7 @@ function CreateUnitForm({
         />
         {selectedProduct && (
           <Link
-            to={`/products?edit=${selectedProduct.id}`}
+            to={`/capital/products?edit=${selectedProduct.id}`}
             className="inline-flex items-center gap-1 text-basalt-xs text-basalt-muted-foreground transition-colors hover:text-basalt-foreground"
             target="_blank"
           >

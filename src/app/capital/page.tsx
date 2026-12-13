@@ -91,7 +91,7 @@ const UPCOMING_COLUMNS: DataTableColumn<UpcomingUnit>[] = [
     sortValue: (u) => u.productName ?? "",
     accessor: (u) =>
       u.productName ? (
-        <Link to={`/products?q=${encodeURIComponent(u.productName)}`}>
+        <Link to={`/capital/products?q=${encodeURIComponent(u.productName)}`}>
           <ProductBadge productName={u.productName} category={u.productCategory} />
         </Link>
       ) : (
@@ -289,8 +289,8 @@ export default function CapitalOverviewPage() {
               </Link>
             </Button>
             <Button variant="outline" size="sm" asChild>
-              <Link to="/products">
-                产品管理
+              <Link to="/capital/products">
+                产品目录
                 <ArrowRight className="ml-1 size-3.5" />
               </Link>
             </Button>

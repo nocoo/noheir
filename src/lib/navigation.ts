@@ -61,7 +61,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/capital", label: "资金总览", icon: BarChart3 },
       { href: "/capital/units", label: "资金单元", icon: Coins },
       { href: "/capital/logs", label: "投放流水", icon: History },
-      { href: "/products", label: "产品表", icon: Package },
+      { href: "/capital/products", label: "产品目录", icon: Package },
     ],
   },
   {

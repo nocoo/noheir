@@ -351,12 +351,15 @@ export default function CapitalLogsPage() {
         width: "160px",
         accessor: (log) =>
           log.productName || log.product?.name ? (
-            <div className={log.isDeleted ? "opacity-50" : undefined}>
+            <Link
+              to={`/capital/products?q=${encodeURIComponent(log.productName ?? log.product?.name ?? "")}`}
+              className={log.isDeleted ? "opacity-50" : undefined}
+            >
               <ProductBadge
                 productName={log.productName ?? log.product?.name ?? ""}
                 category={log.product?.category}
               />
-            </div>
+            </Link>
           ) : (
             <span className="text-basalt-xs text-basalt-muted-foreground">—</span>
           ),

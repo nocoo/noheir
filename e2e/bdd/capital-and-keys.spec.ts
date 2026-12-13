@@ -34,11 +34,11 @@ test("capital unit commit persists updated fields and writes contribution log", 
   const created = (await setupRes.json()) as { unit: { id: string; unitCode: string } };
   const unitId = created.unit.id;
 
-  await page.goto("/funds");
+  await page.goto("/capital/units?view=table");
   await expect(page.getByText(unitCode, { exact: true })).toBeVisible({ timeout: 15_000 });
 
   const row = page.getByRole("row", { name: new RegExp(unitCode) });
-  await row.getByRole("button").first().click();
+  await row.getByRole("button", { name: `编辑 ${unitCode}`, exact: true }).click();
 
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();

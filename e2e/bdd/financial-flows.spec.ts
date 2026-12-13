@@ -56,7 +56,7 @@ test("year navigation revalidates financial totals", async ({ page }) => {
 });
 
 test("creating a product and exporting backup preserve financial records", async ({ page }) => {
-  await page.goto("/products");
+  await page.goto("/capital/products");
   await page.getByRole("button", { name: "新增", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名称", { exact: false }).fill("Browser fixture product");
