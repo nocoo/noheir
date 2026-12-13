@@ -37,7 +37,6 @@ const makeBadge =
     <ColorBadge label={p[key]} token={toToken(p[key])} className={cn(extra, p.className)} />
   );
 
-export const LabelBadge = makeBadge("label", hashToChartToken);
 export const UnitCodeBadge = makeBadge(
   "unitCode",
   (v) => hashToChartToken(v ? v.charAt(0).toUpperCase() : "Unknown"),

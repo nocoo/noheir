@@ -14,6 +14,7 @@ import {
   SectionTitle,
   SelectField,
 } from "@/components/shared/ui-primitives";
+import { FinanceDateField } from "@/components/shared/url-filter-bar";
 import type {
   DomainContributionLog,
   DomainProduct,
@@ -337,10 +338,9 @@ export function UnitCommitDialog({
                   />
                 ))}
               </div>
-              <InputField
+              <FinanceDateField
                 id="startDate"
                 label="开始日期"
-                type="date"
                 value={form.startDate}
                 onChange={(v) => set("startDate", v)}
               />
@@ -402,10 +402,9 @@ export function UnitCommitDialog({
               onChange={setCommitNote}
               placeholder="为什么做这次变更（会写入日志）"
             />
-            <InputField
+            <FinanceDateField
               id="operationDate"
               label="操作日期"
-              type="date"
               className="w-full sm:w-44"
               value={operationDate}
               onChange={setOperationDate}

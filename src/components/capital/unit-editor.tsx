@@ -16,6 +16,7 @@ import {
   SearchPicker,
   SelectField,
 } from "@/components/shared/ui-primitives";
+import { FinanceDateField } from "@/components/shared/url-filter-bar";
 import type { DomainProduct, SerializedUnit } from "@/domain/types";
 import {
   CHANNELS,
@@ -295,10 +296,9 @@ function CreateUnitForm({
       </div>
       <Separator />
       <div className="space-y-3">
-        <InputField
+        <FinanceDateField
           id="startDate"
           label="开始日期"
-          type="date"
           value={form.startDate}
           onChange={(v) => set("startDate", v)}
         />

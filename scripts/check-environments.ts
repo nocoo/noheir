@@ -95,7 +95,7 @@ try {
     assert.deepEqual(unexpectedConfirmations, []);
     await page.setViewportSize({ width: 1440, height: 1000 });
     const original = await getInst();
-    await page.goto(`${origin}/api-keys`);
+    await page.goto(`${origin}/api-keys?tab=create`);
     const input = page.getByLabel("密钥名称", { exact: true });
     await input.fill("synthetic-unsaved-label");
     page.once("dialog", (d) => d.dismiss());
@@ -124,7 +124,7 @@ try {
     await radio(page, "Demo").click();
     await expectOn(page, "Demo");
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(`${origin}/api-keys`);
+    await page.goto(`${origin}/api-keys?tab=create`);
     await page.getByLabel("密钥名称", { exact: true }).fill("mobile-unsaved-label");
     const mobileInstance = await getInst();
     const mobileDrawer = await openDrawer();
@@ -173,7 +173,10 @@ try {
     else await expect(page.getByText("数据加载失败", { exact: true })).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText("Unauthorized");
     await page.waitForTimeout(1100);
-    if (capture || ["/", "/warehouse", "/plan/calendar", "/strategy", "/products"].includes(route))
+    if (
+      capture ||
+      ["/", "/cashflow", "/capital", "/capital/units", "/capital/products", "/plan"].includes(route)
+    )
       await page.screenshot({
         path: `${directory}/${route === "/" ? "overview" : route.slice(1).replaceAll("/", "-")}.png`,
       });
@@ -204,7 +207,7 @@ try {
     const sidebar = isolatedPage.getByRole("complementary", { name: "主导航", exact: true });
     await expect(sidebar).toHaveCSS("width", "68px");
     await isolatedPage.getByRole("button", { name: "展开侧边栏", exact: true }).click();
-    await expect(sidebar).toHaveCSS("width", "260px");
+    await expect(sidebar).toHaveCSS("width", "240px");
     await radio(isolatedPage, "E2E").click();
     await expectOn(isolatedPage, "E2E");
     await expect(isolatedPage).toHaveURL(`${origin}/`);

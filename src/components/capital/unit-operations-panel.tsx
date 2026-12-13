@@ -2,6 +2,7 @@ import { Button, LayerCard } from "@nocoo/basalt";
 import { ArrowLeftRight, Calendar, Package, Repeat, X } from "@nocoo/basalt/icons";
 import { useState } from "react";
 import { IconBtn, InputField, SearchPicker, SectionTitle } from "@/components/shared/ui-primitives";
+import { FinanceDateField } from "@/components/shared/url-filter-bar";
 import type { DomainProduct, SerializedUnit } from "@/domain/types";
 import { formatCurrencyFull } from "@/lib/chart-config";
 import {
@@ -181,10 +182,9 @@ export function UnitOperationsPanel({
                   ? ` 当前自动：${currentAvailableDate}`
                   : " 当前无法自动计算。"}
             </p>
-            <InputField
+            <FinanceDateField
               id="available-date"
               label="可用日期"
-              type="date"
               value={pendingDate}
               onChange={setPendingDate}
             />

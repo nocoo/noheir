@@ -13,9 +13,7 @@ import {
   Label,
   LayerCard,
 } from "@nocoo/basalt";
-import { Badge } from "@nocoo/basalt/components/badge";
 import { Banner } from "@nocoo/basalt/components/banner";
-import { ChartTooltip } from "@nocoo/basalt/components/chart";
 import {
   Dialog,
   DialogContent,
@@ -32,26 +30,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@nocoo/basalt/components/select";
-import { StatCard as BasaltStatCard, StatGrid } from "@nocoo/basalt/components/stat-card";
-import {
-  Table,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableSortableHeader,
-} from "@nocoo/basalt/components/table";
 import { toast } from "@nocoo/basalt/components/toast";
-import { Check, ChevronsUpDown, Filter, Plus, Search, X, XIcon } from "@nocoo/basalt/icons";
+import { Check, ChevronsUpDown, XIcon } from "@nocoo/basalt/icons";
 import {
   type ComponentProps,
   type ComponentType,
-  type ElementType,
   type ReactNode,
   useState,
   useTransition,
 } from "react";
-import { ResponsiveContainer, Tooltip } from "recharts";
-import { formatMoney } from "@/lib/chart-config";
 import { CHART_TOKENS, chartVar } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 
@@ -100,17 +87,6 @@ export function InputField({
   );
 }
 
-export function useSort<T extends string>(col: T, dir: "asc" | "desc" = "asc") {
-  const [sort, setSort] = useState<{ col: T; dir: "asc" | "desc" }>({ col, dir });
-  const toggleSort = (next: T) =>
-    setSort((s) =>
-      s.col === next
-        ? { col: next, dir: s.dir === "asc" ? "desc" : "asc" }
-        : { col: next, dir: "asc" },
-    );
-  return { sort, toggleSort };
-}
-
 export function useRunAction(revalidate: () => void) {
   const [isPending, startTransition] = useTransition();
   const run = <T = unknown>(
@@ -128,79 +104,6 @@ export function useRunAction(revalidate: () => void) {
       } else toast.danger(res.error ?? "操作失败");
     });
   return { isPending, run };
-}
-
-export function ChartTip({ children }: { children: ReactNode }) {
-  return (
-    <ChartTooltip className="text-basalt-sm tabular-nums" style={{ maxWidth: "none" }}>
-      {children}
-    </ChartTooltip>
-  );
-}
-
-export function CurrencyTooltip({
-  dot,
-  colored,
-  labelPrefix,
-  currency = "CNY",
-}: {
-  dot?: boolean;
-  colored?: boolean;
-  labelPrefix?: string;
-  currency?: string;
-} = {}) {
-  return (
-    <Tooltip
-      content={({ active, payload, label }) => {
-        const items = active ? (payload ?? []).filter((entry) => entry.value != null) : [];
-        return items.length ? (
-          <ChartTip>
-            <p className="mb-1 font-medium">{String(label ?? "")}</p>
-            {items.map((entry) => (
-              <p
-                key={String(entry.dataKey ?? entry.name ?? "")}
-                className={colored ? undefined : "text-basalt-muted-foreground"}
-                style={colored ? { color: String(entry.color ?? "") } : undefined}
-              >
-                {dot && (
-                  <span
-                    className="mr-1.5 inline-block size-2 rounded-full"
-                    style={{ backgroundColor: String(entry.color ?? "") }}
-                  />
-                )}
-                {labelPrefix ?? String(entry.name ?? "")}:{" "}
-                {formatMoney(Number(entry.value ?? 0), currency)}
-              </p>
-            ))}
-          </ChartTip>
-        ) : null;
-      }}
-    />
-  );
-}
-
-export function ChartBox({
-  height = "h-[350px]",
-  children,
-}: {
-  height?: string;
-  children: ComponentProps<typeof ResponsiveContainer>["children"];
-}) {
-  return (
-    <div className={height}>
-      <ResponsiveContainer width="100%" height="100%">
-        {children}
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
-export function TableScroll({ children }: { children: ReactNode }) {
-  return (
-    <div className="relative w-full overflow-x-auto">
-      <Table>{children}</Table>
-    </div>
-  );
 }
 
 export function IconBtn({
@@ -232,58 +135,6 @@ export function IconBtn({
     >
       <Icon className={iconClassName} />
     </Button>
-  );
-}
-
-export function SearchFilterActions({
-  search,
-  onSearch,
-  placeholder,
-  showFilters,
-  onToggleFilters,
-  filterCount,
-  onAdd,
-  addSlot,
-}: {
-  search: string;
-  onSearch: (v: string) => void;
-  placeholder: string;
-  showFilters: boolean;
-  onToggleFilters: () => void;
-  filterCount: number;
-  onAdd?: () => void;
-  addSlot?: ReactNode;
-}) {
-  return (
-    <>
-      <div className="relative min-w-0 flex-1 sm:flex-none">
-        <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-basalt-muted-foreground" />
-        <Input
-          placeholder={placeholder}
-          value={search}
-          onChange={(e) => onSearch(e.target.value)}
-          className="w-full pl-9 sm:w-[200px]"
-        />
-      </div>
-      <Button
-        variant="outline"
-        size="sm"
-        aria-expanded={showFilters}
-        className="shrink-0"
-        onClick={onToggleFilters}
-      >
-        <Filter className="mr-1 size-4" />
-        筛选
-        {filterCount > 0 && <Badge className="ml-1">{filterCount}</Badge>}
-      </Button>
-      {addSlot ??
-        (onAdd && (
-          <Button size="sm" className="shrink-0" onClick={onAdd}>
-            <Plus className="mr-1 size-4" />
-            新增
-          </Button>
-        ))}
-    </>
   );
 }
 
@@ -327,80 +178,6 @@ export function FormDialog({
         {children}
       </DialogContent>
     </Dialog>
-  );
-}
-
-export function FilterCard({
-  onReset,
-  gridClassName,
-  children,
-}: {
-  onReset: () => void;
-  gridClassName: string;
-  children: ReactNode;
-}) {
-  return (
-    <LayerCard>
-      <LayerCard.Body className="space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-basalt-sm font-medium text-basalt-foreground">筛选条件</span>
-          <Button variant="ghost" size="sm" onClick={onReset}>
-            <X className="mr-1 size-3.5" />
-            重置
-          </Button>
-        </div>
-        <div className={cn("grid gap-3", gridClassName)}>{children}</div>
-      </LayerCard.Body>
-    </LayerCard>
-  );
-}
-
-export type SortColSpec<T extends string> =
-  | string
-  | readonly [string, string]
-  | { col: T; label: string; className?: string; alignEnd?: boolean };
-
-export function TableHeads<T extends string = never>({
-  cols,
-  sort,
-  onToggle,
-}: {
-  cols: readonly SortColSpec<T>[];
-  sort?: { col: T; dir: "asc" | "desc" };
-  onToggle?: (col: T) => void;
-}) {
-  return (
-    <TableHeader>
-      <TableRow>
-        {cols.map((c) => {
-          if (typeof c === "object" && !Array.isArray(c) && "col" in c && sort && onToggle) {
-            const active = sort.col === c.col;
-            return (
-              <TableHead
-                key={c.col}
-                {...(c.className ? { className: c.className } : {})}
-                aria-sort={!active ? "none" : sort.dir === "asc" ? "ascending" : "descending"}
-              >
-                <TableSortableHeader
-                  {...(active ? { sorted: sort.dir } : {})}
-                  {...(c.alignEnd ? { textAlign: "end" as const } : {})}
-                  onClick={() => onToggle(c.col)}
-                >
-                  {c.label}
-                </TableSortableHeader>
-              </TableHead>
-            );
-          }
-          const [label, cls] =
-            typeof c === "string" ? [c, undefined] : (c as readonly [string, string]);
-          return (
-            <TableHead key={label} {...(cls ? { className: cls } : {})}>
-              {label}
-            </TableHead>
-          );
-        })}
-      </TableRow>
-    </TableHeader>
   );
 }
 
@@ -533,7 +310,7 @@ const wrapLabel = (
     </div>
   );
 
-export type SelectOption = string | { value: string; label: string };
+type SelectOption = string | { value: string; label: string };
 
 export function SelectField({
   label,
@@ -584,7 +361,7 @@ export function SelectField({
   );
 }
 
-export interface SearchPickerItem {
+interface SearchPickerItem {
   id: string;
   label: string;
   sub?: string;
@@ -685,52 +462,6 @@ export function SearchPicker({
         )}
       </CommandList>
     </CommandPalette>,
-  );
-}
-
-export interface StatCardProps {
-  title: string;
-  value: string;
-  icon: ElementType;
-  variant: "income" | "expense" | "warning" | "primary";
-  subtitle?: string;
-}
-
-const STAT_STYLES: Record<StatCardProps["variant"], [string, string]> = {
-  income: ["text-income", "text-income"],
-  expense: ["text-expense", "text-expense"],
-  warning: ["text-basalt-warning", "text-basalt-warning"],
-  primary: ["text-basalt-foreground", "text-basalt-primary"],
-};
-
-export function StatRow({ items, columns = 4 }: { items: StatCardProps[]; columns?: 2 | 3 | 4 }) {
-  return (
-    <StatGrid columns={columns}>
-      {items.map(({ title, value, icon: Icon, variant, subtitle }) => {
-        const [valCls, iconCls] = STAT_STYLES[variant];
-        return (
-          <BasaltStatCard
-            key={title}
-            title={title}
-            icon={<Icon />}
-            iconColor={iconCls}
-            {...(subtitle ? { subtitle } : {})}
-            ariaLabel={`${title} ${value}`}
-            status={
-              <p
-                data-slot="stat-card-value"
-                className={cn(
-                  "truncate font-display text-basalt-3xl leading-tight font-semibold tabular-nums",
-                  valCls,
-                )}
-              >
-                {value}
-              </p>
-            }
-          />
-        );
-      })}
-    </StatGrid>
   );
 }
 
