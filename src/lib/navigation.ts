@@ -11,12 +11,10 @@ import {
   History,
   KeyRound,
   LayoutDashboard,
-  Lightbulb,
   type LucideIcon,
   Package,
   Settings,
   Wallet,
-  Warehouse,
 } from "@nocoo/basalt/icons";
 
 export const FEATURE_PLAN_CALENDAR = true;
@@ -61,11 +59,9 @@ export const NAV_GROUPS: NavGroup[] = [
     defaultOpen: true,
     items: [
       { href: "/capital", label: "资金总览", icon: BarChart3 },
-      { href: "/capital-decisions", label: "资金决策", icon: Lightbulb },
-      { href: "/warehouse", label: "仓库视图", icon: Warehouse },
+      { href: "/capital/units", label: "资金单元", icon: Coins },
       { href: "/capital-logs", label: "时间视图", icon: History },
       { href: "/products", label: "产品表", icon: Package },
-      { href: "/funds", label: "资金表", icon: Coins },
     ],
   },
   {
@@ -87,8 +83,17 @@ export const NAV_GROUPS: NavGroup[] = [
 
 export const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
-export const isNavItemActive = (pathname: string, href: string): boolean =>
+const matchesHref = (pathname: string, href: string): boolean =>
   href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+
+export const isNavItemActive = (pathname: string, href: string): boolean => {
+  if (!matchesHref(pathname, href)) return false;
+  if (href === "/") return true;
+  return !ALL_NAV_ITEMS.some(
+    (other) =>
+      other.href !== href && other.href.length > href.length && matchesHref(pathname, other.href),
+  );
+};
 
 export interface BreadcrumbItem {
   label: string;

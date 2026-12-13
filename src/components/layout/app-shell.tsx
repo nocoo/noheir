@@ -48,7 +48,7 @@ import { EnvironmentSwitch, PersistedSidebarProvider, Sidebar, ThemeToggle } fro
 import { YearProvider } from "./year-context";
 
 const CNY_SUMMARY_ROUTES = new Set(
-  "/ /cashflow /compare /health /accounts /capital /funds /warehouse /capital-logs /capital-decisions /plan /manage".split(
+  "/ /cashflow /compare /health /accounts /capital /capital/units /capital-logs /plan /manage".split(
     " ",
   ),
 );

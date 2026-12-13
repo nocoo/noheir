@@ -163,11 +163,13 @@ describe("core utilities, theme bootstrap & WorkerDbClient", () => {
     ]);
     expect([
       isNavItemActive("/", "/"),
-      isNavItemActive("/funds", "/"),
+      isNavItemActive("/capital/units", "/"),
+      isNavItemActive("/capital/units", "/capital"),
+      isNavItemActive("/capital/units", "/capital/units"),
       isNavItemActive("/analyses/123", "/analyses"),
-      isNavItemActive("/funds", "/funds"),
-      isNavItemActive("/funds-other", "/funds"),
-    ]).toEqual([true, false, true, true, false]);
+      isNavItemActive("/capital", "/capital"),
+      isNavItemActive("/capital-other", "/capital"),
+    ]).toEqual([true, false, false, true, true, true, false]);
 
     const script = readFileSync("index.html", "utf8").match(/<script>(.*?)<\/script>/s)?.[1] ?? "";
     for (const [stored, dark, mode] of [

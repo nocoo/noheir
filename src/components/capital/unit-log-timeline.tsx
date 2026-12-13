@@ -122,7 +122,7 @@ export function UnitLogTimeline({
       </div>
 
       {logs.length === 0 ? (
-        <p className="text-basalt-muted-foreground py-6 text-center text-xs lg:flex-1">
+        <p className="text-basalt-muted-foreground py-6 text-center text-basalt-xs lg:flex-1">
           暂无历史记录
         </p>
       ) : (
@@ -137,15 +137,15 @@ export function UnitLogTimeline({
                 <div className="flex items-center gap-2">
                   <span className={cn("size-2 shrink-0 rounded-full", meta.dot)} />
                   <Icon className={cn("size-3.5 shrink-0", meta.text)} />
-                  <span className="shrink-0 text-xs font-medium">{meta.label}</span>
-                  <span className="text-basalt-muted-foreground shrink-0 font-mono text-basalt-sm tabular-nums">
+                  <span className="shrink-0 text-basalt-xs font-medium">{meta.label}</span>
+                  <span className="text-basalt-muted-foreground shrink-0 font-mono text-basalt-xs tabular-nums">
                     {formatOperationDate(log.operationDate)}
                   </span>
                   <span
                     className={cn(
-                      "ml-auto shrink-0 font-mono text-xs tabular-nums",
-                      log.amount > 0 && "text-basalt-success",
-                      log.amount < 0 && "text-basalt-destructive",
+                      "ml-auto shrink-0 font-mono text-basalt-xs tabular-nums",
+                      log.amount > 0 && "text-income",
+                      log.amount < 0 && "text-expense",
                       log.amount === 0 && "text-basalt-muted-foreground",
                     )}
                   >

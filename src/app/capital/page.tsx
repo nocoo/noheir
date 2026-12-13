@@ -69,7 +69,7 @@ const UPCOMING_COLUMNS: DataTableColumn<UpcomingUnit>[] = [
     header: "编号",
     sortValue: (u) => u.unitCode,
     accessor: (u) => (
-      <Link to={`/warehouse?q=${encodeURIComponent(u.unitCode)}`}>
+      <Link to={`/capital/units?q=${encodeURIComponent(u.unitCode)}`}>
         <UnitCodeBadge unitCode={u.unitCode} />
       </Link>
     ),
@@ -283,7 +283,7 @@ export default function CapitalOverviewPage() {
         actions={
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" asChild>
-              <Link to="/warehouse">
+              <Link to="/capital/units">
                 资金单元
                 <ArrowRight className="ml-1 size-3.5" />
               </Link>
@@ -368,8 +368,8 @@ export default function CapitalOverviewPage() {
             description="未配置产品或停留在现金+的已成立 CNY 单元，建议按流动性计划再配置"
             actions={
               <Button variant="ghost" size="sm" asChild>
-                <Link to="/capital-decisions">
-                  全部决策
+                <Link to="/capital/units?preset=idle">
+                  全部待配置
                   <ArrowRight className="ml-1 size-3.5" />
                 </Link>
               </Button>
@@ -384,7 +384,7 @@ export default function CapitalOverviewPage() {
                 {idleCnyUnits.slice(0, 9).map((u) => (
                   <Link
                     key={u.id}
-                    to={`/warehouse?q=${encodeURIComponent(u.unitCode)}`}
+                    to={`/capital/units?q=${encodeURIComponent(u.unitCode)}`}
                     className="flex items-center justify-between gap-2 rounded-basalt-md border border-basalt-border p-3 transition-colors hover:bg-basalt-secondary/50"
                   >
                     <div className="min-w-0 space-y-1">
@@ -456,7 +456,7 @@ export default function CapitalOverviewPage() {
               emptyTitle="暂无未来 24 个月到期数据"
               emptyDescription="已成立且处于锁定期的资金单元将自动展示于此"
               onPointClick={(row) =>
-                navigate(`/warehouse?availability=soon&month=${encodeURIComponent(row.monthKey)}`)
+                navigate(`/capital/units?availabilityMonth=${encodeURIComponent(row.monthKey)}`)
               }
               tooltipFooter={(row) => (
                 <div className="flex items-center justify-between gap-4">

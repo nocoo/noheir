@@ -451,7 +451,7 @@ export default function OverviewPage() {
                     </Badge>
                   )}
                   <Link
-                    to="/capital-decisions"
+                    to="/capital/units?preset=attention"
                     className="text-basalt-xs font-medium text-basalt-primary hover:underline"
                   >
                     资金决策 →

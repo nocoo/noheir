@@ -1,3 +1,4 @@
+import { Meter } from "@nocoo/basalt";
 import { Separator } from "@nocoo/basalt/components/separator";
 import { Activity, CalendarClock, Package2, Sparkles } from "@nocoo/basalt/icons";
 import type { SerializedUnit } from "@/components/capital/unit-editor";
@@ -74,7 +75,7 @@ export function UnitTooltip({
           <StatusBadge status={unit.status} className="text-basalt-xs" />
         </div>
         <div className="flex items-baseline justify-between gap-2">
-          <span className="font-mono text-lg font-semibold leading-none text-basalt-foreground tabular-nums">
+          <span className="font-mono text-basalt-xl font-semibold leading-none text-basalt-foreground tabular-nums">
             {formatMoney(unit.amount, unit.currency)}
           </span>
           <CurrencyBadge currency={unit.currency} className="text-basalt-xs" />
@@ -152,12 +153,13 @@ export function UnitTooltip({
           )}
         </div>
         {phase.ratio != null && (
-          <div className="relative h-1 w-full overflow-hidden rounded-full bg-basalt-muted/60">
-            <div
-              className="absolute inset-y-0 left-0 rounded-full"
-              style={{ width: `${phase.ratio * 100}%`, backgroundColor: availabilityColor }}
-            />
-          </div>
+          <Meter
+            hideValue
+            value={phase.ratio * 100}
+            tone={phase.kind === "openWindow" ? "success" : "default"}
+            size="sm"
+            aria-label="解禁进度"
+          />
         )}
       </div>
       {unit.note && (
