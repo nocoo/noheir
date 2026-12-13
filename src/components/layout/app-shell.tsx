@@ -38,6 +38,7 @@ import {
   useRevalidator,
   useRouteError,
 } from "react-router";
+import { DashboardSkeleton } from "@/components/shared/page-skeleton";
 import { ModalClose } from "@/components/shared/ui-primitives";
 import { ALL_NAV_ITEMS, isNavItemActive, NAV_GROUPS } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
@@ -283,14 +284,7 @@ function AppShellInner() {
                 isBusy && "opacity-70",
               )}
             >
-              <Suspense
-                fallback={
-                  <div className="space-y-basalt-layout-lg">
-                    <Skeleton variant="line" className="w-48" />
-                    <Skeleton variant="block" height={320} />
-                  </div>
-                }
-              >
+              <Suspense fallback={<DashboardSkeleton />}>
                 <Outlet />
               </Suspense>
             </div>

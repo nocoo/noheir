@@ -24,6 +24,7 @@ import {
   DialogTitle,
 } from "@nocoo/basalt/components/dialog";
 import { Input } from "@nocoo/basalt/components/input";
+import { SectionRule } from "@nocoo/basalt/components/section-rule";
 import {
   Select,
   SelectContent,
@@ -54,7 +55,7 @@ import { formatMoney } from "@/lib/chart-config";
 import { CHART_TOKENS, chartVar } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 
-export { Field };
+export { Field, SectionRule };
 
 export function InputField({
   label,
@@ -431,6 +432,7 @@ export function FormActions({
       <Button
         type={onSubmit ? "button" : "submit"}
         {...(onSubmit ? { onClick: onSubmit } : {})}
+        loading={Boolean(pending)}
         disabled={pending || disabled}
       >
         {pending ? pendingLabel : submitLabel}
@@ -499,12 +501,12 @@ export function SectionCard({
         )}
       >
         <div className="space-y-0.5">
-          <h3 className="flex items-center gap-2 text-basalt-base font-semibold tracking-tight text-basalt-foreground">
-            {Icon && <Icon className={cn("size-4 text-basalt-primary", iconClassName)} />}
+          <h3 className="flex items-center gap-2 text-basalt-lg font-semibold tracking-tight text-basalt-foreground">
+            {Icon && <Icon className={cn("size-basalt-icon text-basalt-primary", iconClassName)} />}
             {title}
           </h3>
           {description && (
-            <p className="text-basalt-xs text-basalt-muted-foreground">{description}</p>
+            <p className="text-basalt-sm text-basalt-muted-foreground">{description}</p>
           )}
         </div>
         {actions}
@@ -718,7 +720,7 @@ export function StatRow({ items, columns = 4 }: { items: StatCardProps[]; column
               <p
                 data-slot="stat-card-value"
                 className={cn(
-                  "truncate font-display text-basalt-xl leading-tight font-semibold tabular-nums",
+                  "truncate font-display text-basalt-3xl leading-tight font-semibold tabular-nums",
                   valCls,
                 )}
               >
