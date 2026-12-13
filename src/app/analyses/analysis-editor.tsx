@@ -1,8 +1,9 @@
-import { Button, Checkbox, Field, LayerCard } from "@nocoo/basalt";
+import { Button, Checkbox, Field, Label, LayerCard } from "@nocoo/basalt";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { useState } from "react";
 import Markdown from "react-markdown";
 import { FormActions, InputField } from "@/components/shared/ui-primitives";
+import { FinanceDateField } from "@/components/shared/url-filter-bar";
 import {
   type AnalysisDraft,
   buildAnalysisInput,
@@ -15,7 +16,7 @@ import { getLocalDateString } from "@/lib/local-date";
 
 export function ReportMarkdown({ markdown }: { markdown: string }) {
   return (
-    <div className="space-y-3 break-words text-sm leading-relaxed [&_h1]:text-xl [&_h2]:text-lg [&_h3]:font-semibold [&_p]:whitespace-pre-wrap [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-basalt-secondary [&_pre]:p-3 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_a]:text-basalt-primary [&_a]:underline">
+    <div className="space-y-3 break-words text-basalt-md leading-basalt-relaxed text-basalt-foreground [&_h1]:text-basalt-xl [&_h1]:font-semibold [&_h2]:text-basalt-lg [&_h2]:font-semibold [&_h3]:text-basalt-md [&_h3]:font-semibold [&_p]:whitespace-pre-wrap [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-basalt-md [&_pre]:bg-basalt-secondary [&_pre]:p-3 [&_code]:font-mono [&_code]:text-basalt-sm [&_blockquote]:border-l-2 [&_blockquote]:border-basalt-border [&_blockquote]:pl-3 [&_blockquote]:text-basalt-muted-foreground [&_a]:text-basalt-primary [&_a]:underline">
       <Markdown
         skipHtml
         disallowedElements={["img"]}
@@ -84,15 +85,17 @@ export function AnalysisEditor({
 
   return (
     <LayerCard>
-      <LayerCard.Header>{report ? "编辑报告" : "新建报告"}</LayerCard.Header>
+      <LayerCard.Header>
+        <h3 className="text-basalt-lg font-semibold">{report ? "编辑报告" : "新建报告"}</h3>
+      </LayerCard.Header>
       <LayerCard.Body>
-        <form onSubmit={save} className="space-y-3">
+        <form onSubmit={save} className="space-y-4">
           {error && (
             <p role="alert" className="text-basalt-sm text-basalt-destructive">
               {error}
             </p>
           )}
-          <fieldset disabled={busy} className="space-y-3">
+          <fieldset disabled={busy} className="space-y-4">
             <InputField
               id="report-title"
               label="报告标题"
@@ -102,20 +105,19 @@ export function AnalysisEditor({
               maxLength={200}
             />
             <div className="grid gap-3 sm:grid-cols-3">
-              <InputField
+              <FinanceDateField
                 id="report-start"
                 label="期间开始"
-                type="date"
                 required
                 value={draft.periodStart}
                 onChange={(v) => patch("periodStart", v)}
               />
-              <InputField
+              <FinanceDateField
                 id="report-end"
                 label="期间结束"
-                type="date"
                 required
                 value={draft.periodEnd}
+                min={draft.periodStart}
                 onChange={(v) => patch("periodEnd", v)}
               />
               <InputField
@@ -131,12 +133,12 @@ export function AnalysisEditor({
               />
             </div>
             <fieldset className="flex flex-wrap items-center gap-4 text-basalt-sm">
-              <legend className="mb-1 font-medium">涉及币种</legend>
+              <legend className="mb-1.5 font-medium text-basalt-foreground">涉及币种</legend>
               {["CNY", "USD", "HKD"].map((cur) => (
-                <label
+                <Label
                   key={cur}
                   htmlFor={`report-currency-${cur}`}
-                  className="flex items-center gap-2"
+                  className="flex cursor-pointer items-center gap-2 font-normal"
                 >
                   <Checkbox
                     id={`report-currency-${cur}`}
@@ -151,11 +153,11 @@ export function AnalysisEditor({
                     }
                   />
                   {cur}
-                </label>
+                </Label>
               ))}
             </fieldset>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-basalt-sm font-medium">报告内容</span>
+              <span className="text-basalt-sm font-medium text-basalt-foreground">报告内容</span>
               <Button
                 type="button"
                 variant="outline"
@@ -166,7 +168,9 @@ export function AnalysisEditor({
               </Button>
             </div>
             {preview ? (
-              <ReportMarkdown markdown={draft.markdown} />
+              <LayerCard.Well className="p-4">
+                <ReportMarkdown markdown={draft.markdown} />
+              </LayerCard.Well>
             ) : (
               <Field
                 label="Markdown 正文"

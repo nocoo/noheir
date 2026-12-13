@@ -1,7 +1,9 @@
 import { Badge, Button, ConfirmDialog, LayerCard } from "@nocoo/basalt";
+import { DescriptionList } from "@nocoo/basalt/components/description-list";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { useState } from "react";
 import { Link, useLoaderData, useNavigate, useRevalidator } from "react-router";
+import { SectionCard } from "@/components/shared/ui-primitives";
 import { reportRevisionState } from "@/domain/analyses";
 import type { Analysis } from "@/domain/api-contract";
 import { financeApi } from "@/lib/finance-api";
@@ -71,6 +73,7 @@ export default function AnalysisPage() {
           </>
         }
       />
+
       {editing ? (
         <AnalysisEditor
           report={report}
@@ -89,54 +92,60 @@ export default function AnalysisPage() {
         </LayerCard>
       )}
 
-      <LayerCard>
-        <LayerCard.Header>来源与证据</LayerCard.Header>
-        <LayerCard.Body className="space-y-3 text-basalt-sm">
-          <div className="flex flex-wrap gap-2">
-            <Badge tone={status === "current" ? "neutral" : "warning"}>
+      <SectionCard
+        title="来源与证据"
+        description={REVISION_LABELS[status]}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={status === "current" ? "neutral" : "warning"} variant="soft">
               来源修订 {report.dataRevision} · 当前修订 {currentRevision}
             </Badge>
             <Badge variant="outline">报告版本 {report.version}</Badge>
           </div>
-          <p>{REVISION_LABELS[status]}</p>
-          <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-[auto_1fr]">
-            <dt className="text-basalt-muted-foreground">提交身份（服务端记录）</dt>
-            <dd className="break-all">
+        }
+        bodyClassName="space-y-4"
+      >
+        <DescriptionList columns={2}>
+          <DescriptionList.Item term="提交身份（服务端记录）">
+            <span className="break-all">
               {report.createdBy.kind === "human" ? "用户" : `API 密钥 ${report.createdBy.keyId}`}
-            </dd>
-            <dt className="text-basalt-muted-foreground">创建 / 更新</dt>
-            <dd className="tabular-nums">
+            </span>
+          </DescriptionList.Item>
+          <DescriptionList.Item term="创建 / 更新">
+            <span className="tabular-nums">
               {formatLocalDateTime(report.createdAt)} / {formatLocalDateTime(report.updatedAt)}
-            </dd>
-            <dt className="text-basalt-muted-foreground">外部标识</dt>
-            <dd>{report.externalId ?? "未提供"}</dd>
-            <dt className="text-basalt-muted-foreground">描述标签（未经验证）</dt>
-            <dd>
-              {report.author ?? "未提供作者"} · {report.model ?? "未提供模型"}
-            </dd>
-          </dl>
-          <p className="text-basalt-muted-foreground">
-            证据资源 ID
-            已在保存时由服务端核对归属；外部提交还需对应读取权限。这不验证正文结论、作者标签或修订声明，不构成产品操作指令或投资建议。
-          </p>
-          {uniqueEvidence.length ? (
-            <ul className="space-y-2">
-              {uniqueEvidence.map(([key, ev]) => (
-                <li key={key} className="rounded-basalt-md bg-basalt-secondary p-3">
-                  <p>
-                    {ev.resource} · 数据修订 {ev.dataRevision}
-                  </p>
-                  <p className="break-all text-basalt-muted-foreground">
-                    {ev.ids.length ? ev.ids.join(", ") : "未提供记录标识"}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-basalt-muted-foreground">未提供结构化证据。</p>
-          )}
-        </LayerCard.Body>
-      </LayerCard>
+            </span>
+          </DescriptionList.Item>
+          <DescriptionList.Item term="外部标识">
+            <span className="font-mono">{report.externalId ?? "未提供"}</span>
+          </DescriptionList.Item>
+          <DescriptionList.Item term="描述标签（未经验证）">
+            {report.author ?? "未提供作者"} · {report.model ?? "未提供模型"}
+          </DescriptionList.Item>
+        </DescriptionList>
+
+        <p className="text-basalt-xs text-basalt-muted-foreground">
+          证据资源 ID
+          已在保存时由服务端核对归属；外部提交还需对应读取权限。这不验证正文结论、作者标签或修订声明，不构成产品操作指令或投资建议。
+        </p>
+
+        {uniqueEvidence.length ? (
+          <ul className="space-y-2">
+            {uniqueEvidence.map(([key, ev]) => (
+              <li key={key} className="rounded-basalt-md bg-basalt-secondary p-3 text-basalt-sm">
+                <p className="font-medium text-basalt-foreground">
+                  {ev.resource} · 数据修订 {ev.dataRevision}
+                </p>
+                <p className="mt-0.5 break-all font-mono text-basalt-xs text-basalt-muted-foreground">
+                  {ev.ids.length ? ev.ids.join(", ") : "未提供记录标识"}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-basalt-sm text-basalt-muted-foreground">未提供结构化证据。</p>
+        )}
+      </SectionCard>
 
       <ConfirmDialog
         open={deleteSnapshot !== null}
