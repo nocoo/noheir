@@ -177,22 +177,64 @@ export function RouteErrorBoundary() {
 
 export function ShellHydrateFallback() {
   return (
-    <main
-      className="flex min-h-dvh w-full flex-col gap-basalt-layout-lg bg-basalt-background p-basalt-layout-lg"
+    <div
+      role="status"
+      className="flex min-h-dvh w-full bg-basalt-background"
       aria-busy="true"
       aria-label="正在加载财务工作区"
     >
-      <div className="flex items-center justify-between gap-4">
-        <Skeleton variant="line" className="w-40" />
-        <Skeleton variant="line" className="w-28" />
+      <aside className="hidden w-[240px] shrink-0 flex-col justify-between border-r border-basalt-border/70 bg-basalt-background p-4 md:flex">
+        <div className="space-y-6">
+          <div className="flex items-center justify-between px-1">
+            <div className="flex items-center gap-2.5">
+              <Skeleton variant="circle" width={24} height={24} />
+              <Skeleton variant="line" width={72} height={16} />
+            </div>
+            <Skeleton variant="block" width={24} height={24} />
+          </div>
+          {(
+            [
+              ["g-overview", ["i1", "i2", "i3"]],
+              ["g-cashflow", ["i1", "i2"]],
+              ["g-capital", ["i1", "i2", "i3", "i4"]],
+              ["g-system", ["i1", "i2", "i3"]],
+            ] as const
+          ).map(([groupId, items]) => (
+            <div key={groupId} className="space-y-2">
+              <Skeleton variant="line" width={56} height={11} className="ml-2" />
+              <div className="space-y-1.5">
+                {items.map((itemId, i) => (
+                  <div key={itemId} className="flex items-center gap-2.5 px-2 py-1.5">
+                    <Skeleton variant="circle" width={16} height={16} />
+                    <Skeleton variant="line" width={i % 2 === 0 ? 84 : 68} height={14} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="flex items-center gap-2.5 border-t border-basalt-border/60 pt-4">
+          <Skeleton variant="circle" width={32} height={32} />
+          <div className="space-y-1.5">
+            <Skeleton variant="line" width={88} height={13} />
+            <Skeleton variant="line" width={120} height={11} />
+          </div>
+        </div>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 shrink-0 items-center justify-between px-6">
+          <Skeleton variant="line" width={104} height={14} />
+          <div className="flex items-center gap-2">
+            <Skeleton variant="block" width={92} height={30} />
+            <Skeleton variant="circle" width={28} height={28} />
+            <Skeleton variant="circle" width={28} height={28} />
+          </div>
+        </header>
+        <ContentIsland className="mx-basalt-space-lg mb-basalt-space-lg md:mx-basalt-layout-sm md:mb-basalt-layout-sm">
+          <DashboardSkeleton />
+        </ContentIsland>
       </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} variant="block" height={96} />
-        ))}
-      </div>
-      <Skeleton variant="block" height={360} />
-    </main>
+    </div>
   );
 }
 

@@ -3,59 +3,61 @@ import { Skeleton } from "@nocoo/basalt/components/skeleton";
 
 export function DashboardSkeleton() {
   return (
-    <div className="space-y-basalt-layout-lg" aria-busy="true">
-      <div className="space-y-2">
-        <Skeleton variant="line" className="w-40" />
-        <Skeleton variant="line" className="w-64" />
+    <div className="space-y-basalt-layout" aria-busy="true">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-2">
+          <Skeleton variant="block" width={156} height={28} />
+          <Skeleton variant="line" width={260} height={14} />
+        </div>
+        <div className="flex items-center gap-2">
+          <Skeleton variant="block" width={88} height={32} />
+          <Skeleton variant="block" width={88} height={32} />
+        </div>
       </div>
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} variant="block" height={104} />
+          <LayerCard key={i}>
+            <LayerCard.Body className="space-y-3 p-4">
+              <div className="flex items-center gap-2">
+                <Skeleton variant="circle" width={16} height={16} />
+                <Skeleton variant="line" width={72} height={12} />
+              </div>
+              <Skeleton variant="block" width={132} height={28} />
+              <Skeleton variant="line" width={96} height={12} />
+            </LayerCard.Body>
+          </LayerCard>
         ))}
       </div>
+
       <LayerCard>
+        <LayerCard.Header className="flex-col items-start gap-2">
+          <Skeleton variant="line" width={180} height={16} />
+          <Skeleton variant="line" width={280} height={12} />
+        </LayerCard.Header>
         <LayerCard.Body>
-          <Skeleton variant="block" height={340} />
+          <Skeleton variant="block" width="100%" height={280} />
         </LayerCard.Body>
       </LayerCard>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Skeleton variant="block" height={240} />
-        <Skeleton variant="block" height={240} />
-      </div>
-    </div>
-  );
-}
 
-export function WorkspaceSkeleton() {
-  return (
-    <div className="space-y-basalt-layout-lg" aria-busy="true">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <Skeleton variant="line" className="w-44" />
-        <Skeleton variant="block" height={34} className="w-72" />
-      </div>
-      <Skeleton variant="block" height={56} />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-        {[0, 1, 2, 3, 4, 5].map((i) => (
-          <Skeleton key={i} variant="block" height={84} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {[0, 1].map((card) => (
+          <LayerCard key={card}>
+            <LayerCard.Header className="flex-col items-start gap-2">
+              <Skeleton variant="line" width={136} height={16} />
+              <Skeleton variant="line" width={200} height={12} />
+            </LayerCard.Header>
+            <LayerCard.Body className="space-y-3">
+              {[0, 1, 2, 3].map((row) => (
+                <div key={row} className="flex items-center justify-between gap-4">
+                  <Skeleton variant="line" width={120} height={14} />
+                  <Skeleton variant="line" width={76} height={14} />
+                </div>
+              ))}
+            </LayerCard.Body>
+          </LayerCard>
         ))}
       </div>
-    </div>
-  );
-}
-
-export function FormSkeleton() {
-  return (
-    <div className="space-y-basalt-layout-lg" aria-busy="true">
-      <Skeleton variant="line" className="w-40" />
-      {[0, 1].map((i) => (
-        <LayerCard key={i}>
-          <LayerCard.Body className="space-y-4">
-            <Skeleton variant="line" className="w-36" />
-            <Skeleton variant="block" height={40} />
-            <Skeleton variant="block" height={40} />
-          </LayerCard.Body>
-        </LayerCard>
-      ))}
     </div>
   );
 }
