@@ -73,7 +73,7 @@ describe("architectural invariants, actions & single-currency guards", () => {
     ])
       expect(existsSync(p), p).toBe(false);
     const paths = NAV_GROUPS.flatMap((g) => g.items.map((i) => i.href));
-    for (const p of ["/api-keys", "/analyses", "/plan/calendar"]) expect(paths).toContain(p);
+    for (const p of ["/api-keys", "/analyses", "/plan"]) expect(paths).toContain(p);
     expect(readFileSync("src/routes.tsx", "utf8")).not.toMatch(/ai-insight|ai-settings|mcp-tokens/);
     expect(readFileSync("scripts/demo-catalog.ts", "utf8")).not.toMatch(
       /mcp_clients|mcp_tokens|ai_config/,

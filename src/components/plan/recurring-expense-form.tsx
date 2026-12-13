@@ -5,6 +5,8 @@ import { toast } from "@nocoo/basalt/components/toast";
 import * as React from "react";
 import { createRecurringExpense, updateRecurringExpense } from "@/app/actions";
 import { FormActions, InputField, SelectField } from "@/components/shared/ui-primitives";
+import { FinanceDateField } from "@/components/shared/url-filter-bar";
+import { getLocalDateString } from "@/lib/local-date";
 import { RECURRENCE_FREQUENCIES, type RecurrenceFrequency } from "@/lib/recurring-expense";
 
 export interface RecurringExpenseFormInitial {
@@ -12,6 +14,7 @@ export interface RecurringExpenseFormInitial {
   id?: string;
   name?: string;
   amount?: number;
+  currency?: string;
   categoryId?: string | null;
   account?: string | null;
   frequency?: RecurrenceFrequency;
@@ -31,6 +34,7 @@ const FREQ_META: Record<RecurrenceFrequency, { label: string; unit: string }> = 
   yearly: { label: "每年", unit: "年" },
 };
 const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+const CURRENCIES = ["CNY", "USD", "HKD"] as const;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const parseIntInRange = (raw: string, min: number, max: number) => {
   if (!raw.trim()) return null;
@@ -41,11 +45,13 @@ const parseIntInRange = (raw: string, min: number, max: number) => {
 export function RecurringExpenseForm({
   initial,
   categories,
+  knownAccounts = [],
   onSuccess,
   onCancel,
 }: {
   initial?: RecurringExpenseFormInitial;
   categories: { id: string; name: string }[];
+  knownAccounts?: string[];
   onSuccess?: (result: { id?: string }) => void;
   onCancel?: () => void;
 }) {
@@ -53,9 +59,10 @@ export function RecurringExpenseForm({
   const [form, setForm] = React.useState({
     name: initial?.name ?? "",
     amountText: initial?.amount != null ? initial.amount.toString() : "",
+    currency: initial?.currency ?? "CNY",
     categoryId: initial?.categoryId ?? "",
     account: initial?.account ?? "",
-    startDate: initial?.startDate ?? "",
+    startDate: initial?.startDate ?? getLocalDateString(),
     endDate: initial?.endDate ?? "",
     note: initial?.note ?? "",
     frequency: (initial?.frequency ?? "monthly") as RecurrenceFrequency,
@@ -70,6 +77,15 @@ export function RecurringExpenseForm({
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
 
+  const accountOptions = React.useMemo(() => {
+    const uniq = new Set(knownAccounts);
+    if (form.account && !uniq.has(form.account)) uniq.add(form.account);
+    return [...uniq].sort((a, b) => a.localeCompare(b, "zh-CN"));
+  }, [knownAccounts, form.account]);
+  const [customAccount, setCustomAccount] = React.useState(
+    Boolean(initial?.account && !knownAccounts.includes(initial.account)),
+  );
+
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const next: Record<string, string> = {};
@@ -78,7 +94,7 @@ export function RecurringExpenseForm({
     const amt = Number(form.amountText);
     const amount = form.amountText.trim() && Number.isFinite(amt) && amt > 0 ? amt : null;
     if (amount == null) next.amount = "请填写有效金额";
-    if (!ISO_DATE_RE.test(form.startDate)) next.startDate = "请填写开始日期";
+    if (!ISO_DATE_RE.test(form.startDate)) next.startDate = "请选择开始日期";
     if (form.endDate) {
       if (!ISO_DATE_RE.test(form.endDate)) next.endDate = "结束日期格式无效";
       else if (ISO_DATE_RE.test(form.startDate) && form.endDate < form.startDate)
@@ -99,6 +115,7 @@ export function RecurringExpenseForm({
       const payload: Record<string, unknown> = {
         name: form.name.trim(),
         amount,
+        currency: form.currency,
         frequency: form.frequency,
         interval: form.interval,
         startDate: form.startDate,
@@ -143,22 +160,31 @@ export function RecurringExpenseForm({
           value={form.name}
           disabled={isPending}
           onChange={(v) => set("name", v)}
-          placeholder="例如：Netflix"
+          placeholder="例如：Netflix、房租"
           autoFocus
         />
-        <InputField
-          id="rx-amount"
-          label="金额 (元)"
-          error={errors.amount ?? null}
-          type="number"
-          min={0.01}
-          step={0.01}
-          inputMode="decimal"
-          value={form.amountText}
-          disabled={isPending}
-          onChange={(v) => set("amountText", v)}
-          placeholder="0.00"
-        />
+        <div className="grid grid-cols-[1fr_92px] gap-2">
+          <InputField
+            id="rx-amount"
+            label="金额 (元)"
+            error={errors.amount ?? null}
+            type="number"
+            min={0.01}
+            step={0.01}
+            inputMode="decimal"
+            value={form.amountText}
+            disabled={isPending}
+            onChange={(v) => set("amountText", v)}
+            placeholder="0.00"
+          />
+          <SelectField
+            label="币种"
+            value={form.currency}
+            disabled={isPending}
+            options={CURRENCIES.map((c) => ({ value: c, label: c }))}
+            onChange={(v) => set("currency", v)}
+          />
+        </div>
         <SelectField
           label="分类"
           value={form.categoryId || "uncategorized"}
@@ -167,15 +193,36 @@ export function RecurringExpenseForm({
           options={categories.map((c) => ({ value: c.id, label: c.name }))}
           onChange={(v) => set("categoryId", v === "uncategorized" ? "" : v)}
         />
-        <InputField
-          id="rx-account"
-          label="账户"
-          maxLength={100}
-          value={form.account}
-          disabled={isPending}
-          onChange={(v) => set("account", v)}
-          placeholder="可选"
-        />
+        {accountOptions.length > 0 && !customAccount ? (
+          <SelectField
+            label="扣款账户"
+            value={form.account || "__none__"}
+            disabled={isPending}
+            allOption={{ value: "__none__", label: "不指定账户" }}
+            options={[
+              ...accountOptions.map((a) => ({ value: a, label: a })),
+              { value: "__custom__", label: "自定义输入..." },
+            ]}
+            onChange={(v) => {
+              if (v === "__custom__") {
+                setCustomAccount(true);
+                set("account", "");
+              } else {
+                set("account", v === "__none__" ? "" : v);
+              }
+            }}
+          />
+        ) : (
+          <InputField
+            id="rx-account"
+            label="扣款账户"
+            maxLength={100}
+            value={form.account}
+            disabled={isPending}
+            onChange={(v) => set("account", v)}
+            placeholder="可选，输入账户名称"
+          />
+        )}
       </div>
 
       <div className="space-y-3">
@@ -259,42 +306,40 @@ export function RecurringExpenseForm({
           )}
         </div>
         {form.frequency === "weekly" && (
-          <div className="space-y-1.5">
+          <Field label="周几" error={errors.weekday ?? null}>
             <SegmentControl
-              legend="周几"
+              aria-label="选择周几"
               value={form.weekday != null ? String(form.weekday) : ""}
               disabled={isPending}
               options={WEEKDAYS.map((label, w) => ({ value: String(w), label }))}
               onValueChange={(v) => set("weekday", Number(v))}
             />
-            {errors.weekday && (
-              <p role="alert" className="text-basalt-xs text-basalt-destructive">
-                {errors.weekday}
-              </p>
-            )}
-          </div>
+          </Field>
         )}
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {(
-          [
-            ["startDate", "开始日期", "rx-start"],
-            ["endDate", "结束日期", "rx-end"],
-          ] as const
-        ).map(([k, label, id]) => (
-          <InputField
-            key={k}
-            id={id}
-            label={label}
-            type="date"
-            error={errors[k] ?? null}
-            value={form[k]}
-            disabled={isPending}
-            onChange={(v) => set(k, v)}
-          />
-        ))}
+        <FinanceDateField
+          id="rx-start"
+          label="开始日期"
+          required
+          error={errors.startDate ?? null}
+          value={form.startDate}
+          disabled={isPending}
+          onChange={(v) => set("startDate", v)}
+        />
+        <FinanceDateField
+          id="rx-end"
+          label="结束日期"
+          hint="留空表示长期有效"
+          error={errors.endDate ?? null}
+          value={form.endDate}
+          min={form.startDate}
+          disabled={isPending}
+          onChange={(v) => set("endDate", v)}
+        />
       </div>
+
       <Field label="备注" htmlFor="rx-note">
         <Textarea
           id="rx-note"

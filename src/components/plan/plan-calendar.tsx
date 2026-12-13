@@ -1,4 +1,4 @@
-import { Button, ConfirmDialog, LayerCard } from "@nocoo/basalt";
+import { Button, ConfirmDialog } from "@nocoo/basalt";
 import { Badge, type BadgeTone, type BadgeVariant } from "@nocoo/basalt/components/badge";
 import {
   Dialog,
@@ -14,9 +14,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@nocoo/basalt/components/dropdown-menu";
-import { Empty } from "@nocoo/basalt/components/empty";
 import { toast } from "@nocoo/basalt/components/toast";
-import { MoreHorizontal } from "@nocoo/basalt/icons";
+import { Calendar, CalendarClock, MoreHorizontal, Wallet } from "@nocoo/basalt/icons";
 import * as React from "react";
 import {
   deleteRecurringExpense,
@@ -24,13 +23,15 @@ import {
   pauseRecurringExpense,
   resumeRecurringExpense,
 } from "@/app/actions";
+import { type DataTableColumn, FinanceDataTable } from "@/components/shared/finance-table";
+import { type KpiItem, KpiStrip } from "@/components/shared/kpi-strip";
 import { chartTokenColor } from "@/components/shared/ui-primitives";
+import { formatCompactMoney, formatMoney } from "@/lib/chart-config";
 import { CHART_TOKENS } from "@/lib/palette";
 import {
   computeOccurrences,
   deriveDisplayStatus,
   describeFrequency,
-  formatAmountCompact,
   formatAmountYuan,
   formatIso,
   fromDayNumber,
@@ -92,34 +93,43 @@ export function PlanSummaryCards({
   viewMonth: string;
   todayIso: string;
 }) {
-  const items = React.useMemo(() => {
+  const kpis = React.useMemo<KpiItem[]>(() => {
+    const { year, month } = parseIso(viewMonth);
     const cny = rules.filter((r) => r.currency === "CNY");
+    const nonCnyActive = rules.filter(
+      (r) => r.currency !== "CNY" && deriveDisplayStatus(r, todayIso) === "active",
+    ).length;
+    const activeCount = rules.filter((r) => deriveDisplayStatus(r, todayIso) === "active").length;
+    const monthCents = sumMonth(cny, viewMonth);
+    const next30Cents = sumNextDays(cny, todayIso, 30);
+    const next365Cents = sumNextDays(cny, todayIso, 365);
+
     return [
-      { key: "month", label: "当月", amount: sumMonth(cny, viewMonth) },
-      { key: "next30", label: "自今日起 30 天", amount: sumNextDays(cny, todayIso, 30) },
-      { key: "next365", label: "自今日起 12 个月", amount: sumNextDays(cny, todayIso, 365) },
+      {
+        title: `${year}年${month}月预计`,
+        value: formatAmountYuan(monthCents),
+        icon: Calendar,
+        variant: "expense",
+        subtitle: nonCnyActive > 0 ? `CNY 口径（另含 ${nonCnyActive} 条外币规则）` : "CNY 口径",
+      },
+      {
+        title: "未来 30 天预计",
+        value: formatAmountYuan(next30Cents),
+        icon: CalendarClock,
+        variant: "warning",
+        subtitle: `自 ${todayIso} 起 30 日内`,
+      },
+      {
+        title: "未来 12 个月预计",
+        value: formatAmountYuan(next365Cents),
+        icon: Wallet,
+        variant: "primary",
+        subtitle: `进行中 ${activeCount} / 共 ${rules.length} 条规则`,
+      },
     ];
   }, [rules, viewMonth, todayIso]);
 
-  return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3" role="group" aria-label="周期支出汇总">
-      {items.map((item) => (
-        <LayerCard key={item.key} data-summary-key={item.key}>
-          <LayerCard.Body className="min-h-0 flex-1">
-            <p className="text-basalt-sm text-basalt-muted-foreground">{item.label}</p>
-            {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: screen-reader label with unit */}
-            <p
-              className="mt-1 text-2xl font-semibold tabular-nums"
-              data-amount-cents={item.amount}
-              aria-label={`${item.label} ${formatAmountYuan(item.amount)}`}
-            >
-              {formatAmountYuan(item.amount)}
-            </p>
-          </LayerCard.Body>
-        </LayerCard>
-      ))}
-    </div>
-  );
+  return <KpiStrip items={kpis} columns={3} />;
 }
 
 export function PlanCalendar({
@@ -154,10 +164,9 @@ export function PlanCalendar({
 
   return (
     <div className="w-full select-none" data-view-month={viewMonth}>
-      <h2 className="mb-3 text-lg font-semibold">{heading}</h2>
       <div
         role="row"
-        className="grid grid-cols-7 border-b border-basalt-border pb-2 text-center text-basalt-xs text-basalt-muted-foreground"
+        className="grid grid-cols-7 border-b border-basalt-border pb-2 text-center text-basalt-xs font-medium text-basalt-muted-foreground"
       >
         {WEEKDAY_HEADERS.map((label) => (
           <div key={label} role="columnheader" aria-label={`星期${label}`}>
@@ -165,7 +174,11 @@ export function PlanCalendar({
           </div>
         ))}
       </div>
-      <div role="grid" aria-label={heading} className="grid grid-cols-7">
+      <div
+        role="grid"
+        aria-label={heading}
+        className="grid grid-cols-7 border-l border-basalt-border"
+      >
         {cells.map((cell) => {
           const occs = occurrenceMap.get(cell.iso) ?? [];
           const isToday = todayIso != null && cell.iso === todayIso;
@@ -189,7 +202,7 @@ export function PlanCalendar({
                 }
               }}
               className={cn(
-                "relative flex min-h-[7rem] cursor-pointer flex-col gap-1 border-b border-r border-basalt-border p-1.5 text-left outline-none transition-colors focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-basalt-ring",
+                "relative flex min-h-[6.5rem] cursor-pointer flex-col gap-1 border-r border-b border-basalt-border p-1.5 text-left outline-none transition-colors focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-basalt-ring",
                 cell.inMonth
                   ? "bg-basalt-background hover:bg-basalt-accent/30"
                   : "bg-basalt-muted/30 text-basalt-muted-foreground hover:bg-basalt-muted/50",
@@ -198,7 +211,7 @@ export function PlanCalendar({
             >
               <span
                 className={cn(
-                  "inline-flex w-fit items-center gap-1 rounded-full px-1.5 text-basalt-xs font-medium",
+                  "inline-flex w-fit items-center gap-1 rounded-full px-1.5 text-basalt-xs font-medium tabular-nums",
                   isToday && "bg-basalt-primary text-basalt-primary-foreground",
                 )}
               >
@@ -210,6 +223,7 @@ export function PlanCalendar({
                     const colorToken = rule.categoryId
                       ? categoryMap.get(rule.categoryId)?.colorToken
                       : undefined;
+                    const compactAmt = formatCompactMoney(rule.amountCents / 100, rule.currency);
                     return (
                       <button
                         key={`${cell.iso}-${rule.id}`}
@@ -224,17 +238,17 @@ export function PlanCalendar({
                           if (onOpenRule) onOpenRule(rule.id);
                           else onSelectDay?.(cell.iso);
                         }}
-                        title={`${rule.name} · ${formatAmountCompact(rule.amountCents)}`}
-                        aria-label={`${rule.name} ${formatAmountCompact(rule.amountCents)}`}
+                        title={`${rule.name} · ${formatMoney(rule.amountCents / 100, rule.currency)}`}
+                        aria-label={`${rule.name} ${compactAmt}`}
                         style={{ borderLeftColor: chartTokenColor(colorToken) }}
                         className={cn(
-                          "flex w-full items-center justify-between gap-1 rounded-sm border-l-[3px] bg-basalt-muted/70 px-1.5 py-0.5 text-basalt-sm font-medium leading-tight text-basalt-foreground outline-none transition-colors hover:bg-basalt-muted focus-visible:ring-2 focus-visible:ring-basalt-ring",
+                          "flex w-full items-center justify-between gap-1 rounded-basalt-sm border-l-[3px] bg-basalt-muted/70 px-1.5 py-0.5 text-basalt-xs leading-tight font-medium text-basalt-foreground outline-none transition-colors hover:bg-basalt-muted focus-visible:ring-2 focus-visible:ring-basalt-ring",
                           !cell.inMonth && "opacity-60",
                         )}
                       >
                         <span className="min-w-0 flex-1 truncate text-left">{rule.name}</span>
-                        <span className="shrink-0 tabular-nums">
-                          {formatAmountCompact(rule.amountCents)}
+                        <span className="shrink-0 whitespace-nowrap tabular-nums">
+                          {compactAmt}
                         </span>
                       </button>
                     );
@@ -247,7 +261,7 @@ export function PlanCalendar({
                         onSelectDay?.(cell.iso);
                       }}
                       data-testid={`overflow-${cell.iso}`}
-                      className="rounded-sm px-1.5 py-0.5 text-left text-basalt-sm font-medium text-basalt-muted-foreground outline-none hover:bg-basalt-accent"
+                      className="rounded-basalt-sm px-1.5 py-0.5 text-left text-basalt-xs font-medium text-basalt-muted-foreground outline-none hover:bg-basalt-accent"
                       aria-label={`查看 ${cell.iso} 全部 ${occs.length} 项周期支出`}
                     >
                       +{overflow}
@@ -280,6 +294,7 @@ export function DayDetailPopover({
 }) {
   const rules = isoDate ? (occurrencesByDay.get(isoDate) ?? []) : [];
   const totalCents = rules.reduce((acc, r) => acc + (r.currency === "CNY" ? r.amountCents : 0), 0);
+  const hasNonCny = rules.some((r) => r.currency !== "CNY");
   return (
     <Dialog open={open && isoDate !== null} onOpenChange={(next) => !next && onClose()}>
       <DialogContent size="lg" className="max-w-md p-0 sm:p-0">
@@ -290,17 +305,13 @@ export function DayDetailPopover({
           <DialogDescription data-testid="day-detail-description">
             {rules.length === 0
               ? "当天无周期支出"
-              : `共 ${rules.length} 项 · CNY ${formatAmountYuan(totalCents)}`}
+              : `共 ${rules.length} 项 · CNY ${formatAmountYuan(totalCents)}${hasNonCny ? " + 外币" : ""}`}
           </DialogDescription>
         </DialogHeader>
         {rules.length > 0 && (
           <ul className="max-h-[60vh] divide-y divide-basalt-border overflow-y-auto">
             {rules.map((rule) => {
               const cat = rule.categoryId ? categoryMap.get(rule.categoryId) : undefined;
-              const amount =
-                rule.currency === "CNY"
-                  ? formatAmountYuan(rule.amountCents)
-                  : `${rule.currency} ${(rule.amountCents / 100).toLocaleString("zh-CN")}`;
               return (
                 <li key={rule.id} data-rule-id={rule.id} className="flex items-center gap-3 p-4">
                   <span
@@ -316,7 +327,9 @@ export function DayDetailPopover({
                       {cat ? ` · ${cat.name}` : ""}
                     </p>
                   </div>
-                  <p className="shrink-0 text-basalt-sm font-semibold tabular-nums">{amount}</p>
+                  <p className="shrink-0 text-basalt-sm font-semibold tabular-nums">
+                    {formatMoney(rule.amountCents / 100, rule.currency)}
+                  </p>
                   {onOpenRule && (
                     <Button
                       type="button"
@@ -324,7 +337,7 @@ export function DayDetailPopover({
                       size="sm"
                       onClick={() => onOpenRule(rule.id)}
                     >
-                      查看
+                      编辑
                     </Button>
                   )}
                 </li>
@@ -383,17 +396,6 @@ export function RuleList({
     kind: "delete" | "end";
   } | null>(null);
 
-  if (rules.length === 0) {
-    return (
-      <div
-        data-testid="rule-list-empty"
-        className="rounded-basalt-lg border border-dashed border-basalt-border p-6"
-      >
-        <Empty size="sm" title="还没有周期支出" description="先创建一条周期支出规则吧" />
-      </div>
-    );
-  }
-
   const runAction = async (rule: RecurrenceRule, kind: keyof typeof ACTION_CONFIG) => {
     setPendingId(rule.id);
     try {
@@ -408,110 +410,153 @@ export function RuleList({
     }
   };
 
+  const columns: DataTableColumn<RecurrenceRule>[] = [
+    {
+      id: "name",
+      header: "规则名称",
+      sortValue: (rule) => rule.name,
+      accessor: (rule) => {
+        const cat = rule.categoryId ? categoryMap.get(rule.categoryId) : undefined;
+        return (
+          <div className="flex items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="size-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: chartTokenColor(cat?.colorToken) }}
+            />
+            <div className="min-w-0">
+              <p className="truncate font-medium text-basalt-foreground">{rule.name}</p>
+              {cat && <p className="text-basalt-xs text-basalt-muted-foreground">{cat.name}</p>}
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      id: "status",
+      header: "状态",
+      sortValue: (rule) => deriveDisplayStatus(rule, todayIso),
+      accessor: (rule) => {
+        const status = deriveDisplayStatus(rule, todayIso);
+        const meta = STATUS_META[status];
+        const suffix =
+          status === "ended" && rule.endedAt
+            ? ` · ${rule.endedAt.slice(0, 10)}`
+            : status === "expired" && rule.endDate
+              ? ` · ${rule.endDate.slice(0, 10)}`
+              : "";
+        return (
+          <Badge
+            {...(meta.tone ? { tone: meta.tone } : {})}
+            {...(meta.variant ? { variant: meta.variant } : {})}
+            data-testid={`status-${rule.id}`}
+          >
+            {meta.label}
+            {suffix}
+          </Badge>
+        );
+      },
+    },
+    {
+      id: "frequency",
+      header: "周期频率",
+      sortValue: (rule) => rule.frequency,
+      accessor: (rule) => (
+        <span className="text-basalt-muted-foreground">{describeFrequency(rule)}</span>
+      ),
+    },
+    {
+      id: "account",
+      header: "账户",
+      sortValue: (rule) => rule.account ?? "",
+      accessor: (rule) => (
+        <span className="text-basalt-muted-foreground">{rule.account || "—"}</span>
+      ),
+    },
+    {
+      id: "amount",
+      header: "金额",
+      textAlign: "end",
+      sortValue: (rule) => rule.amountCents,
+      accessor: (rule) => (
+        <span className="font-semibold tabular-nums">
+          {formatMoney(rule.amountCents / 100, rule.currency)}
+        </span>
+      ),
+    },
+    {
+      id: "actions",
+      header: "操作",
+      textAlign: "end",
+      sortable: false,
+      width: 64,
+      accessor: (rule) => {
+        const status = deriveDisplayStatus(rule, todayIso);
+        const isPending = pendingId === rule.id;
+        return (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={isPending}
+                aria-label={`${rule.name} 操作菜单`}
+              >
+                <MoreHorizontal className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {MENU_BY_STATUS[status].map((item, idx) =>
+                item === "edit" ? (
+                  <DropdownMenuItem
+                    key="edit"
+                    onSelect={() => onEditRule?.(rule.id)}
+                    disabled={!onEditRule}
+                  >
+                    编辑
+                  </DropdownMenuItem>
+                ) : item === "delete" ? (
+                  <React.Fragment key="delete-wrap">
+                    {idx > 0 && <DropdownMenuSeparator />}
+                    <DropdownMenuItem
+                      className="text-basalt-destructive focus:text-basalt-destructive"
+                      onSelect={() => setConfirmTarget({ rule, kind: "delete" })}
+                    >
+                      删除
+                    </DropdownMenuItem>
+                  </React.Fragment>
+                ) : item === "end" ? (
+                  <DropdownMenuItem
+                    key="end"
+                    onSelect={() => setConfirmTarget({ rule, kind: "end" })}
+                  >
+                    {ACTION_CONFIG.end.label}
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem key={item} onSelect={() => void runAction(rule, item)}>
+                    {ACTION_CONFIG[item].label}
+                  </DropdownMenuItem>
+                ),
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        );
+      },
+    },
+  ];
+
   return (
     <>
-      <ul
-        aria-label="周期支出"
-        className="divide-y divide-basalt-border rounded-basalt-lg border border-basalt-border"
-      >
-        {rules.map((rule) => {
-          const status = deriveDisplayStatus(rule, todayIso);
-          const meta = STATUS_META[status];
-          const suffix =
-            status === "ended" && rule.endedAt
-              ? ` · ${rule.endedAt.slice(0, 10)}`
-              : status === "expired" && rule.endDate
-                ? ` · ${rule.endDate.slice(0, 10)}`
-                : "";
-          const cat = rule.categoryId ? categoryMap.get(rule.categoryId) : undefined;
-          const isPending = pendingId === rule.id;
-          return (
-            <li
-              key={rule.id}
-              data-rule-id={rule.id}
-              data-status={status}
-              className={cn(
-                "flex items-center gap-3 p-4 transition-colors hover:bg-basalt-secondary/40",
-                isPending && "opacity-50",
-              )}
-            >
-              <span
-                aria-hidden="true"
-                data-testid={`rule-color-${rule.id}`}
-                className="size-3 shrink-0 rounded-full"
-                style={{ backgroundColor: chartTokenColor(cat?.colorToken) }}
-              />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <p className="truncate text-basalt-sm font-medium">{rule.name}</p>
-                  <Badge
-                    {...(meta.tone ? { tone: meta.tone } : {})}
-                    {...(meta.variant ? { variant: meta.variant } : {})}
-                    data-testid={`status-${rule.id}`}
-                  >
-                    {meta.label}
-                    {suffix}
-                  </Badge>
-                </div>
-                <p className="truncate text-basalt-xs text-basalt-muted-foreground">
-                  {describeFrequency(rule)}
-                  {cat ? ` · ${cat.name}` : ""}
-                </p>
-              </div>
-              <p className="shrink-0 text-basalt-sm font-semibold tabular-nums">
-                {formatAmountYuan(rule.amountCents)}
-              </p>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    disabled={isPending}
-                    aria-label={`${rule.name} 操作菜单`}
-                  >
-                    <MoreHorizontal className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {MENU_BY_STATUS[status].map((item, idx) =>
-                    item === "edit" ? (
-                      <DropdownMenuItem
-                        key="edit"
-                        onSelect={() => onEditRule?.(rule.id)}
-                        disabled={!onEditRule}
-                      >
-                        编辑
-                      </DropdownMenuItem>
-                    ) : item === "delete" ? (
-                      <React.Fragment key="delete-wrap">
-                        {idx > 0 && <DropdownMenuSeparator />}
-                        <DropdownMenuItem
-                          className="text-basalt-destructive focus:text-basalt-destructive"
-                          onSelect={() => setConfirmTarget({ rule, kind: "delete" })}
-                        >
-                          删除
-                        </DropdownMenuItem>
-                      </React.Fragment>
-                    ) : item === "end" ? (
-                      <DropdownMenuItem
-                        key="end"
-                        onSelect={() => setConfirmTarget({ rule, kind: "end" })}
-                      >
-                        {ACTION_CONFIG.end.label}
-                      </DropdownMenuItem>
-                    ) : (
-                      <DropdownMenuItem key={item} onSelect={() => void runAction(rule, item)}>
-                        {ACTION_CONFIG[item].label}
-                      </DropdownMenuItem>
-                    ),
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </li>
-          );
-        })}
-      </ul>
+      <FinanceDataTable
+        aria-label="周期支出规则列表"
+        data={rules}
+        columns={columns}
+        getRowId={(r) => r.id}
+        pageSize={20}
+        emptyTitle="还没有周期支出"
+        emptyDescription="点击右上角「新建周期支出」添加第一条计划规则"
+      />
 
       <ConfirmDialog
         open={confirmTarget !== null}

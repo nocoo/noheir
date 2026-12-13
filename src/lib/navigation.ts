@@ -80,10 +80,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: "资金计划",
     defaultOpen: true,
-    items: [
-      { href: "/plan/calendar", label: "日历", icon: CalendarClock },
-      { href: "/plan/categories", label: "分类", icon: Tags },
-    ],
+    items: [{ href: "/plan", label: "资金计划", icon: CalendarClock }],
   },
   {
     label: "系统",

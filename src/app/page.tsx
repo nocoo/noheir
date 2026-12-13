@@ -514,7 +514,7 @@ export default function OverviewPage() {
                     </Badge>
                   )}
                   <Link
-                    to="/plan/calendar"
+                    to="/plan"
                     className="text-basalt-xs font-medium text-basalt-primary hover:underline"
                   >
                     资金计划 →
