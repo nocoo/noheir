@@ -26,7 +26,7 @@ import {
   classifyDecisions,
 } from "@/domain/assets/capital-decisions";
 import { toUnitDisplayInfo } from "@/lib/capital-mappers";
-import { formatCurrencyFull } from "@/lib/chart-config";
+import { formatMoney } from "@/lib/chart-config";
 import { CAPITAL_TABLE_COLUMNS } from "@/lib/table-columns";
 import { workerDbClient } from "@/lib/worker-db-client";
 
@@ -140,28 +140,28 @@ export default function CapitalDecisionsPage() {
           {
             title: "需决策项目",
             value: String(stats.totalDecisions),
-            subtitle: `涉及 ${formatCurrencyFull(stats.totalAmount)}`,
+            subtitle: `涉及 CNY ${formatMoney(stats.totalAmount, "CNY")}`,
             icon: Lightbulb,
             variant: "primary",
           },
           {
             title: "紧急",
             value: String(stats.urgentCount),
-            subtitle: formatCurrencyFull(stats.urgentAmount),
+            subtitle: `CNY ${formatMoney(stats.urgentAmount, "CNY")}`,
             icon: AlertTriangle,
             variant: "expense",
           },
           {
             title: "即将到期",
             value: String(stats.soonCount),
-            subtitle: formatCurrencyFull(stats.soonAmount),
+            subtitle: `CNY ${formatMoney(stats.soonAmount, "CNY")}`,
             icon: Clock,
             variant: "warning",
           },
           {
             title: "正常",
             value: String(stats.normalCount),
-            subtitle: formatCurrencyFull(stats.normalAmount),
+            subtitle: `CNY ${formatMoney(stats.normalAmount, "CNY")}`,
             icon: CheckCircle,
             variant: "income",
           },
@@ -207,8 +207,8 @@ export default function CapitalDecisionsPage() {
                     <TableCell>
                       <StrategyBadge strategy={d.strategy} />
                     </TableCell>
-                    <TableCell className="font-medium tabular-nums">
-                      {formatCurrencyFull(d.amount)}{" "}
+                    <TableCell className="text-right font-medium tabular-nums">
+                      {formatMoney(d.amount, d.currency)}{" "}
                       <CurrencyBadge currency={d.currency} className="ml-1 text-basalt-xs" />
                     </TableCell>
                     <TableCell className="tabular-nums">

@@ -37,7 +37,7 @@ import {
 import { PageTitle } from "@/components/shared/ui-primitives";
 import { sumCurrency } from "@/domain/currency-summary";
 import { STRATEGIES, TACTICS, UNIT_STATUSES } from "@/lib/capital-enums";
-import { formatCurrencyFull } from "@/lib/chart-config";
+import { formatCurrencyFull, formatMoney } from "@/lib/chart-config";
 import {
   getAvailabilityToken,
   getProductCategoryToken,
@@ -485,7 +485,7 @@ export default function WarehousePage() {
                       </div>
                       <div className="relative min-h-0 flex-1 space-y-0.5 p-2 pl-3">
                         <p className="text-basalt-xs font-bold text-basalt-foreground tabular-nums">
-                          {formatCurrencyFull(unit.amount)}
+                          {formatMoney(unit.amount, unit.currency)}
                         </p>
                         <p className="truncate text-basalt-xs text-basalt-muted-foreground">
                           {filters.groupBy === "tactics" ? unit.strategy : unit.tactics}

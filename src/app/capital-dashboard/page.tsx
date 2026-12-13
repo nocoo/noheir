@@ -16,7 +16,7 @@ import {
 } from "@/domain/assets/capital-dashboard";
 import { CURRENCIES, STRATEGIES, TACTICS, UNIT_STATUSES } from "@/lib/capital-enums";
 import { toUnitDisplayInfo } from "@/lib/capital-mappers";
-import { formatCurrencyFull } from "@/lib/chart-config";
+import { formatCurrencyFull, formatMoney } from "@/lib/chart-config";
 import { CHART_COLORS, chart } from "@/lib/palette";
 import { workerDbClient } from "@/lib/worker-db-client";
 
@@ -125,6 +125,7 @@ export default function CapitalDashboardPage() {
           {
             title: "CNY 总资产",
             value: formatCurrencyFull(totalAll),
+            subtitle: "仅统计已成立单元",
             icon: BarChart3,
             variant: "primary",
           },
@@ -158,11 +159,7 @@ export default function CapitalDashboardPage() {
                   {currency}
                 </span>
                 <span className="font-display text-basalt-base font-semibold text-basalt-foreground tabular-nums">
-                  {currency}{" "}
-                  {amount.toLocaleString("zh-CN", {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}
+                  {formatMoney(amount, currency)}
                 </span>
               </LayerCard.Body>
             </LayerCard>

@@ -13,7 +13,7 @@ import {
 } from "@/components/shared/colored-badge";
 import { SectionTitle } from "@/components/shared/ui-primitives";
 import type { DomainProduct } from "@/domain/types";
-import { formatCurrencyFull, formatDate } from "@/lib/chart-config";
+import { formatDate, formatMoney } from "@/lib/chart-config";
 import {
   getAvailabilityToken,
   getStatusToken,
@@ -75,7 +75,7 @@ export function UnitTooltip({
         </div>
         <div className="flex items-baseline justify-between gap-2">
           <span className="font-mono text-lg font-semibold leading-none text-basalt-foreground tabular-nums">
-            {formatCurrencyFull(unit.amount)}
+            {formatMoney(unit.amount, unit.currency)}
           </span>
           <CurrencyBadge currency={unit.currency} className="text-basalt-xs" />
         </div>

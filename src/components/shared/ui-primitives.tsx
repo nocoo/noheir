@@ -50,7 +50,7 @@ import {
   useTransition,
 } from "react";
 import { ResponsiveContainer, Tooltip } from "recharts";
-import { formatCurrencyFull } from "@/lib/chart-config";
+import { formatMoney } from "@/lib/chart-config";
 import { CHART_TOKENS } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 
@@ -141,10 +141,12 @@ export function CurrencyTooltip({
   dot,
   colored,
   labelPrefix,
+  currency = "CNY",
 }: {
   dot?: boolean;
   colored?: boolean;
   labelPrefix?: string;
+  currency?: string;
 } = {}) {
   return (
     <Tooltip
@@ -166,7 +168,7 @@ export function CurrencyTooltip({
                   />
                 )}
                 {labelPrefix ?? String(entry.name ?? "")}:{" "}
-                {formatCurrencyFull(Number(entry.value ?? 0))}
+                {formatMoney(Number(entry.value ?? 0), currency)}
               </p>
             ))}
           </ChartTip>

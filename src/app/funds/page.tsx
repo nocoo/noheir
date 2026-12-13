@@ -29,7 +29,7 @@ import {
 } from "@/components/shared/ui-primitives";
 import { sumCurrency } from "@/domain/currency-summary";
 import { STRATEGIES, TACTICS, UNIT_STATUSES } from "@/lib/capital-enums";
-import { formatCurrencyFull } from "@/lib/chart-config";
+import { formatCurrencyFull, formatMoney } from "@/lib/chart-config";
 import { CAPITAL_TABLE_COLUMNS } from "@/lib/table-columns";
 import { loadUnitsAndProducts } from "../loader-helpers";
 
@@ -168,8 +168,8 @@ export default function FundsPage() {
                   <TableCell>
                     <UnitCodeBadge unitCode={unit.unitCode} />
                   </TableCell>
-                  <TableCell className="font-semibold tabular-nums">
-                    {formatCurrencyFull(unit.amount)}{" "}
+                  <TableCell className="text-right font-semibold tabular-nums">
+                    {formatMoney(unit.amount, unit.currency)}{" "}
                     <CurrencyBadge
                       currency={unit.currency}
                       className="ml-1 text-basalt-xs font-normal"

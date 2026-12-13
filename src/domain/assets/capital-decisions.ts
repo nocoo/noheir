@@ -1,4 +1,4 @@
-import { formatCurrencyFull } from "@/lib/chart-config";
+import { formatMoney } from "@/lib/chart-config";
 import type { UnitDisplayInfo } from "../types";
 
 export type DecisionItem = {
@@ -16,7 +16,7 @@ const classifyUnit = (unit: UnitDisplayInfo): DecisionItem | null => {
       unit,
       reason: "待成立",
       urgency: "low",
-      details: `资金正在筹集中，目标金额 ${formatCurrencyFull(unit.amount)}`,
+      details: `资金正在筹集中，目标金额 ${formatMoney(unit.amount, unit.currency)}`,
     };
   if (unit.status !== "已成立") return null;
   if (!unit.product)
@@ -52,7 +52,7 @@ const classifyUnit = (unit: UnitDisplayInfo): DecisionItem | null => {
       unit,
       reason: "即将解锁",
       urgency: "high",
-      details: `"${name}"${t}解锁，金额 ${formatCurrencyFull(unit.amount)}，可规划再配置`,
+      details: `"${name}"${t}解锁，金额 ${formatMoney(unit.amount, unit.currency)}，可规划再配置`,
     };
   }
   if (days !== null && days <= 30)

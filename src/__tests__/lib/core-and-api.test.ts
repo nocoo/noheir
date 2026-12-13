@@ -2,11 +2,14 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
+  currencySymbol,
   formatCents,
+  formatCompactMoney,
   formatCurrency,
   formatCurrencyFull,
   formatCurrencyK,
   formatDate,
+  formatMoney,
 } from "@/lib/chart-config";
 import { formatOperationDate, getLocalDateString } from "@/lib/local-date";
 import { FEATURE_PLAN_CALENDAR, isNavItemActive, NAV_GROUPS } from "@/lib/navigation";
@@ -69,13 +72,38 @@ describe("core utilities, theme bootstrap & WorkerDbClient", () => {
     expect(strategyColor("长期理财")).toContain("var(--");
 
     expect([
+      currencySymbol("CNY"),
+      currencySymbol("USD"),
+      currencySymbol("HKD"),
+      currencySymbol("EUR"),
       formatCurrency(1234.56),
-      formatCurrencyFull(1234.56),
+      formatCurrencyFull(-1234.56, "USD"),
+      formatMoney(50, "HKD", { signed: true, decimals: 0 }),
+      formatMoney(0, "CNY", { signed: true }),
       formatCurrencyK(15000),
+      formatCompactMoney(250_000_000, "CNY"),
+      formatCompactMoney(-1500, "USD"),
+      formatCompactMoney(500, "HKD"),
       formatCents(12345, "CNY", true),
       formatCents(-500, "USD"),
       formatDate("2026-03-15").includes("2026"),
-    ]).toEqual(["¥1,234.56", "¥1,234.56", "¥15.00k", "+CNY 123.45", "-USD 5.00", true]);
+    ]).toEqual([
+      "¥",
+      "$",
+      "HK$",
+      "EUR ",
+      "¥1,234.56",
+      "-$1,234.56",
+      "+HK$50",
+      "¥0.00",
+      "¥1.5万",
+      "¥2.5亿",
+      "-$1.5k",
+      "HK$500",
+      "+CNY 123.45",
+      "-USD 5.00",
+      true,
+    ]);
     expect([
       getLocalDateString(new Date("2026-04-10T18:00:00Z")),
       formatOperationDate("2026-04-10T12:00:00Z"),

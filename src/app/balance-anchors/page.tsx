@@ -21,7 +21,7 @@ import type { AccountBalanceItem, BalanceDirection } from "@/domain/api-contract
 import { groupAnchorsByAccount, mergeAccountNames } from "@/domain/settings";
 import type { BalanceAnchor } from "@/domain/types";
 import { CURRENCIES } from "@/lib/capital-enums";
-import { formatCents } from "@/lib/chart-config";
+import { formatCents, formatMoney } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";
 import { getLocalDateString } from "@/lib/local-date";
 import { cn } from "@/lib/utils";
@@ -371,7 +371,7 @@ export default function BalanceAnchorsPage() {
                         <span>
                           <span className="text-basalt-muted-foreground">余额: </span>
                           <span className="font-semibold">
-                            {a.currency ?? "CNY"} {a.balance.toFixed(2)}
+                            {formatMoney(a.balance, a.currency ?? "CNY")}
                           </span>
                         </span>
                       </div>

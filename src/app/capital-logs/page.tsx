@@ -32,7 +32,7 @@ import {
 } from "@/components/shared/ui-primitives";
 import type { DomainContributionLog } from "@/domain/types";
 import { toDomainContributionLog, toDomainProduct, toDomainUnit } from "@/lib/capital-mappers";
-import { formatCurrencyFull } from "@/lib/chart-config";
+import { formatCurrencyFull, formatMoney } from "@/lib/chart-config";
 import { formatOperationDate } from "@/lib/local-date";
 import { CAPITAL_TABLE_COLUMNS } from "@/lib/table-columns";
 import { workerDbClient } from "@/lib/worker-db-client";
@@ -70,7 +70,7 @@ export default function CapitalLogsPage() {
     [filters.unit, filters.product, filters.type, filters.source].filter((v) => v !== "all")
       .length + (filters.showDeleted ? 1 : 0);
 
-  const { filteredLogs, stats } = useMemo(() => {
+  const { filteredLogs, stats, unitCur } = useMemo(() => {
     const unitCur = new Map(units.map((u) => [u.id, u.currency]));
     const filtered = logs.filter(
       (l) =>
@@ -89,6 +89,7 @@ export default function CapitalLogsPage() {
       0,
     );
     return {
+      unitCur,
       filteredLogs: filtered,
       stats: {
         totalInvested,
@@ -192,25 +193,27 @@ export default function CapitalLogsPage() {
       <StatRow
         items={[
           {
-            title: "累计投入",
+            title: "CNY 投入",
             value: formatCurrencyFull(stats.totalInvested),
+            subtitle: `基于最近 ${logs.length} 条记录`,
             icon: ArrowDownLeft,
             variant: "income",
           },
           {
-            title: "累计取出",
+            title: "CNY 取出",
             value: formatCurrencyFull(stats.totalWithdrawn),
+            subtitle: `基于最近 ${logs.length} 条记录`,
             icon: ArrowUpRight,
             variant: "expense",
           },
           {
-            title: "净投入",
+            title: "CNY 净投入",
             value: formatCurrencyFull(stats.netAmount),
             icon: History,
             variant: "primary",
           },
           {
-            title: "累计收益",
+            title: "CNY 收益",
             value: formatCurrencyFull(stats.totalPnl),
             icon: TrendingUp,
             variant: stats.totalPnl >= 0 ? "income" : "expense",
@@ -240,6 +243,7 @@ export default function CapitalLogsPage() {
               {filteredLogs.map((log) => {
                 const op = LOG_OP_META[log.operationType] ?? LOG_OP_META.invest;
                 const OpIcon = op.icon;
+                const currency = log.unit?.currency ?? unitCur.get(log.unitId) ?? "CNY";
                 return (
                   <TableRow key={log.id} className={log.isDeleted ? "opacity-50" : ""}>
                     <TableCell className="whitespace-nowrap text-basalt-xs tabular-nums">
@@ -254,15 +258,12 @@ export default function CapitalLogsPage() {
                     <TableCell
                       className={`text-right font-medium tabular-nums ${log.amount >= 0 ? "text-income" : "text-expense"}`}
                     >
-                      {log.amount >= 0 ? "+" : ""}
-                      {formatCurrencyFull(log.amount)}
+                      {formatMoney(log.amount, currency, { signed: true })}
                     </TableCell>
                     <TableCell
                       className={`text-right font-medium tabular-nums ${log.pnl == null ? "text-basalt-muted-foreground" : log.pnl >= 0 ? "text-income" : "text-expense"}`}
                     >
-                      {log.pnl == null
-                        ? "-"
-                        : `${log.pnl > 0 ? "+" : ""}${formatCurrencyFull(log.pnl)}`}
+                      {log.pnl == null ? "-" : formatMoney(log.pnl, currency, { signed: true })}
                     </TableCell>
                     <TableCell>
                       {log.unit?.unitCode ? (

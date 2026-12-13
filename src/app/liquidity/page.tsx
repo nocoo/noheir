@@ -21,6 +21,7 @@ import { Link, useLoaderData } from "react-router";
 import { Bar, BarChart, CartesianGrid, Legend, XAxis, YAxis } from "recharts";
 import {
   AvailabilityText,
+  CurrencyBadge,
   ProductBadge,
   StrategyBadge,
   TacticsBadge,
@@ -43,7 +44,7 @@ import {
   type UpcomingUnit,
 } from "@/domain/assets/liquidity-ladder";
 import { toUnitDisplayInfo } from "@/lib/capital-mappers";
-import { formatCurrencyFull, formatCurrencyK, yAxisWidth } from "@/lib/chart-config";
+import { formatCurrencyFull, formatCurrencyK, formatMoney, yAxisWidth } from "@/lib/chart-config";
 import { strategyColor } from "@/lib/palette";
 import { CAPITAL_TABLE_COLUMNS } from "@/lib/table-columns";
 import { cn } from "@/lib/utils";
@@ -105,20 +106,20 @@ export default function LiquidityPage() {
       <StatRow
         items={[
           {
-            title: "12个月到期总额",
+            title: "CNY 12个月到期总额",
             value: formatCurrencyFull(total12m),
             icon: TrendingUp,
             variant: "income",
           },
           {
-            title: "月均到期",
+            title: "CNY 月均到期",
             value: formatCurrencyFull(avgMonth),
             icon: Calendar,
             variant: "warning",
           },
           { title: "峰值月份", value: peakMonth || "—", icon: BarChart3, variant: "primary" },
           {
-            title: "峰值金额",
+            title: "CNY 峰值金额",
             value: formatCurrencyFull(peakAmount),
             icon: Droplets,
             variant: "expense",
@@ -171,7 +172,12 @@ export default function LiquidityPage() {
         ) : (
           <div className="space-y-3">
             {sortedMonths.map(([monthKey, monthData]) => {
-              const monthTotal = monthData.units.reduce((sum, u) => sum + u.amount, 0);
+              const totalsByCur = new Map<string, number>();
+              for (const u of monthData.units)
+                totalsByCur.set(u.currency, (totalsByCur.get(u.currency) ?? 0) + u.amount);
+              const totalSummary = [...totalsByCur.entries()]
+                .map(([cur, amt]) => formatMoney(amt, cur))
+                .join(" + ");
               const isCollapsed = collapsed.has(monthKey);
               return (
                 <Collapsible
@@ -191,7 +197,7 @@ export default function LiquidityPage() {
                         {monthData.monthLabel}
                       </span>
                       <span className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
-                        {monthData.units.length} 个单元 · {formatCurrencyFull(monthTotal)}
+                        {monthData.units.length} 个单元 · {totalSummary}
                       </span>
                     </Button>
                   </CollapsibleTrigger>
@@ -235,9 +241,15 @@ export default function LiquidityPage() {
                               )}
                             </TableCell>
                             <TableCell className="text-right font-medium tabular-nums">
-                              {formatCurrencyFull(unit.amount)}
+                              {formatMoney(unit.amount, unit.currency)}
+                              {unit.currency !== "CNY" && (
+                                <CurrencyBadge
+                                  currency={unit.currency}
+                                  className="ml-1 text-basalt-xs font-normal"
+                                />
+                              )}
                             </TableCell>
-                            <TableCell className="text-right text-basalt-sm text-basalt-muted-foreground tabular-nums">
+                            <TableCell className="text-basalt-sm text-basalt-muted-foreground tabular-nums">
                               {unit.availableDate}
                             </TableCell>
                             <TableCell className="text-right tabular-nums">

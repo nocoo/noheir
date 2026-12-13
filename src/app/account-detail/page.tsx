@@ -20,7 +20,7 @@ import {
   buildBalanceEntries,
   buildUniqueAccounts,
 } from "@/domain/dashboard/account-detail";
-import { formatCurrencyFull, formatCurrencyK } from "@/lib/chart-config";
+import { formatCompactMoney, formatMoney } from "@/lib/chart-config";
 import { financeApi } from "@/lib/finance-api";
 import { toDomainTransaction, toDomainTransfer } from "@/lib/transaction-mappers";
 import { cn } from "@/lib/utils";
@@ -154,25 +154,25 @@ export default function AccountDetailPage() {
         items={[
           {
             title: "期初余额",
-            value: formatCurrencyFull(summary.initialBalance),
+            value: formatMoney(summary.initialBalance, selectedCurrency),
             icon: CreditCard,
             variant: "warning",
           },
           {
             title: "期末余额",
-            value: formatCurrencyFull(summary.finalBalance),
+            value: formatMoney(summary.finalBalance, selectedCurrency),
             icon: CreditCard,
             variant: "warning",
           },
           {
             title: "总收入",
-            value: formatCurrencyFull(summary.totalIncome),
+            value: formatMoney(summary.totalIncome, selectedCurrency),
             icon: CreditCard,
             variant: "income",
           },
           {
             title: "总支出",
-            value: formatCurrencyFull(summary.totalExpense),
+            value: formatMoney(summary.totalExpense, selectedCurrency),
             icon: CreditCard,
             variant: "expense",
           },
@@ -192,9 +192,9 @@ export default function AccountDetailPage() {
               <YAxis
                 tick={{ fontSize: 12 }}
                 className="text-basalt-muted-foreground"
-                tickFormatter={formatCurrencyK}
+                tickFormatter={(v: number) => formatCompactMoney(v, selectedCurrency)}
               />
-              <CurrencyTooltip />
+              <CurrencyTooltip currency={selectedCurrency} />
               <Line
                 type="monotone"
                 dataKey="balance"
@@ -245,10 +245,10 @@ export default function AccountDetailPage() {
                     <Badge tone={info.tone}>{info.label}</Badge>
                   </TableCell>
                   <TableCell className={cn("text-right font-medium tabular-nums", info.color)}>
-                    {isAnchor ? "—" : formatCurrencyFull(entry.amount)}
+                    {isAnchor ? "—" : formatMoney(entry.amount, selectedCurrency)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatCurrencyFull(entry.balanceAfter)}
+                    {formatMoney(entry.balanceAfter, selectedCurrency)}
                   </TableCell>
                 </TableRow>
               );
