@@ -8,7 +8,6 @@ import {
   DialogTitle,
 } from "@nocoo/basalt/components/dialog";
 import { Empty } from "@nocoo/basalt/components/empty";
-import { Label } from "@nocoo/basalt/components/label";
 import { toast } from "@nocoo/basalt/components/toast";
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2 } from "@nocoo/basalt/icons";
 import { type FormEvent, useRef, useState, useTransition } from "react";
@@ -16,6 +15,7 @@ import { createExpenseCategory, deleteExpenseCategory, updateExpenseCategory } f
 import {
   chartTokenColor,
   FormActions,
+  focusFirstInvalid,
   IconBtn,
   InputField,
   useRunAction,
@@ -65,6 +65,7 @@ function CategoryEditorForm({
   );
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const tokens: readonly string[] = PLAN_COLOR_TOKENS;
   const selectedIdx = Math.max(tokens.indexOf(colorToken), 0);
@@ -72,8 +73,16 @@ function CategoryEditorForm({
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const trimmed = name.trim();
-    if (!trimmed) return void setError("请填写分类名");
-    if (trimmed.length > 50) return void setError("分类名不能超过 50 字");
+    if (!trimmed) {
+      setError("请填写分类名");
+      focusFirstInvalid(formRef.current, ["plan-category-name"]);
+      return;
+    }
+    if (trimmed.length > 50) {
+      setError("分类名不能超过 50 字");
+      focusFirstInvalid(formRef.current, ["plan-category-name"]);
+      return;
+    }
     setError(null);
     startTransition(async () => {
       const payload = {
@@ -89,14 +98,15 @@ function CategoryEditorForm({
         toast.success(isEdit ? "分类已更新" : "分类已创建");
         onSuccess();
       } else {
-        toast.danger(res.error);
         setError(res.error);
+        focusFirstInvalid(formRef.current, ["plan-category-name"]);
       }
     });
   };
 
   return (
     <form
+      ref={formRef}
       onSubmit={handleSubmit}
       noValidate
       className="space-y-4 rounded-basalt-md border border-basalt-border bg-basalt-secondary/40 p-4"
@@ -115,10 +125,12 @@ function CategoryEditorForm({
         autoFocus
       />
       <div className="space-y-2">
-        <Label>高对比色标</Label>
+        <span id="plan-category-color-label" className="text-basalt-sm font-medium">
+          高对比色标
+        </span>
         <div
           role="radiogroup"
-          aria-label="选择分类颜色"
+          aria-labelledby="plan-category-color-label"
           aria-disabled={isPending || undefined}
           className={cn("grid grid-cols-5 gap-2", isPending && "pointer-events-none opacity-50")}
         >

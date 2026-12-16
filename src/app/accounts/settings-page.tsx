@@ -5,8 +5,9 @@ import { Checkbox } from "@nocoo/basalt/components/checkbox";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { SegmentControl } from "@nocoo/basalt/components/segment-control";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nocoo/basalt/components/tabs";
+import { toast } from "@nocoo/basalt/components/toast";
 import { AlertCircle, Anchor, ArrowLeft, Plus, Save, Trash2 } from "@nocoo/basalt/icons";
-import { useMemo, useState } from "react";
+import { type FormEvent, useMemo, useRef, useState, useTransition } from "react";
 import { Link, useLoaderData, useRevalidator, useSearchParams } from "react-router";
 import { reconcileAccountBalance, saveAccountTypes, saveBalanceAnchors } from "@/app/actions";
 import { type DataTableColumn, FinanceDataTable } from "@/components/shared/finance-table";
@@ -14,6 +15,7 @@ import {
   FinancialSnapshotNotice,
   FormActions,
   FormDialog,
+  focusFirstInvalid,
   IconBtn,
   InputField,
   SectionCard,
@@ -306,21 +308,52 @@ export default function AccountsSettingsPage() {
       ? parsedActualCents - reconcile.item.reconstructedBalanceCents
       : null;
 
-  const handleConfirmReconcile = () => {
-    if (!reconcile || parsedActualCents === null || !reconcile.date) return;
-    run(
-      () =>
-        reconcileAccountBalance({
-          accountName: reconcile.item.account,
-          currency: reconcile.item.currency,
-          date: reconcile.date,
-          actualBalanceCents: parsedActualCents,
-          mode: reconcile.mode,
-          note: reconcile.note.trim() || null,
-        }),
-      (d) => (d.transactionId ? "余额已校准并补记对账流水" : "余额锚点已更新"),
-      () => setReconcile(null),
-    );
+  const [reconcileErrors, setReconcileErrors] = useState<Record<string, string>>({});
+  const [reconcilePending, startReconcileTransition] = useTransition();
+  const reconcileFormRef = useRef<HTMLFormElement>(null);
+
+  const handleConfirmReconcile = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!reconcile) return;
+    const next: Record<string, string> = {};
+    if (!reconcile.date) next.date = "请选择校准日期";
+    if (parsedActualCents === null) next.actual = "请输入有效实际余额";
+    if (Object.keys(next).length > 0) {
+      setReconcileErrors(next);
+      focusFirstInvalid(
+        reconcileFormRef.current,
+        (
+          [
+            ["date", "reconcile-date"],
+            ["actual", "reconcile-actual"],
+          ] as const
+        )
+          .filter(([k]) => Boolean(next[k]))
+          .map(([, id]) => id),
+      );
+      return;
+    }
+    if (parsedActualCents === null) return;
+    const target = reconcile;
+    const actualBalanceCents = parsedActualCents;
+    setReconcileErrors({});
+    startReconcileTransition(async () => {
+      const res = await reconcileAccountBalance({
+        accountName: target.item.account,
+        currency: target.item.currency,
+        date: target.date,
+        actualBalanceCents,
+        mode: target.mode,
+        note: target.note.trim() || null,
+      });
+      if (res.success) {
+        toast.success(res.data.transactionId ? "余额已校准并补记对账流水" : "余额锚点已更新");
+        setReconcile(null);
+        revalidator.revalidate();
+      } else {
+        setReconcileErrors({ form: res.error });
+      }
+    });
   };
 
   const handleAddAnchor = () => {
@@ -732,7 +765,12 @@ export default function AccountsSettingsPage() {
 
       <FormDialog
         open={reconcile !== null}
-        onOpenChange={(open) => !open && !isPending && setReconcile(null)}
+        onOpenChange={(open) => {
+          if (!open && !reconcilePending) {
+            setReconcile(null);
+            setReconcileErrors({});
+          }
+        }}
         title={
           reconcile
             ? `校准余额：${reconcile.item.account} (${reconcile.item.currency})`
@@ -750,16 +788,25 @@ export default function AccountsSettingsPage() {
         className="sm:max-w-lg"
       >
         {reconcile && (
-          <div className="space-y-4">
+          <form
+            ref={reconcileFormRef}
+            noValidate
+            onSubmit={handleConfirmReconcile}
+            className="space-y-4"
+          >
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <FinanceDateField
+                id="reconcile-date"
                 label="校准日期"
+                error={reconcileErrors.date ?? null}
                 value={reconcile.date}
                 max={asOf}
                 onChange={(date) => setReconcile((r) => (r ? { ...r, date } : null))}
               />
               <InputField
+                id="reconcile-actual"
                 label={`实际余额 (${reconcile.item.currency})`}
+                error={reconcileErrors.actual ?? null}
                 type="number"
                 step="0.01"
                 value={reconcile.actual}
@@ -781,6 +828,7 @@ export default function AccountsSettingsPage() {
               }
             />
             <InputField
+              id="reconcile-note"
               label="备注（可选）"
               value={reconcile.note}
               onChange={(note) => setReconcile((r) => (r ? { ...r, note } : null))}
@@ -813,15 +861,22 @@ export default function AccountsSettingsPage() {
               </LayerCard.Well>
             )}
 
+            {reconcileErrors.form && (
+              <p role="alert" className="text-basalt-sm text-basalt-danger-solid">
+                {reconcileErrors.form}
+              </p>
+            )}
+
             <FormActions
-              onCancel={() => setReconcile(null)}
-              onSubmit={handleConfirmReconcile}
-              pending={isPending}
-              disabled={parsedActualCents === null || !reconcile.date}
+              onCancel={() => {
+                setReconcile(null);
+                setReconcileErrors({});
+              }}
+              pending={reconcilePending}
               submitLabel="确认校准"
               pendingLabel="提交中..."
             />
-          </div>
+          </form>
         )}
       </FormDialog>
     </div>

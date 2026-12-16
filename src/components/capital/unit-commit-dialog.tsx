@@ -3,13 +3,14 @@ import { Separator } from "@nocoo/basalt/components/separator";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
 import { Info } from "@nocoo/basalt/icons";
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { commitUnit, listUnitContributionLogs } from "@/app/actions";
 import { UnitLogTimeline } from "@/components/capital/unit-log-timeline";
 import { UnitOperationsPanel } from "@/components/capital/unit-operations-panel";
 import {
   Field,
   FormActions,
+  focusFirstInvalid,
   InputField,
   SectionTitle,
   SelectField,
@@ -175,6 +176,8 @@ export function UnitCommitDialog({
   const [operationDate, setOperationDate] = useState(getLocalDateString);
   const [logs, setLogs] = useState<DomainContributionLog[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const formRef = useRef<HTMLFormElement>(null);
   const [isPending, startTransition] = useTransition();
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -222,15 +225,28 @@ export function UnitCommitDialog({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!snapshot.expected || !snapshot.initial) return void toast.danger("单元数据尚未加载完成");
-    if (!form.unitCode.trim()) return void toast.danger("请输入单位编号");
-    if (!form.amount || Number(form.amount) < 0) return void toast.danger("请输入有效金额");
+    if (!snapshot.expected || !snapshot.initial) {
+      setErrors({ form: "单元数据尚未加载完成" });
+      return;
+    }
+    const next: Record<string, string> = {};
+    if (!form.unitCode.trim()) next.unitCode = "请输入单位编号";
+    const amt = Number(form.amount);
+    if (!form.amount.trim() || !Number.isFinite(amt) || amt < 0) next.amount = "请输入有效金额";
+    if (Object.keys(next).length > 0) {
+      setErrors(next);
+      focusFirstInvalid(
+        formRef.current,
+        (["unitCode", "amount"] as const).filter((k) => Boolean(next[k])),
+      );
+      return;
+    }
     const payload = buildCommitPayload({
       expected: snapshot.expected,
       initial: snapshot.initial,
       current: {
         unitCode: form.unitCode.trim(),
-        amount: Number(form.amount),
+        amount: amt,
         currency: form.currency,
         status: form.status,
         strategy: form.strategy,
@@ -242,7 +258,11 @@ export function UnitCommitDialog({
       commitNote,
       operationDate: operationDate || null,
     });
-    if (!payload) return void toast.info("没有需要保存的变更");
+    if (!payload) {
+      setErrors({ form: "没有需要保存的变更" });
+      return;
+    }
+    setErrors({});
 
     startTransition(async () => {
       const res = await commitUnit(unit.id, payload, snapshot.version);
@@ -250,7 +270,9 @@ export function UnitCommitDialog({
         toast.success("已保存");
         onSuccess();
         onOpenChange(false);
-      } else toast.danger(res.error);
+      } else {
+        setErrors({ form: res.error });
+      }
     });
   };
 
@@ -283,7 +305,7 @@ export function UnitCommitDialog({
         </DialogDescription>
       </DialogHeader>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-4">
         <fieldset disabled={loading} className="space-y-4 disabled:opacity-60">
           <div className="grid items-stretch gap-6 lg:grid-cols-3">
             <div className="space-y-3">
@@ -292,6 +314,7 @@ export function UnitCommitDialog({
                 <InputField
                   id="unitCode"
                   label="编号"
+                  error={errors.unitCode ?? null}
                   hint={codeLocked ? "番号对换中不可改" : undefined}
                   value={form.unitCode}
                   onChange={(v) => set("unitCode", v)}
@@ -300,6 +323,7 @@ export function UnitCommitDialog({
                 <InputField
                   id="amount"
                   label="金额"
+                  error={errors.amount ?? null}
                   hint={amountLocked ? "产品切换中不可改" : undefined}
                   type="number"
                   step="0.01"
@@ -411,6 +435,12 @@ export function UnitCommitDialog({
             />
           </div>
         </fieldset>
+
+        {errors.form && (
+          <p role="alert" className="text-basalt-sm text-basalt-danger-solid">
+            {errors.form}
+          </p>
+        )}
 
         <FormActions
           onCancel={() => onOpenChange(false)}

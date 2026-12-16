@@ -318,6 +318,7 @@ export default function ComparePage() {
         actions={
           <div className="flex items-center gap-2">
             <SelectField
+              ariaLabel="基准年"
               value={String(yearA)}
               onChange={(v) => setYearA(Number(v))}
               options={yearOptions}
@@ -326,6 +327,7 @@ export default function ComparePage() {
             />
             <span className="text-basalt-sm font-medium text-basalt-muted-foreground">vs</span>
             <SelectField
+              ariaLabel="对比年"
               value={String(yearB)}
               onChange={(v) => setYearB(Number(v))}
               options={yearOptions}

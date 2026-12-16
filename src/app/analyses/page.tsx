@@ -227,6 +227,7 @@ export default function AnalysesPage() {
               }
             >
               <SelectField
+                ariaLabel="按币种筛选"
                 value={draft.currency || "all"}
                 allOption={{ label: "全部币种" }}
                 options={["CNY", "USD", "HKD"]}
@@ -239,6 +240,7 @@ export default function AnalysesPage() {
                 }}
               />
               <DatePicker
+                aria-label="期间起点"
                 value={draft.startDate}
                 onChange={(startDate) => setDraft((d) => ({ ...d, startDate }))}
                 locale="zh-CN"
@@ -252,6 +254,7 @@ export default function AnalysesPage() {
                 }}
               />
               <DatePicker
+                aria-label="期间终点"
                 value={draft.endDate}
                 onChange={(endDate) => setDraft((d) => ({ ...d, endDate }))}
                 locale="zh-CN"

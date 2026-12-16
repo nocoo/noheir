@@ -36,6 +36,7 @@ import {
   type ComponentProps,
   type ComponentType,
   type ReactNode,
+  useId,
   useState,
   useTransition,
 } from "react";
@@ -291,28 +292,74 @@ export function SectionCard({
   );
 }
 
-const wrapLabel = (
-  label: ReactNode | undefined,
-  required: boolean | undefined,
-  node: ReactNode,
-  muted?: boolean,
-) =>
-  !label ? (
-    node
-  ) : (
-    <div className="space-y-1.5">
-      <Label className={cn("text-basalt-xs", muted && "text-basalt-muted-foreground")}>
+export function focusFirstInvalid(form: HTMLFormElement | null, fieldIds: readonly string[]): void {
+  queueMicrotask(() => {
+    for (const id of fieldIds) {
+      const escaped = `#${CSS.escape(id)}`;
+      const target = form?.querySelector<HTMLElement>(escaped) ?? document.getElementById(id);
+      if (!target) continue;
+      if (target.tabIndex >= 0) {
+        target.focus();
+        return;
+      }
+      const focusable = target.querySelector<HTMLElement>(
+        '[tabindex="0"], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])',
+      );
+      if (focusable) {
+        focusable.focus();
+        return;
+      }
+      target.focus();
+      return;
+    }
+  });
+}
+
+const wrapLabel = ({
+  label,
+  labelId,
+  controlId,
+  required,
+  error,
+  errorId,
+  node,
+  muted,
+}: {
+  label: ReactNode | undefined;
+  labelId: string;
+  controlId: string;
+  required: boolean | undefined;
+  error?: string | null | undefined;
+  errorId: string;
+  node: ReactNode;
+  muted?: boolean;
+}) => (
+  <div className="space-y-1.5">
+    {label && (
+      <Label
+        id={labelId}
+        htmlFor={controlId}
+        className={cn("text-basalt-xs", muted && "text-basalt-muted-foreground")}
+      >
         {label} {required && <span className="text-basalt-danger">*</span>}
       </Label>
-      {node}
-    </div>
-  );
+    )}
+    {node}
+    {error && (
+      <p id={errorId} role="alert" className="text-basalt-sm text-basalt-danger-solid">
+        {error}
+      </p>
+    )}
+  </div>
+);
 
 type SelectOption = string | { value: string; label: string };
 
 export function SelectField({
+  id,
   label,
   required,
+  error,
   value,
   onChange,
   options,
@@ -322,8 +369,10 @@ export function SelectField({
   ariaLabel,
   disabled,
 }: {
+  id?: string;
   label?: ReactNode;
   required?: boolean;
+  error?: string | null | undefined;
   value: string;
   onChange: (value: string) => void;
   options: readonly SelectOption[];
@@ -333,30 +382,46 @@ export function SelectField({
   ariaLabel?: string;
   disabled?: boolean;
 }) {
-  return wrapLabel(
+  const autoId = useId();
+  const controlId = id ?? autoId;
+  const labelId = `${controlId}-label`;
+  const errorId = `${controlId}-error`;
+  return wrapLabel({
     label,
+    labelId,
+    controlId,
     required,
-    <Select value={value} onValueChange={onChange} {...(disabled ? { disabled } : {})}>
-      <SelectTrigger
-        {...(triggerClassName ? { className: triggerClassName } : {})}
-        {...(ariaLabel ? { "aria-label": ariaLabel } : {})}
-      >
-        <SelectValue {...(placeholder ? { placeholder } : {})} />
-      </SelectTrigger>
-      <SelectContent>
-        {allOption && <SelectItem value={allOption.value ?? "all"}>{allOption.label}</SelectItem>}
-        {options.map((opt) => {
-          const [v, l] = typeof opt === "string" ? [opt, opt] : [opt.value, opt.label];
-          return (
-            <SelectItem key={v} value={v}>
-              {l}
-            </SelectItem>
-          );
-        })}
-      </SelectContent>
-    </Select>,
-    true,
-  );
+    error,
+    errorId,
+    muted: true,
+    node: (
+      <Select value={value} onValueChange={onChange} {...(disabled ? { disabled } : {})}>
+        <SelectTrigger
+          id={controlId}
+          {...(error ? { "aria-invalid": true, "aria-describedby": errorId } : {})}
+          className={cn(error && "border-basalt-danger-solid", triggerClassName)}
+          {...(ariaLabel
+            ? { "aria-label": ariaLabel }
+            : label
+              ? { "aria-labelledby": labelId }
+              : {})}
+        >
+          <SelectValue {...(placeholder ? { placeholder } : {})} />
+        </SelectTrigger>
+        <SelectContent>
+          {allOption && <SelectItem value={allOption.value ?? "all"}>{allOption.label}</SelectItem>}
+          {options.map((opt) => {
+            const [v, l] = typeof opt === "string" ? [opt, opt] : [opt.value, opt.label];
+            return (
+              <SelectItem key={v} value={v}>
+                {l}
+              </SelectItem>
+            );
+          })}
+        </SelectContent>
+      </Select>
+    ),
+  });
 }
 
 interface SearchPickerItem {
@@ -367,8 +432,10 @@ interface SearchPickerItem {
 }
 
 export function SearchPicker({
+  id,
   label,
   required,
+  error,
   disabled,
   placeholder,
   searchPlaceholder,
@@ -381,8 +448,10 @@ export function SearchPicker({
   onChange,
   extraActions,
 }: {
+  id?: string;
   label?: ReactNode;
   required?: boolean;
+  error?: string | null | undefined;
   disabled?: boolean;
   placeholder: string;
   searchPlaceholder: string;
@@ -396,71 +465,91 @@ export function SearchPicker({
   extraActions?: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const autoId = useId();
+  const controlId = id ?? autoId;
+  const labelId = `${controlId}-label`;
+  const errorId = `${controlId}-error`;
   const selected = items.find((i) => i.id === value);
-  return wrapLabel(
+  return wrapLabel({
     label,
+    labelId,
+    controlId,
     required,
-    <CommandPalette open={open} onOpenChange={setOpen}>
-      <CommandPaletteTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          role="combobox"
-          aria-expanded={open}
-          {...(ariaLabel ? { "aria-label": ariaLabel } : {})}
-          className="w-full justify-between font-normal"
-          disabled={disabled}
-        >
-          <span className="truncate">{triggerContent ?? selected?.label ?? placeholder}</span>
-          <ChevronsUpDown className="ml-2 size-4 shrink-0 text-basalt-muted-foreground opacity-50" />
-        </Button>
-      </CommandPaletteTrigger>
-      <CommandInput placeholder={searchPlaceholder} />
-      <CommandList>
-        <CommandEmpty>{emptyText}</CommandEmpty>
-        <CommandGroup>
-          {clearLabel && (
-            <CommandItem
-              value="__none__"
-              onSelect={() => {
-                onChange("");
-                setOpen(false);
-              }}
-            >
-              <Check className={cn("mr-2 size-4", !value ? "opacity-100" : "opacity-0")} />
-              <span className="text-basalt-muted-foreground">{clearLabel}</span>
-            </CommandItem>
+    error,
+    errorId,
+    muted: true,
+    node: (
+      <CommandPalette open={open} onOpenChange={setOpen}>
+        <CommandPaletteTrigger asChild>
+          <Button
+            id={controlId}
+            type="button"
+            variant="outline"
+            role="combobox"
+            aria-expanded={open}
+            {...(error ? { "aria-invalid": true, "aria-describedby": errorId } : {})}
+            {...(ariaLabel
+              ? { "aria-label": ariaLabel }
+              : label
+                ? { "aria-labelledby": labelId }
+                : {})}
+            className={cn(
+              "w-full justify-between font-normal",
+              error && "border-basalt-danger-solid",
+            )}
+            disabled={disabled}
+          >
+            <span className="truncate">{triggerContent ?? selected?.label ?? placeholder}</span>
+            <ChevronsUpDown className="ml-2 size-4 shrink-0 text-basalt-muted-foreground opacity-50" />
+          </Button>
+        </CommandPaletteTrigger>
+        <CommandInput placeholder={searchPlaceholder} />
+        <CommandList>
+          <CommandEmpty>{emptyText}</CommandEmpty>
+          <CommandGroup>
+            {clearLabel && (
+              <CommandItem
+                value="__none__"
+                onSelect={() => {
+                  onChange("");
+                  setOpen(false);
+                }}
+              >
+                <Check className={cn("mr-2 size-4", !value ? "opacity-100" : "opacity-0")} />
+                <span className="text-basalt-muted-foreground">{clearLabel}</span>
+              </CommandItem>
+            )}
+            {items.map((item) => (
+              <CommandItem
+                key={item.id}
+                value={item.search ?? `${item.label} ${item.sub ?? ""}`}
+                onSelect={() => {
+                  onChange(item.id);
+                  setOpen(false);
+                }}
+              >
+                <Check
+                  className={cn("mr-2 size-4", value === item.id ? "opacity-100" : "opacity-0")}
+                />
+                <div className="flex flex-col">
+                  <span>{item.label}</span>
+                  {item.sub && (
+                    <span className="text-basalt-xs text-basalt-muted-foreground">{item.sub}</span>
+                  )}
+                </div>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+          {extraActions && (
+            <>
+              <CommandSeparator />
+              <CommandGroup>{extraActions(() => setOpen(false))}</CommandGroup>
+            </>
           )}
-          {items.map((item) => (
-            <CommandItem
-              key={item.id}
-              value={item.search ?? `${item.label} ${item.sub ?? ""}`}
-              onSelect={() => {
-                onChange(item.id);
-                setOpen(false);
-              }}
-            >
-              <Check
-                className={cn("mr-2 size-4", value === item.id ? "opacity-100" : "opacity-0")}
-              />
-              <div className="flex flex-col">
-                <span>{item.label}</span>
-                {item.sub && (
-                  <span className="text-basalt-xs text-basalt-muted-foreground">{item.sub}</span>
-                )}
-              </div>
-            </CommandItem>
-          ))}
-        </CommandGroup>
-        {extraActions && (
-          <>
-            <CommandSeparator />
-            <CommandGroup>{extraActions(() => setOpen(false))}</CommandGroup>
-          </>
-        )}
-      </CommandList>
-    </CommandPalette>,
-  );
+        </CommandList>
+      </CommandPalette>
+    ),
+  });
 }
 
 export function FinancialSnapshotNotice({

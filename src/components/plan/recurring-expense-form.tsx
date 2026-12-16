@@ -1,10 +1,15 @@
-import { Field, SegmentControl } from "@nocoo/basalt";
+import { Field, Label, SegmentControl } from "@nocoo/basalt";
 import { Input } from "@nocoo/basalt/components/input";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
 import * as React from "react";
 import { createRecurringExpense, updateRecurringExpense } from "@/app/actions";
-import { FormActions, InputField, SelectField } from "@/components/shared/ui-primitives";
+import {
+  FormActions,
+  focusFirstInvalid,
+  InputField,
+  SelectField,
+} from "@/components/shared/ui-primitives";
 import { FinanceDateField } from "@/components/shared/url-filter-bar";
 import { getLocalDateString } from "@/lib/local-date";
 import { RECURRENCE_FREQUENCIES, type RecurrenceFrequency } from "@/lib/recurring-expense";
@@ -74,6 +79,7 @@ export function RecurringExpenseForm({
   });
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [isPending, startTransition] = React.useTransition();
+  const formRef = React.useRef<HTMLFormElement>(null);
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
 
@@ -107,7 +113,27 @@ export function RecurringExpenseForm({
       if (form.monthOfYear == null) next.monthOfYear = "请填写月份";
       if (form.dayOfMonth == null) next.dayOfMonth = "请填写日";
     }
-    if (Object.keys(next).length) return void setErrors(next);
+    if (Object.keys(next).length) {
+      setErrors(next);
+      focusFirstInvalid(
+        formRef.current,
+        (
+          [
+            ["name", "rx-name"],
+            ["amount", "rx-amount"],
+            ["interval", "rx-freq-interval"],
+            ["monthOfYear", "rx-freq-month"],
+            ["dayOfMonth", "rx-freq-day"],
+            ["weekday", "rx-weekday"],
+            ["startDate", "rx-start"],
+            ["endDate", "rx-end"],
+          ] as const
+        )
+          .filter(([k]) => Boolean(next[k]))
+          .map(([, id]) => id),
+      );
+      return;
+    }
     setErrors({});
     if (amount == null) return;
 
@@ -146,6 +172,7 @@ export function RecurringExpenseForm({
 
   return (
     <form
+      ref={formRef}
       onSubmit={handleSubmit}
       noValidate
       className="space-y-4"
@@ -244,7 +271,8 @@ export function RecurringExpenseForm({
           }}
         />
         <div className="flex flex-wrap items-start gap-4">
-          <Field label="每隔" htmlFor="rx-freq-interval" error={errors.interval ?? null}>
+          <div className="flex flex-col gap-basalt-field-gap">
+            <Label htmlFor="rx-freq-interval">每隔</Label>
             <div className="flex items-center gap-2">
               <Input
                 id="rx-freq-interval"
@@ -255,6 +283,7 @@ export function RecurringExpenseForm({
                 value={form.intervalText}
                 disabled={isPending}
                 aria-invalid={errors.interval ? true : undefined}
+                aria-describedby={errors.interval ? "rx-freq-interval-error" : undefined}
                 onChange={(e) => {
                   const n = Math.trunc(Number(e.target.value));
                   setForm((f) => ({
@@ -269,7 +298,16 @@ export function RecurringExpenseForm({
                 {FREQ_META[form.frequency].unit}
               </span>
             </div>
-          </Field>
+            {errors.interval && (
+              <p
+                id="rx-freq-interval-error"
+                role="alert"
+                className="text-basalt-sm text-basalt-danger-solid"
+              >
+                {errors.interval}
+              </p>
+            )}
+          </div>
           {form.frequency === "yearly" && (
             <InputField
               id="rx-freq-month"
@@ -306,15 +344,25 @@ export function RecurringExpenseForm({
           )}
         </div>
         {form.frequency === "weekly" && (
-          <Field label="周几" error={errors.weekday ?? null}>
-            <SegmentControl
-              aria-label="选择周几"
-              value={form.weekday != null ? String(form.weekday) : ""}
-              disabled={isPending}
-              options={WEEKDAYS.map((label, w) => ({ value: String(w), label }))}
-              onValueChange={(v) => set("weekday", Number(v))}
-            />
-          </Field>
+          <div className="flex flex-col gap-basalt-field-gap">
+            <span id="rx-weekday-label" className="text-basalt-sm leading-none font-medium">
+              周几
+            </span>
+            <div id="rx-weekday">
+              <SegmentControl
+                aria-labelledby="rx-weekday-label"
+                value={form.weekday != null ? String(form.weekday) : ""}
+                disabled={isPending}
+                options={WEEKDAYS.map((label, w) => ({ value: String(w), label }))}
+                onValueChange={(v) => set("weekday", Number(v))}
+              />
+            </div>
+            {errors.weekday && (
+              <p role="alert" className="text-basalt-sm text-basalt-danger-solid">
+                {errors.weekday}
+              </p>
+            )}
+          </div>
         )}
       </div>
 

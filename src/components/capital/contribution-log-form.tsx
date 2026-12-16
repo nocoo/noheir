@@ -1,11 +1,12 @@
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { createContributionLog, updateContributionLog } from "@/app/actions";
 import {
   Field,
   FormActions,
   FormDialog,
+  focusFirstInvalid,
   InputField,
   SearchPicker,
   SelectField,
@@ -75,6 +76,8 @@ function LogFormInner({
 }) {
   const isEditing = log !== null;
   const [isPending, startTransition] = useTransition();
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const formRef = useRef<HTMLFormElement>(null);
   const [form, setForm] = useState({
     unitId: log?.unitId ?? "",
     productId: log?.productId ?? "",
@@ -88,14 +91,31 @@ function LogFormInner({
     setForm((f) => ({ ...f, [k]: v }));
 
   const handleSubmit = () => {
-    if (!form.unitId) return void toast.danger("请选择资金单元");
-    if (!form.amount || Number.isNaN(parseFloat(form.amount)))
-      return void toast.danger("请输入有效金额");
-    if (!form.operationDate) return void toast.danger("请选择日期");
+    const next: Record<string, string> = {};
+    if (!form.unitId) next.unitId = "请选择资金单元";
+    const parsedAmount = Number.parseFloat(form.amount);
+    if (!form.amount.trim() || !Number.isFinite(parsedAmount) || parsedAmount < 0)
+      next.amount = "请输入有效金额";
+    if (!form.operationDate) next.operationDate = "请选择日期";
+    if (Object.keys(next).length > 0) {
+      setErrors(next);
+      focusFirstInvalid(
+        formRef.current,
+        (
+          [
+            ["unitId", "log-unit"],
+            ["amount", "log-amount"],
+            ["operationDate", "log-operation-date"],
+          ] as const
+        )
+          .filter(([k]) => Boolean(next[k]))
+          .map(([, id]) => id),
+      );
+      return;
+    }
+    setErrors({});
     const signedAmount =
-      form.operationType === "withdraw"
-        ? -Math.abs(parseFloat(form.amount))
-        : Math.abs(parseFloat(form.amount));
+      form.operationType === "withdraw" ? -Math.abs(parsedAmount) : Math.abs(parsedAmount);
     const pnlVal = form.pnl.trim() === "" ? null : Number(form.pnl);
 
     startTransition(async () => {
@@ -117,12 +137,16 @@ function LogFormInner({
       if (res.success) {
         toast.success(isEditing ? "更新成功" : "创建成功");
         onSuccess();
-      } else toast.danger(res.error);
+      } else {
+        setErrors({ form: res.error });
+      }
     });
   };
 
   return (
     <form
+      ref={formRef}
+      noValidate
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
@@ -131,8 +155,10 @@ function LogFormInner({
     >
       <div className="space-y-4 py-2">
         <SearchPicker
+          id="log-unit"
           label="资金单元"
           ariaLabel="资金单元"
+          error={errors.unitId ?? null}
           required
           disabled={isEditing}
           placeholder="选择资金单元..."
@@ -173,6 +199,7 @@ function LogFormInner({
         <InputField
           id="log-amount"
           label="金额（元）"
+          error={errors.amount ?? null}
           required
           hint={form.operationType === "withdraw" ? "取出金额将自动记为负数" : "投入金额记为正数"}
           type="number"
@@ -195,6 +222,7 @@ function LogFormInner({
         <FinanceDateField
           id="log-operation-date"
           label="操作日期"
+          error={errors.operationDate ?? null}
           required
           value={form.operationDate}
           onChange={(v) => set("operationDate", v)}
@@ -209,6 +237,11 @@ function LogFormInner({
           />
         </Field>
       </div>
+      {errors.form && (
+        <p role="alert" className="text-basalt-sm text-basalt-danger-solid">
+          {errors.form}
+        </p>
+      )}
       <FormActions
         onCancel={() => onOpenChange(false)}
         pending={isPending}

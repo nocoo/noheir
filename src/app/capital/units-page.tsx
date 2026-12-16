@@ -481,6 +481,7 @@ export default function CapitalUnitsPage() {
         }
       >
         <SelectField
+          ariaLabel="按可用性筛选"
           value={filters.availability}
           allOption={{ label: "全部可用性" }}
           options={[
@@ -492,6 +493,7 @@ export default function CapitalUnitsPage() {
           onChange={(v) => updateFilters({ availability: v as UnitAvailabilityFilter })}
         />
         <SelectField
+          ariaLabel="按状态筛选"
           value={filters.status}
           allOption={{ label: "全部状态" }}
           options={UNIT_STATUSES}
@@ -499,6 +501,7 @@ export default function CapitalUnitsPage() {
           onChange={(v) => updateFilters({ status: v })}
         />
         <SelectField
+          ariaLabel="按策略筛选"
           value={filters.strategy}
           allOption={{ label: "全部策略" }}
           options={STRATEGIES}
@@ -506,6 +509,7 @@ export default function CapitalUnitsPage() {
           onChange={(v) => updateFilters({ strategy: v })}
         />
         <SelectField
+          ariaLabel="按战术筛选"
           value={filters.tactics}
           allOption={{ label: "全部战术" }}
           options={TACTICS}
@@ -514,6 +518,7 @@ export default function CapitalUnitsPage() {
         />
         {channels.length > 0 && (
           <SelectField
+            ariaLabel="按渠道筛选"
             value={filters.channel}
             allOption={{ label: "全部渠道" }}
             options={channels}
@@ -523,6 +528,7 @@ export default function CapitalUnitsPage() {
         )}
         {productNames.length > 0 && (
           <SelectField
+            ariaLabel="按产品筛选"
             value={filters.product}
             allOption={{ label: "全部产品" }}
             options={productNames}

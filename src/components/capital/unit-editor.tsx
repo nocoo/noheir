@@ -4,7 +4,7 @@ import { Separator } from "@nocoo/basalt/components/separator";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
 import { ExternalLink, Package, Plus, X } from "@nocoo/basalt/icons";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { Link } from "react-router";
 import { createProduct, createUnit } from "@/app/actions";
 import { UnitCommitDialog } from "@/components/capital/unit-commit-dialog";
@@ -12,6 +12,7 @@ import {
   Field,
   FormActions,
   FormDialog,
+  focusFirstInvalid,
   InputField,
   SearchPicker,
   SelectField,
@@ -94,6 +95,10 @@ function CreateUnitForm({
     productId: null as string | null,
   });
   const [quick, setQuick] = useState({ open: false, name: "", channel: "", category: "" });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [quickError, setQuickError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const quickNameRef = useRef<HTMLInputElement>(null);
   const [isPending, startTransition] = useTransition();
   const [isCreatingProduct, startProductTransition] = useTransition();
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
@@ -104,7 +109,12 @@ function CreateUnitForm({
   );
 
   const handleQuickCreate = () => {
-    if (!quick.name.trim()) return void toast.danger("请输入产品名称");
+    if (!quick.name.trim()) {
+      setQuickError("请输入产品名称");
+      quickNameRef.current?.focus();
+      return;
+    }
+    setQuickError(null);
     startProductTransition(async () => {
       const res = await createProduct({
         name: quick.name.trim(),
@@ -115,20 +125,34 @@ function CreateUnitForm({
         toast.success("产品已创建");
         set("productId", res.data.id);
         setQuick({ open: false, name: "", channel: "", category: "" });
-      } else toast.danger(res.error);
+        setQuickError(null);
+      } else {
+        setQuickError(res.error);
+      }
     });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.unitCode.trim()) return void toast.danger("请输入单位编号");
-    if (!form.amount || Number(form.amount) <= 0) return void toast.danger("请输入有效金额");
-    if (!form.strategy) return void toast.danger("请选择策略");
-    if (!form.tactics) return void toast.danger("请选择战术");
+    const next: Record<string, string> = {};
+    if (!form.unitCode.trim()) next.unitCode = "请输入单位编号";
+    const amt = Number(form.amount);
+    if (!form.amount.trim() || !Number.isFinite(amt) || amt <= 0) next.amount = "请输入有效金额";
+    if (!form.strategy) next.strategy = "请选择策略";
+    if (!form.tactics) next.tactics = "请选择战术";
+    if (Object.keys(next).length > 0) {
+      setErrors(next);
+      focusFirstInvalid(
+        formRef.current,
+        (["unitCode", "amount", "strategy", "tactics"] as const).filter((k) => Boolean(next[k])),
+      );
+      return;
+    }
+    setErrors({});
     startTransition(async () => {
       const res = await createUnit({
         unitCode: form.unitCode.trim(),
-        amount: Number(form.amount),
+        amount: amt,
         currency: form.currency,
         status: form.status,
         strategy: form.strategy,
@@ -141,16 +165,19 @@ function CreateUnitForm({
         toast.success("单位已创建");
         onSuccess();
         onOpenChange(false);
-      } else toast.danger(res.error);
+      } else {
+        setErrors({ form: res.error });
+      }
     });
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-4">
       <div className="grid grid-cols-2 gap-3">
         <InputField
           id="unitCode"
           label="编号"
+          error={errors.unitCode ?? null}
           value={form.unitCode}
           onChange={(v) => set("unitCode", v)}
           placeholder="如 CU01-001"
@@ -159,6 +186,7 @@ function CreateUnitForm({
         <InputField
           id="amount"
           label="金额"
+          error={errors.amount ?? null}
           type="number"
           step="0.01"
           min="0"
@@ -177,8 +205,10 @@ function CreateUnitForm({
         ).map(([k, label, placeholder, options, required]) => (
           <SelectField
             key={k}
+            id={k}
             label={label}
             required={required}
+            error={errors[k] ?? null}
             {...(placeholder ? { placeholder } : {})}
             value={form[k]}
             options={options}
@@ -264,18 +294,29 @@ function CreateUnitForm({
               </Button>
             </div>
             <Input
+              ref={quickNameRef}
+              id="quick-product-name"
+              aria-label="快速创建产品名称"
+              aria-invalid={quickError ? true : undefined}
               placeholder="产品名称 *"
               value={quick.name}
               onChange={(e) => setQuick((q) => ({ ...q, name: e.target.value }))}
             />
+            {quickError && (
+              <p role="alert" className="text-basalt-xs text-basalt-danger-solid">
+                {quickError}
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <SelectField
+                ariaLabel="快速创建产品渠道"
                 value={quick.channel}
                 placeholder="渠道"
                 options={CHANNELS}
                 onChange={(channel) => setQuick((q) => ({ ...q, channel }))}
               />
               <SelectField
+                ariaLabel="快速创建产品类别"
                 value={quick.category}
                 placeholder="类别"
                 options={PRODUCT_CATEGORIES}
@@ -313,6 +354,11 @@ function CreateUnitForm({
           />
         </Field>
       </div>
+      {errors.form && (
+        <p role="alert" className="text-basalt-sm text-basalt-danger-solid">
+          {errors.form}
+        </p>
+      )}
       <FormActions
         onCancel={() => onOpenChange(false)}
         pending={isPending}

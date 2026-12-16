@@ -15,7 +15,7 @@ import {
   Trash2,
   Warehouse,
 } from "@nocoo/basalt/icons";
-import { useCallback, useMemo, useState, useTransition } from "react";
+import { useCallback, useMemo, useRef, useState, useTransition } from "react";
 import { Link, useLoaderData, useNavigate, useRevalidator, useSearchParams } from "react-router";
 import { createProduct, deleteProduct, updateProduct } from "@/app/actions";
 import { CategoryBadge, ChannelBadge, CurrencyBadge } from "@/components/shared/colored-badge";
@@ -25,6 +25,7 @@ import { KpiStrip } from "@/components/shared/kpi-strip";
 import {
   FormActions,
   FormDialog,
+  focusFirstInvalid,
   IconBtn,
   InputField,
   PageTitle,
@@ -621,14 +622,22 @@ function ProductForm({
     rate: product?.annualReturnRate != null ? String(product.annualReturnRate * 100) : "",
   });
   const [isPending, startTransition] = useTransition();
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const formRef = useRef<HTMLFormElement>(null);
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!form.name.trim()) {
+      setErrors({ name: "请输入产品名称" });
+      focusFirstInvalid(formRef.current, ["name"]);
+      return;
+    }
+    setErrors({});
     startTransition(async () => {
       const payload = {
-        name: form.name,
+        name: form.name.trim(),
         code: form.code || null,
         channel: form.channel || null,
         category: form.category || null,
@@ -651,16 +660,17 @@ function ProductForm({
         toast.success(product ? "产品已更新" : "产品已创建");
         onSuccess();
       } else {
-        toast.danger(res.error);
+        setErrors({ form: res.error });
       }
     });
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-4">
       <InputField
         id="name"
         label="名称"
+        error={errors.name ?? null}
         value={form.name}
         onChange={(v) => set("name", v)}
         required
@@ -723,6 +733,11 @@ function ProductForm({
             />
           ))}
         </LayerCard.Well>
+      )}
+      {errors.form && (
+        <p role="alert" className="text-basalt-sm text-basalt-danger-solid">
+          {errors.form}
+        </p>
       )}
       <FormActions onCancel={onClose} pending={isPending} submitLabel={product ? "保存" : "创建"} />
     </form>

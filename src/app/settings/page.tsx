@@ -215,7 +215,9 @@ export default function SettingsPage() {
           >
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <Label htmlFor="savings-rate-input">目标储蓄率</Label>
+                <span id="savings-rate-label" className="text-basalt-sm leading-none font-medium">
+                  目标储蓄率
+                </span>
                 <div className="flex items-center gap-2">
                   <span className="font-display text-basalt-3xl font-bold text-basalt-primary tabular-nums">
                     {form.savingsRateTarget}%
@@ -223,6 +225,7 @@ export default function SettingsPage() {
                 </div>
               </div>
               <Slider
+                aria-labelledby="savings-rate-label"
                 value={[form.savingsRateTarget]}
                 onValueChange={([v]) =>
                   setForm((f) => ({ ...f, savingsRateTarget: clampSavingsRate(v ?? 0) }))
@@ -493,6 +496,7 @@ function RateControl({
         </div>
       </div>
       <Slider
+        aria-label={label}
         min={min}
         max={max}
         step={step}
