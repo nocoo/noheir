@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.0.3] - 2026-12-16
+
+### Fixes
+
+- **a11y** — close remaining security and a11y gaps
+
 ## [4.0.2] - 2026-12-16
 
 ### Features
