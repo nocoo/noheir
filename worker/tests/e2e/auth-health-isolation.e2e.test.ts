@@ -89,6 +89,21 @@ describe("E2E: /api/live, Access auth & cross-user isolation", () => {
       expect((await rawFetch({ path, method: "POST", body: { sql: "SELECT 1" } })).status).toBe(
         401,
       );
+
+    const logoutRes = await rawFetch({ path: "/api/auth/logout", method: "POST", omitAuth: true });
+    expect(logoutRes.status).toBe(204);
+    expect(logoutRes.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
+    expect(logoutRes.headers.get("cache-control")).toContain("no-store");
+    expect(
+      (
+        await rawFetch({
+          path: "/api/auth/logout",
+          method: "POST",
+          omitAuth: true,
+          headers: { Origin: "https://attacker.example" },
+        })
+      ).status,
+    ).toBe(403);
   });
 
   describe("cross-user isolation", () => {

@@ -16,6 +16,7 @@ import {
   isApiPath,
   isFetchMetadataBlocked,
   isPublicRoute,
+  isSameOriginRequest,
   originOf,
 } from "../lib/request-policy";
 import {
@@ -152,6 +153,22 @@ app.get("/.well-known/api-catalog", (c) =>
   c.json({ api: "/api/v1", openapi: "/api/v1/openapi.json", instructions: "/api/v1/instructions" }),
 );
 app.route("/api/v1", createMachineApi());
+
+app.post("/api/auth/logout", (c) => {
+  if (c.req.header("Authorization")) return c.json({ error: "Human authentication required" }, 401);
+  if (
+    !isSameOriginRequest({
+      origin: c.req.header("Origin") ?? null,
+      referer: c.req.header("Referer") ?? null,
+      siteUrl: c.env.SITE_URL,
+    })
+  ) {
+    return c.json({ error: "Forbidden" }, 403);
+  }
+  c.header("Clear-Site-Data", '"cache", "cookies", "storage"');
+  c.header("Cache-Control", "no-store");
+  return c.body(null, 204);
+});
 
 app.use("*", async (c, next) => {
   if (c.req.method === "OPTIONS" || isPublicRoute(c.req.method, new URL(c.req.url).pathname))

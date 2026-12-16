@@ -40,7 +40,6 @@ import { isNavItemActive, NAV_GROUPS } from "@/lib/navigation";
 import pkg from "../../../package.json";
 import { useYear, YEAR_ENABLED_PATHS } from "./year-context";
 
-const ACCESS_LOGOUT_URL = "/cdn-cgi/access/logout";
 const SIDEBAR_COLLAPSED_KEY = "noheir:sidebar-collapsed";
 const buildHrefWithYear = (href: string, year: number) =>
   YEAR_ENABLED_PATHS.has(href) ? `${href}?year=${year}` : href;
@@ -131,7 +130,7 @@ function NoheirSidebarBody({
   const { collapsed, peek, peeking } = useSidebar();
   const railCollapsed = collapsed && !(peek && peeking);
   const { year } = useYear();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const userName = user?.name ?? "用户";
   const userEmail = user?.email ?? "";
 
@@ -233,7 +232,7 @@ function NoheirSidebarBody({
           email={userEmail || undefined}
           avatar={avatar}
           tooltip={userName}
-          signOutHref={ACCESS_LOGOUT_URL}
+          onSignOut={logout}
           signOutLabel="退出登录"
         />
       </SidebarFooter>

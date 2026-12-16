@@ -115,6 +115,19 @@ describe("worker/src/index middleware, health, auth & fallback", () => {
     await eq(403, "/api/auth/me");
     expect((await js("/api/auth/me")).user.id).toBe("owner");
 
+    const logoutRes = await req("/api/auth/logout", "POST", undefined, { omitJwt: true });
+    expect(logoutRes.status).toBe(204);
+    expect(logoutRes.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
+    expect(logoutRes.headers.get("cache-control")).toContain("no-store");
+    await eq(403, "/api/auth/logout", "POST", undefined, {
+      omitJwt: true,
+      headers: { Origin: "https://evil.test" },
+    });
+    await eq(401, "/api/auth/logout", "POST", undefined, {
+      omitJwt: true,
+      headers: { Authorization: "Bearer nhk_test" },
+    });
+
     await eq(200, "/dashboard");
     const assetRes = await req("/dashboard");
     expect(assetRes.headers.get("content-security-policy")).toContain("script-src 'self'");

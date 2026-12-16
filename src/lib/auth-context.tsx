@@ -41,9 +41,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     fetchMe();
   }, [fetchMe]);
 
-  const logout = () => {
-    window.location.href = "/cdn-cgi/access/logout";
-  };
+  const logout = useCallback(() => {
+    void (async () => {
+      try {
+        await fetch("/api/auth/logout", {
+          method: "POST",
+          credentials: "same-origin",
+        });
+      } catch {}
+      try {
+        localStorage.clear();
+        sessionStorage.clear();
+      } catch {}
+      window.location.assign("/cdn-cgi/access/logout");
+    })();
+  }, []);
 
   return (
     <AuthContext.Provider value={{ user, loading, error, refresh: fetchMe, logout }}>
