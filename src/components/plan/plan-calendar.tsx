@@ -161,7 +161,7 @@ export function PlanCalendar({
   );
   const { year, month } = parseIso(viewMonth);
   const heading = `${year} 年 ${month} 月`;
-  const cellRefs = React.useRef<Array<HTMLDivElement | null>>([]);
+  const cellRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
   const defaultActiveIdx = React.useMemo(() => {
     const selectedIdx = selectedDay ? cells.findIndex((c) => c.iso === selectedDay) : -1;
     if (selectedIdx >= 0) return selectedIdx;
@@ -204,68 +204,62 @@ export function PlanCalendar({
               return (
                 <div
                   key={cell.iso}
-                  ref={(el) => {
-                    cellRefs.current[idx] = el;
-                  }}
                   role="gridcell"
-                  tabIndex={idx === activeIdx ? 0 : -1}
                   data-iso={cell.iso}
                   data-in-month={cell.inMonth ? "true" : "false"}
-                  aria-label={`${cell.iso}${occs.length > 0 ? ` ${occs.length} 项` : ""}`}
-                  aria-current={isToday ? "date" : undefined}
                   aria-selected={isSelected || undefined}
-                  onFocus={(e) => {
-                    if (e.target === e.currentTarget) setActiveIdx(idx);
-                  }}
-                  onClick={() => {
-                    setActiveIdx(idx);
-                    onSelectDay?.(cell.iso);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.target !== e.currentTarget) return;
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onSelectDay?.(cell.iso);
-                      return;
-                    }
-                    const nextDelta: Record<string, number> = {
-                      ArrowRight: 1,
-                      ArrowLeft: -1,
-                      ArrowDown: 7,
-                      ArrowUp: -7,
-                    };
-                    let targetIdx: number | null = null;
-                    if (e.key in nextDelta) {
-                      targetIdx = idx + (nextDelta[e.key] ?? 0);
-                    } else if (e.key === "Home") {
-                      targetIdx = weekIdx * 7;
-                    } else if (e.key === "End") {
-                      targetIdx = weekIdx * 7 + 6;
-                    }
-                    if (targetIdx != null && targetIdx >= 0 && targetIdx < cells.length) {
-                      e.preventDefault();
-                      setActiveIdx(targetIdx);
-                      cellRefs.current[targetIdx]?.focus();
-                    }
-                  }}
                   className={cn(
-                    "basalt-focus basalt-focus-inset relative flex min-h-[6.5rem] cursor-pointer flex-col gap-1 border-r border-b border-basalt-border p-1.5 text-left transition-colors focus-visible:z-10",
+                    "relative flex min-h-[6.5rem] flex-col gap-1 border-r border-b border-basalt-border p-1.5 text-left transition-colors focus-within:z-10",
                     cell.inMonth
                       ? "bg-basalt-background hover:bg-basalt-accent/30"
                       : "bg-basalt-muted/30 text-basalt-muted-foreground hover:bg-basalt-muted/50",
                     isSelected && "ring-2 ring-basalt-foreground ring-inset",
                   )}
                 >
-                  <span
+                  <button
+                    ref={(el) => {
+                      cellRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    tabIndex={idx === activeIdx ? 0 : -1}
+                    aria-label={`${cell.iso}${occs.length > 0 ? ` ${occs.length} 项` : ""}`}
+                    aria-current={isToday ? "date" : undefined}
+                    aria-pressed={isSelected || undefined}
+                    onFocus={() => setActiveIdx(idx)}
+                    onClick={() => {
+                      setActiveIdx(idx);
+                      onSelectDay?.(cell.iso);
+                    }}
+                    onKeyDown={(e) => {
+                      const nextDelta: Record<string, number> = {
+                        ArrowRight: 1,
+                        ArrowLeft: -1,
+                        ArrowDown: 7,
+                        ArrowUp: -7,
+                      };
+                      let targetIdx: number | null = null;
+                      if (e.key in nextDelta) {
+                        targetIdx = idx + (nextDelta[e.key] ?? 0);
+                      } else if (e.key === "Home") {
+                        targetIdx = weekIdx * 7;
+                      } else if (e.key === "End") {
+                        targetIdx = weekIdx * 7 + 6;
+                      }
+                      if (targetIdx != null && targetIdx >= 0 && targetIdx < cells.length) {
+                        e.preventDefault();
+                        setActiveIdx(targetIdx);
+                        cellRefs.current[targetIdx]?.focus();
+                      }
+                    }}
                     className={cn(
-                      "inline-flex w-fit items-center gap-1 rounded-full px-1.5 text-basalt-xs font-medium tabular-nums",
+                      "basalt-focus inline-flex w-fit cursor-pointer items-center gap-1 rounded-full px-1.5 text-basalt-xs font-medium tabular-nums after:absolute after:inset-0 after:content-['']",
                       isToday && "bg-basalt-primary text-basalt-primary-foreground",
                     )}
                   >
                     {cell.day}
-                  </span>
+                  </button>
                   {occs.length > 0 && (
-                    <div className="flex flex-col gap-0.5">
+                    <div className="relative z-10 flex flex-col gap-0.5">
                       {occs.slice(0, MAX_BANNERS).map((rule) => {
                         const colorToken = rule.categoryId
                           ? categoryMap.get(rule.categoryId)?.colorToken

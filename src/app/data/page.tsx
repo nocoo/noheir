@@ -382,26 +382,22 @@ function CsvImportPanel({ onImported }: { onImported: () => void }) {
             if (f) void handleFile(f);
           }}
           onClick={() => fileInputRef.current?.click()}
-          aria-label="选择 CSV 文件上传"
         >
-          <div className="space-y-3">
-            <div className="flex justify-center">
-              <Upload className="size-8 text-basalt-muted-foreground" />
-            </div>
-            <div>
-              <h3 className="text-basalt-lg font-semibold">{stepCopy[step][0]}</h3>
-              <p className="mt-1 text-basalt-sm text-basalt-muted-foreground">
+          <span className="block space-y-3">
+            <span className="flex justify-center">
+              <Upload className="size-8 text-basalt-muted-foreground" aria-hidden="true" />
+            </span>
+            <span className="block">
+              <span className="block text-basalt-lg font-semibold">{stepCopy[step][0]}</span>
+              <span className="mt-1 block text-basalt-sm text-basalt-muted-foreground">
                 {stepCopy[step][1]}
-              </p>
-            </div>
-            <span
-              aria-hidden="true"
-              className="inline-flex h-basalt-control-sm items-center gap-2 rounded-basalt-md border border-basalt-border bg-basalt-card px-3 text-basalt-sm font-medium text-basalt-foreground shadow-basalt-control"
-            >
-              <FileText className="size-4" />
+              </span>
+            </span>
+            <span className="inline-flex h-basalt-control-sm items-center gap-2 rounded-basalt-md border border-basalt-border bg-basalt-card px-3 text-basalt-sm font-medium text-basalt-foreground shadow-basalt-control">
+              <FileText className="size-4" aria-hidden="true" />
               选择文件
             </span>
-          </div>
+          </span>
         </button>
       ) : (
         <div

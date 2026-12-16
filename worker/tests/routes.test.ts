@@ -131,6 +131,11 @@ describe("worker/src/index middleware, health, auth & fallback", () => {
     await eq(200, "/dashboard");
     const assetRes = await req("/dashboard");
     expect(assetRes.headers.get("content-security-policy")).toContain("script-src 'self'");
+    expect(assetRes.headers.get("content-security-policy")).toContain("base-uri 'none'");
+    for (const h of ["Sec-Fetch-Dest", "Sec-Fetch-Mode", "Sec-Fetch-Site"]) {
+      expect(assetRes.headers.get("vary")).toContain(h);
+      expect(ok.headers.get("vary")).toContain(h);
+    }
     expect(assetRes.headers.get("x-frame-options")).toBe("DENY");
     expect(assetRes.headers.get("strict-transport-security")).toBe(
       "max-age=31536000; includeSubDomains",

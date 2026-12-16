@@ -304,6 +304,7 @@ describe("request-policy, identity & live", () => {
 
     const spaHeaders = buildSecurityHeaders({ path: "/cashflow", isHttps: true });
     expect(spaHeaders["Content-Security-Policy"]).toContain("script-src 'self';");
+    expect(spaHeaders["Content-Security-Policy"]).toContain("base-uri 'none';");
     expect(spaHeaders["Strict-Transport-Security"]).toBe("max-age=31536000; includeSubDomains");
     expect(spaHeaders["X-Frame-Options"]).toBe("DENY");
     expect(spaHeaders["X-Content-Type-Options"]).toBe("nosniff");

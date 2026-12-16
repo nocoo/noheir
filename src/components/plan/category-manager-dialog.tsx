@@ -18,7 +18,6 @@ import {
   focusFirstInvalid,
   IconBtn,
   InputField,
-  useRunAction,
 } from "@/components/shared/ui-primitives";
 import { chartVar, PLAN_COLOR_TOKENS } from "@/lib/palette";
 import { cn } from "@/lib/utils";
@@ -199,7 +198,8 @@ export function CategoryManagerDialog({
     { mode: "create" } | { mode: "edit"; row: PlanCategoryItem } | null
   >(null);
   const [deleting, setDeleting] = useState<PlanCategoryItem | null>(null);
-  const { isPending, run } = useRunAction(onMutated);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
 
   const sorted = [...categories].sort(
     (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "zh-CN"),
@@ -211,19 +211,29 @@ export function CategoryManagerDialog({
     if (!a || !b) return;
     const orderA = a.sortOrder === b.sortOrder ? idx : a.sortOrder;
     const orderB = a.sortOrder === b.sortOrder ? idx + delta : b.sortOrder;
-    run(async () => {
+    setActionError(null);
+    startTransition(async () => {
       const r1 = await updateExpenseCategory(
         a.id,
         { name: a.name, colorToken: a.colorToken, sortOrder: orderB },
         a.version,
       );
-      if (!r1.success) return r1;
-      return updateExpenseCategory(
+      if (!r1.success) {
+        setActionError(r1.error);
+        return;
+      }
+      const r2 = await updateExpenseCategory(
         b.id,
         { name: b.name, colorToken: b.colorToken, sortOrder: orderA },
         b.version,
       );
-    }, "排序已更新");
+      if (r2.success) {
+        toast.success("排序已更新");
+        onMutated();
+      } else {
+        setActionError(r2.error);
+      }
+    });
   };
 
   return (
@@ -231,7 +241,10 @@ export function CategoryManagerDialog({
       <Dialog
         open={open}
         onOpenChange={(next) => {
-          if (!next) setEditing(null);
+          if (!next) {
+            setEditing(null);
+            setActionError(null);
+          }
           onOpenChange(next);
         }}
       >
@@ -244,6 +257,11 @@ export function CategoryManagerDialog({
           </DialogHeader>
 
           <div className="space-y-4">
+            {actionError && (
+              <p role="alert" className="text-basalt-sm text-basalt-danger-solid">
+                {actionError}
+              </p>
+            )}
             {editing ? (
               <CategoryEditorForm
                 key={editing.mode === "edit" ? editing.row.id : "create"}
@@ -343,11 +361,19 @@ export function CategoryManagerDialog({
         loading={isPending}
         onConfirm={() => {
           if (!deleting) return;
-          run(
-            () => deleteExpenseCategory(deleting.id, deleting.version),
-            "分类已删除",
-            () => setDeleting(null),
-          );
+          const target = deleting;
+          setActionError(null);
+          startTransition(async () => {
+            const res = await deleteExpenseCategory(target.id, target.version);
+            if (res.success) {
+              toast.success("分类已删除");
+              setDeleting(null);
+              onMutated();
+            } else {
+              setDeleting(null);
+              setActionError(res.error);
+            }
+          });
         }}
       />
     </>

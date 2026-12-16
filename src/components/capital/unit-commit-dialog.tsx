@@ -85,9 +85,13 @@ function InvestmentTimeline({
   if (totalMs <= 0) return null;
   const todayOffset = ((today.getTime() - start.getTime()) / totalMs) * 100;
   const showToday = todayOffset >= 0 && todayOffset <= 100;
+  const segmentSummary = segments
+    .map((seg) => `${seg.label} ${fmtShortDate(seg.startDate)} 至 ${fmtShortDate(seg.endDate)}`)
+    .join("，");
 
   return (
     <div className="space-y-2">
+      <span className="sr-only">{segmentSummary}</span>
       <div className="relative flex h-6 overflow-hidden rounded-basalt-md">
         {segments.map((seg) => {
           const width = ((seg.endDate.getTime() - seg.startDate.getTime()) / totalMs) * 100;
@@ -101,7 +105,6 @@ function InvestmentTimeline({
                   : "flex items-center justify-center bg-basalt-success/20 text-basalt-success"
               }
               style={{ width: `${width}%` }}
-              title={`${seg.label}: ${fmtShortDate(seg.startDate)} - ${fmtShortDate(seg.endDate)}`}
             >
               {width > 8 && (
                 <span className="truncate px-1 text-basalt-sm font-medium">{seg.label}</span>
@@ -206,14 +209,16 @@ export function UnitCommitDialog({
         startDate: initial.startDate ?? "",
         unitNote: initial.note ?? "",
       });
-    } else toast.danger(res.error);
+    } else {
+      setErrors((prev) => ({ ...prev, form: res.error }));
+    }
     setLoading(false);
   }, [unit.id]);
 
   const refreshLogs = useCallback(async () => {
     const res = await listUnitContributionLogs(unit.id);
     if (res.success) setLogs(res.data.logs);
-    else toast.danger(res.error);
+    else setErrors((prev) => ({ ...prev, form: res.error }));
   }, [unit.id]);
 
   useEffect(() => {

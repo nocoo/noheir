@@ -12,10 +12,10 @@ import {
   Settings2,
   X,
 } from "@nocoo/basalt/icons";
-import { useState } from "react";
+import { useRef, useState, useTransition } from "react";
 import { updateContributionLog } from "@/app/actions";
 import { ProductBadge } from "@/components/shared/colored-badge";
-import { IconBtn, SectionTitle, useRunAction } from "@/components/shared/ui-primitives";
+import { IconBtn, SectionTitle } from "@/components/shared/ui-primitives";
 import type { ContributionOperationType, DomainContributionLog } from "@/domain/types";
 import { formatCurrencyFull } from "@/lib/chart-config";
 import { formatOperationDate } from "@/lib/local-date";
@@ -69,22 +69,33 @@ export function UnitLogTimeline({
 }) {
   const [editing, setEditing] = useState<DomainContributionLog | null>(null);
   const [draftPnl, setDraftPnl] = useState("");
-  const { isPending, run } = useRunAction(onRefresh);
+  const [pnlError, setPnlError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const pnlInputRef = useRef<HTMLInputElement>(null);
   const totalPnl = logs.reduce((sum, l) => sum + (l.pnl ?? 0), 0);
 
   const savePnl = (log: DomainContributionLog) => {
     const trimmed = draftPnl.trim();
-    if (trimmed !== "" && Number.isNaN(Number(trimmed))) return void toast.danger("请输入有效数字");
-    run(
-      () =>
-        updateContributionLog(
-          log.id,
-          { pnl: trimmed === "" ? null : Number(trimmed) },
-          editing?.version,
-        ),
-      "损益已更新",
-      () => setEditing(null),
-    );
+    if (trimmed !== "" && Number.isNaN(Number(trimmed))) {
+      setPnlError("请输入有效数字");
+      pnlInputRef.current?.focus();
+      return;
+    }
+    setPnlError(null);
+    startTransition(async () => {
+      const res = await updateContributionLog(
+        log.id,
+        { pnl: trimmed === "" ? null : Number(trimmed) },
+        editing?.version,
+      );
+      if (res.success) {
+        toast.success("损益已更新");
+        setEditing(null);
+        onRefresh();
+      } else {
+        setPnlError(res.error);
+      }
+    });
   };
 
   if (loading) {
@@ -120,6 +131,12 @@ export function UnitLogTimeline({
           </span>
         )}
       </div>
+
+      {pnlError && (
+        <p role="alert" className="text-basalt-xs text-basalt-danger-solid">
+          {pnlError}
+        </p>
+      )}
 
       {logs.length === 0 ? (
         <p className="text-basalt-muted-foreground py-6 text-center text-basalt-xs lg:flex-1">
@@ -169,12 +186,14 @@ export function UnitLogTimeline({
                   {isEditing ? (
                     <span className="flex items-center gap-1">
                       <Input
+                        ref={pnlInputRef}
                         type="number"
                         step="0.01"
                         value={draftPnl}
                         onChange={(e) => setDraftPnl(e.target.value)}
                         placeholder="损益"
                         className="w-24"
+                        aria-invalid={pnlError ? true : undefined}
                         aria-label={`${logCtx} 损益`}
                       />
                       <IconBtn
@@ -186,7 +205,10 @@ export function UnitLogTimeline({
                       <IconBtn
                         icon={X}
                         label={`取消编辑 ${logCtx} 损益`}
-                        onClick={() => setEditing(null)}
+                        onClick={() => {
+                          setEditing(null);
+                          setPnlError(null);
+                        }}
                         disabled={isPending}
                       />
                     </span>
@@ -199,6 +221,7 @@ export function UnitLogTimeline({
                       onClick={() => {
                         setEditing(log);
                         setDraftPnl(log.pnl != null ? String(log.pnl) : "");
+                        setPnlError(null);
                       }}
                       aria-label={`${log.pnl != null ? "编辑" : "记录"} ${logCtx} 损益`}
                     >

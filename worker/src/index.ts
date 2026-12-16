@@ -13,6 +13,7 @@ import { parseTransactionImportRow, parseTransferImportRow } from "../lib/import
 import { liveHeaders, livePayload, liveStatus, resolveBuildSha } from "../lib/live";
 import {
   buildSecurityHeaders,
+  FETCH_METADATA_VARY_HEADERS,
   isApiPath,
   isFetchMetadataBlocked,
   isPublicRoute,
@@ -78,14 +79,41 @@ const parseBody = async <T>(
       };
 };
 
-const applySecurityHeaders = (c: C, response: Response): Response => {
+const computeSecurityHeadersAndVary = (
+  c: C,
+  currentVary: string | null,
+  hasHeader: (k: string) => boolean,
+): Record<string, string> => {
   const url = new URL(c.req.url);
   const isHttps =
     url.protocol === "https:" || c.req.header("X-Forwarded-Proto")?.toLowerCase() === "https";
   const headers = buildSecurityHeaders({ path: url.pathname, isHttps });
-  const res = new Response(response.body, response);
+  const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(headers)) {
-    if (!res.headers.has(k)) res.headers.set(k, v);
+    if (!hasHeader(k)) out[k] = v;
+  }
+  const existingVary = (currentVary ?? "")
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+  const seen = new Set(existingVary.map((v) => v.toLowerCase()));
+  for (const h of FETCH_METADATA_VARY_HEADERS) {
+    if (!seen.has(h.toLowerCase())) {
+      existingVary.push(h);
+      seen.add(h.toLowerCase());
+    }
+  }
+  if (existingVary.length > 0) out.Vary = existingVary.join(", ");
+  return out;
+};
+
+const applySecurityHeaders = (c: C, response: Response): Response => {
+  const res = new Response(response.body, response);
+  const updates = computeSecurityHeadersAndVary(c, res.headers.get("Vary"), (k) =>
+    res.headers.has(k),
+  );
+  for (const [k, v] of Object.entries(updates)) {
+    res.headers.set(k, v);
   }
   return res;
 };
@@ -93,7 +121,12 @@ const applySecurityHeaders = (c: C, response: Response): Response => {
 const app = new Hono<AppEnv>();
 app.use("*", async (c, next) => {
   await next();
-  c.res = applySecurityHeaders(c, c.res);
+  const updates = computeSecurityHeadersAndVary(c, c.res.headers.get("Vary"), (k) =>
+    c.res.headers.has(k),
+  );
+  for (const [k, v] of Object.entries(updates)) {
+    c.header(k, v);
+  }
 });
 app.use("*", async (c, next) => {
   beginApiRequest(c);

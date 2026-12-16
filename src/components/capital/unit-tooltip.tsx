@@ -16,6 +16,7 @@ import { SectionTitle } from "@/components/shared/ui-primitives";
 import type { DomainProduct } from "@/domain/types";
 import { formatDate, formatMoney } from "@/lib/chart-config";
 import {
+  chartInk,
   getAvailabilityToken,
   getStatusToken,
   getStrategyToken,
@@ -34,7 +35,8 @@ export function UnitTooltip({
   const strategyToken = getStrategyToken(unit.strategy);
   const availabilityToken = getAvailabilityToken(unit.daysUntilAvailable, unit.status);
   const phase = computeUnlockPhase(unit, product);
-  const availabilityColor = withAlpha(availabilityToken, 1);
+  const availabilityDotColor = withAlpha(availabilityToken, 1);
+  const availabilityTextColor = chartInk(availabilityToken);
 
   const productName = unit.productName ?? product?.name ?? null;
   const channel = unit.productChannel ?? product?.channel ?? null;
@@ -140,14 +142,14 @@ export function UnitTooltip({
           <div className="flex items-center gap-1.5">
             <span
               className="size-1.5 rounded-full"
-              style={{ backgroundColor: availabilityColor }}
+              style={{ backgroundColor: availabilityDotColor }}
             />
-            <span className="font-medium" style={{ color: availabilityColor }}>
+            <span className="font-medium" style={{ color: availabilityTextColor }}>
               {unlockLabel}
             </span>
           </div>
           {phase.ratio != null && (
-            <span className="font-mono tabular-nums" style={{ color: availabilityColor }}>
+            <span className="font-mono tabular-nums" style={{ color: availabilityTextColor }}>
               {Math.round(phase.ratio * 100)}%
             </span>
           )}

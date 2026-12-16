@@ -256,6 +256,7 @@ describe("core utilities, theme bootstrap & WorkerDbClient", () => {
     expect(css).toContain("--income: 160 84% 26%;");
     expect(css).toContain("--expense: 350 80% 44%;");
     expect(css).toContain("--badge-chart-mix: 42%;");
+    expect(css).toContain("--badge-chart-mix: 72%;");
   });
 
   test("transaction-mappers & WorkerDbClient If-Match guard", async () => {

@@ -26,7 +26,16 @@ import {
   TooltipTrigger,
 } from "@nocoo/basalt/components/tooltip";
 import { AlertCircle, RefreshCw } from "@nocoo/basalt/icons";
-import { Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  Suspense,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   isRouteErrorResponse,
   Link,
@@ -79,15 +88,18 @@ function extractDynamicTitle(matches: ReturnType<typeof useMatches>): string | n
   return null;
 }
 
+const TitleOverrideContext = createContext<((title: string | null) => void) | null>(null);
+
 export function RootLayout() {
   const [open, setOpen] = useState(false);
+  const [titleOverride, setTitleOverride] = useState<string | null>(null);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const matches = useMatches();
   const dynamicTitle = extractDynamicTitle(matches);
   useEffect(() => {
-    document.title = getPageTitleForPath(pathname, dynamicTitle);
-  }, [pathname, dynamicTitle]);
+    document.title = titleOverride ?? getPageTitleForPath(pathname, dynamicTitle);
+  }, [pathname, dynamicTitle, titleOverride]);
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
@@ -99,7 +111,7 @@ export function RootLayout() {
     return () => document.removeEventListener("keydown", down);
   }, []);
   return (
-    <>
+    <TitleOverrideContext.Provider value={setTitleOverride}>
       <Outlet />
       <BasaltCommandPalette open={open} onOpenChange={setOpen}>
         <CommandInput placeholder="搜索页面或功能..." className="pr-10" />
@@ -148,16 +160,23 @@ export function RootLayout() {
         <ModalClose />
       </BasaltCommandPalette>
       <Toaster />
-    </>
+    </TitleOverrideContext.Provider>
   );
 }
 
 export function RouteErrorBoundary() {
   const error = useRouteError();
   const isNotFound = isRouteErrorResponse(error) && error.status === 404;
+  const setTitleOverride = useContext(TitleOverrideContext);
   useEffect(() => {
-    document.title = isNotFound ? "页面不存在 - noheir" : "数据加载失败 - noheir";
-  }, [isNotFound]);
+    const title = isNotFound ? "页面不存在 - noheir" : "数据加载失败 - noheir";
+    if (setTitleOverride) {
+      setTitleOverride(title);
+      return () => setTitleOverride(null);
+    }
+    document.title = title;
+    return undefined;
+  }, [isNotFound, setTitleOverride]);
   const message = isNotFound
     ? "您访问的页面不存在或已被移动。"
     : isRouteErrorResponse(error)

@@ -279,10 +279,7 @@ export default function AccountsSettingsPage() {
               计入净资产
             </Label>
           </div>
-          <div
-            className="flex items-center gap-1.5"
-            title="仅标识该账户余额已被资金单元追踪，是否计入净资产由左侧开关独立控制"
-          >
+          <div className="flex items-center gap-1.5">
             <Checkbox
               id={`um-${accountName}`}
               size="sm"
