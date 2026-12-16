@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.0.2] - 2026-12-16
+
+### Features
+
+- **auth** — clear site data before access logout
+- **security** — add headers and fetch metadata guard
+
+### Fixes
+
+- **a11y** — repair calendar, charts and landmarks
+- **a11y** — name controls and inline modal errors
+- **a11y** — meet wcag contrast and target sizes
+
+### Chores
+
+- **deps** — bump semver override to 7.8.6
+
 ## [4.0.1] - 2026-12-13
 
 ### Fixes
