@@ -11,7 +11,13 @@ import {
 import type { ExistingUser } from "../lib/identity";
 import { parseTransactionImportRow, parseTransferImportRow } from "../lib/import-parse";
 import { liveHeaders, livePayload, liveStatus, resolveBuildSha } from "../lib/live";
-import { isApiPath, isPublicRoute, originOf } from "../lib/request-policy";
+import {
+  buildSecurityHeaders,
+  isApiPath,
+  isFetchMetadataBlocked,
+  isPublicRoute,
+  originOf,
+} from "../lib/request-policy";
 import {
   buildUserReplaceStatements,
   buildYearReplaceStatements,
@@ -71,7 +77,23 @@ const parseBody = async <T>(
       };
 };
 
+const applySecurityHeaders = (c: C, response: Response): Response => {
+  const url = new URL(c.req.url);
+  const isHttps =
+    url.protocol === "https:" || c.req.header("X-Forwarded-Proto")?.toLowerCase() === "https";
+  const headers = buildSecurityHeaders({ path: url.pathname, isHttps });
+  const res = new Response(response.body, response);
+  for (const [k, v] of Object.entries(headers)) {
+    if (!res.headers.has(k)) res.headers.set(k, v);
+  }
+  return res;
+};
+
 const app = new Hono<AppEnv>();
+app.use("*", async (c, next) => {
+  await next();
+  c.res = applySecurityHeaders(c, c.res);
+});
 app.use("*", async (c, next) => {
   beginApiRequest(c);
   await next();
@@ -97,6 +119,21 @@ app.use(
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
   }),
 );
+app.use("*", async (c, next) => {
+  if (c.req.method === "OPTIONS") return next();
+  if (
+    isFetchMetadataBlocked({
+      method: c.req.method,
+      path: new URL(c.req.url).pathname,
+      fetchSite: c.req.header("Sec-Fetch-Site") ?? null,
+      fetchMode: c.req.header("Sec-Fetch-Mode") ?? null,
+      fetchDest: c.req.header("Sec-Fetch-Dest") ?? null,
+    })
+  ) {
+    return c.json({ error: "Cross-site request blocked" }, 403);
+  }
+  return next();
+});
 app.use("*", async (c, next) => {
   c.set("d1", c.env.DB);
   return next();
@@ -357,11 +394,18 @@ app.get("*", async (c) =>
 );
 app.notFound((c) => c.json({ error: "Not found" }, 404));
 app.onError((err, c) => {
-  if (err instanceof ApiError) return problem(c, err);
-  if (err instanceof HTTPException) return err.getResponse();
-  if (err instanceof SyntaxError) return c.json({ error: "Invalid JSON" }, 400);
-  console.error(`[Worker Error] ${c.req.method} ${c.req.path}:`, err.name);
-  return c.json({ error: "Internal server error" }, 500);
+  const res =
+    err instanceof ApiError
+      ? problem(c, err)
+      : err instanceof HTTPException
+        ? err.getResponse()
+        : err instanceof SyntaxError
+          ? c.json({ error: "Invalid JSON" }, 400)
+          : (() => {
+              console.error(`[Worker Error] ${c.req.method} ${c.req.path}:`, err.name);
+              return c.json({ error: "Internal server error" }, 500);
+            })();
+  return applySecurityHeaders(c, res);
 });
 
 export default app;

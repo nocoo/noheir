@@ -171,7 +171,10 @@ describe("core utilities, theme bootstrap & WorkerDbClient", () => {
       isNavItemActive("/capital-other", "/capital"),
     ]).toEqual([true, false, false, true, true, true, false]);
 
-    const script = readFileSync("index.html", "utf8").match(/<script>(.*?)<\/script>/s)?.[1] ?? "";
+    const html = readFileSync("index.html", "utf8");
+    expect(html).toContain('<script src="/theme-init.js"></script>');
+    expect(html).not.toMatch(/<script>.*?<\/script>/s);
+    const script = readFileSync("public/theme-init.js", "utf8");
     for (const [stored, dark, mode] of [
       ["system", true, "dark"],
       ["system", false, "light"],

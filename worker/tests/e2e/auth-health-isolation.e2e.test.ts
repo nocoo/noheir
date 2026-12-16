@@ -19,6 +19,13 @@ describe("E2E: /api/live, Access auth & cross-user isolation", () => {
     const res = await rawFetch({ path: "/api/live", omitAuth: true });
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toContain("no-store");
+    expect(res.headers.get("x-frame-options")).toBe("DENY");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("cross-origin-opener-policy")).toBe("same-origin");
+    expect(res.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+    expect(res.headers.get("content-security-policy")).toBe(
+      "default-src 'none'; frame-ancestors 'none'",
+    );
     const body = await res.json();
     expect(body).toMatchObject({
       status: "ok",
@@ -49,6 +56,18 @@ describe("E2E: /api/live, Access auth & cross-user isolation", () => {
           method: "POST",
           headers: { Origin: "https://attacker.example" },
           body: { name: "csrf" },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await rawFetch({
+          path: "/api/auth/me",
+          headers: {
+            "Sec-Fetch-Site": "cross-site",
+            "Sec-Fetch-Mode": "cors",
+            "Sec-Fetch-Dest": "empty",
+          },
         })
       ).status,
     ).toBe(403);

@@ -16,8 +16,10 @@ import {
 } from "../lib/identity";
 import { liveHeaders, livePayload, liveStatus, resolveBuildSha } from "../lib/live";
 import {
+  buildSecurityHeaders,
   extractAccessJwt,
   isApiPath,
+  isFetchMetadataBlocked,
   isMutatingMethod,
   isPublicRoute,
   isSameOriginRequest,
@@ -191,6 +193,132 @@ describe("request-policy, identity & live", () => {
       [{ Cookie: "CF_Authorization=" }, null],
     ] as [Record<string, string>, string | null][])
       expect(extractAccessJwt(new Request(siteUrl, { headers }))).toBe(want);
+
+    for (const [args, want] of [
+      [
+        { method: "GET", path: "/api/auth/me", fetchSite: null, fetchMode: null, fetchDest: null },
+        false,
+      ],
+      [
+        {
+          method: "GET",
+          path: "/api/auth/me",
+          fetchSite: "same-origin",
+          fetchMode: "cors",
+          fetchDest: "empty",
+        },
+        false,
+      ],
+      [
+        {
+          method: "GET",
+          path: "/",
+          fetchSite: "none",
+          fetchMode: "navigate",
+          fetchDest: "document",
+        },
+        false,
+      ],
+      [
+        {
+          method: "GET",
+          path: "/cashflow",
+          fetchSite: "cross-site",
+          fetchMode: "navigate",
+          fetchDest: "document",
+        },
+        false,
+      ],
+      [
+        {
+          method: "GET",
+          path: "/api/live",
+          fetchSite: "cross-site",
+          fetchMode: "cors",
+          fetchDest: "empty",
+        },
+        false,
+      ],
+      [
+        {
+          method: "GET",
+          path: "/opengraph-image.png",
+          fetchSite: "cross-site",
+          fetchMode: "no-cors",
+          fetchDest: "image",
+        },
+        false,
+      ],
+      [
+        {
+          method: "GET",
+          path: "/api/auth/me",
+          fetchSite: "cross-site",
+          fetchMode: "navigate",
+          fetchDest: "document",
+        },
+        true,
+      ],
+      [
+        {
+          method: "GET",
+          path: "/api/v1/transactions",
+          fetchSite: "cross-site",
+          fetchMode: "cors",
+          fetchDest: "empty",
+        },
+        true,
+      ],
+      [
+        {
+          method: "POST",
+          path: "/api/products",
+          fetchSite: "cross-site",
+          fetchMode: "cors",
+          fetchDest: "empty",
+        },
+        true,
+      ],
+      [
+        {
+          method: "GET",
+          path: "/api/auth/me",
+          fetchSite: "same-site",
+          fetchMode: "cors",
+          fetchDest: "empty",
+        },
+        true,
+      ],
+      [
+        {
+          method: "GET",
+          path: "/dashboard",
+          fetchSite: "cross-site",
+          fetchMode: "no-cors",
+          fetchDest: "iframe",
+        },
+        true,
+      ],
+    ] as const)
+      expect(isFetchMetadataBlocked(args)).toBe(want);
+
+    const spaHeaders = buildSecurityHeaders({ path: "/cashflow", isHttps: true });
+    expect(spaHeaders["Content-Security-Policy"]).toContain("script-src 'self';");
+    expect(spaHeaders["Strict-Transport-Security"]).toBe("max-age=31536000; includeSubDomains");
+    expect(spaHeaders["X-Frame-Options"]).toBe("DENY");
+    expect(spaHeaders["X-Content-Type-Options"]).toBe("nosniff");
+    expect(spaHeaders["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
+    expect(spaHeaders["Cross-Origin-Opener-Policy"]).toBe("same-origin");
+    expect(spaHeaders["Cross-Origin-Resource-Policy"]).toBe("same-origin");
+
+    const apiHeaders = buildSecurityHeaders({ path: "/api/transactions", isHttps: false });
+    expect(apiHeaders["Content-Security-Policy"]).toBe(
+      "default-src 'none'; frame-ancestors 'none'",
+    );
+    expect(apiHeaders["Strict-Transport-Security"]).toBeUndefined();
+
+    const ogHeaders = buildSecurityHeaders({ path: "/opengraph-image.png", isHttps: true });
+    expect(ogHeaders["Cross-Origin-Resource-Policy"]).toBe("cross-origin");
   });
 
   test("identity normalization & live health contract", () => {

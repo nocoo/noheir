@@ -116,6 +116,38 @@ describe("worker/src/index middleware, health, auth & fallback", () => {
     expect((await js("/api/auth/me")).user.id).toBe("owner");
 
     await eq(200, "/dashboard");
+    const assetRes = await req("/dashboard");
+    expect(assetRes.headers.get("content-security-policy")).toContain("script-src 'self'");
+    expect(assetRes.headers.get("x-frame-options")).toBe("DENY");
+    expect(assetRes.headers.get("strict-transport-security")).toBe(
+      "max-age=31536000; includeSubDomains",
+    );
+    expect(assetRes.headers.get("cross-origin-opener-policy")).toBe("same-origin");
+    expect(assetRes.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+    expect(ok.headers.get("content-security-policy")).toBe(
+      "default-src 'none'; frame-ancestors 'none'",
+    );
+
+    mockVerify.mockClear();
+    const blockedFetchMeta = await req("/api/auth/me", "GET", undefined, {
+      headers: {
+        "Sec-Fetch-Site": "cross-site",
+        "Sec-Fetch-Mode": "cors",
+        "Sec-Fetch-Dest": "empty",
+      },
+    });
+    expect(blockedFetchMeta.status).toBe(403);
+    expect(mockVerify).not.toHaveBeenCalled();
+
+    const allowedNav = await req("/dashboard", "GET", undefined, {
+      headers: {
+        "Sec-Fetch-Site": "cross-site",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Dest": "document",
+      },
+    });
+    expect(allowedNav.status).toBe(200);
+
     await eq(503, "/dashboard", "GET", undefined, { envOverride: { ASSETS: undefined } });
     await eq(404, "/api/does-not-exist");
     await eq(404, "/api/does-not-exist", "POST", {});
@@ -128,7 +160,14 @@ describe("worker/src/index middleware, health, auth & fallback", () => {
         return harness.d1.prepare(sql);
       },
     } as unknown as D1Database;
-    await eq(500, "/api/settings", "GET", undefined, { envOverride: { DB: brokenSettings } });
+    const errRes = await req("/api/settings", "GET", undefined, {
+      envOverride: { DB: brokenSettings },
+    });
+    expect(errRes.status).toBe(500);
+    expect(errRes.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(errRes.headers.get("content-security-policy")).toBe(
+      "default-src 'none'; frame-ancestors 'none'",
+    );
     errSpy.mockRestore();
 
     const tooBig = { headers: { "Content-Length": String(MAX_IMPORT_BODY_BYTES + 10) } };
