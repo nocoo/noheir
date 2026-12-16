@@ -41,7 +41,12 @@ import {
 } from "react-router";
 import { DashboardSkeleton } from "@/components/shared/page-skeleton";
 import { ModalClose } from "@/components/shared/ui-primitives";
-import { buildBreadcrumbsForPath, EXTRA_ROUTE_META, NAV_GROUPS } from "@/lib/navigation";
+import {
+  buildBreadcrumbsForPath,
+  EXTRA_ROUTE_META,
+  getPageTitleForPath,
+  NAV_GROUPS,
+} from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { GlobalYearSelector } from "./global-year-selector";
 import { EnvironmentSwitch, PersistedSidebarProvider, Sidebar, ThemeToggle } from "./sidebar";
@@ -77,6 +82,12 @@ function extractDynamicTitle(matches: ReturnType<typeof useMatches>): string | n
 export function RootLayout() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const matches = useMatches();
+  const dynamicTitle = extractDynamicTitle(matches);
+  useEffect(() => {
+    document.title = getPageTitleForPath(pathname, dynamicTitle);
+  }, [pathname, dynamicTitle]);
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
@@ -144,6 +155,9 @@ export function RootLayout() {
 export function RouteErrorBoundary() {
   const error = useRouteError();
   const isNotFound = isRouteErrorResponse(error) && error.status === 404;
+  useEffect(() => {
+    document.title = isNotFound ? "页面不存在 - noheir" : "数据加载失败 - noheir";
+  }, [isNotFound]);
   const message = isNotFound
     ? "您访问的页面不存在或已被移动。"
     : isRouteErrorResponse(error)
@@ -315,9 +329,15 @@ function AppShellInner() {
                 {CNY_SUMMARY_ROUTES.has(pathname) && !isMobile && (
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <Badge tone="neutral" className="cursor-help font-mono">
-                        CNY
-                      </Badge>
+                      <button
+                        type="button"
+                        aria-label="币种汇总口径：仅统计 CNY"
+                        className="basalt-focus inline-flex cursor-help rounded-basalt-full"
+                      >
+                        <Badge tone="neutral" className="font-mono">
+                          CNY
+                        </Badge>
+                      </button>
                     </TooltipTrigger>
                     <TooltipContent>
                       金额汇总仅统计 CNY（人民币），不做跨币种汇率折算；多币种记录仍完整保留。

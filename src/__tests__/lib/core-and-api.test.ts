@@ -20,6 +20,7 @@ import {
 import {
   buildBreadcrumbsForPath,
   FEATURE_PLAN_CALENDAR,
+  getPageTitleForPath,
   isNavItemActive,
   NAV_GROUPS,
 } from "@/lib/navigation";
@@ -172,6 +173,52 @@ describe("core utilities, theme bootstrap & WorkerDbClient", () => {
       isNavItemActive("/capital", "/capital"),
       isNavItemActive("/capital-other", "/capital"),
     ]).toEqual([true, false, false, true, true, true, false]);
+
+    expect([
+      getPageTitleForPath("/login"),
+      getPageTitleForPath("/"),
+      getPageTitleForPath("/cashflow"),
+      getPageTitleForPath("/compare"),
+      getPageTitleForPath("/accounts"),
+      getPageTitleForPath("/accounts/settings"),
+      getPageTitleForPath("/health"),
+      getPageTitleForPath("/capital"),
+      getPageTitleForPath("/capital/units"),
+      getPageTitleForPath("/capital/logs"),
+      getPageTitleForPath("/capital/products"),
+      getPageTitleForPath("/plan"),
+      getPageTitleForPath("/settings"),
+      getPageTitleForPath("/api-keys"),
+      getPageTitleForPath("/analyses"),
+      getPageTitleForPath("/analyses/r1", "九月复盘"),
+      getPageTitleForPath("/analyses/r1"),
+      getPageTitleForPath("/data"),
+      getPageTitleForPath("/terms"),
+      getPageTitleForPath("/privacy"),
+      getPageTitleForPath("/unknown-xyz"),
+    ]).toEqual([
+      "登录 - noheir",
+      "总览 - noheir",
+      "收支分析 - noheir",
+      "时段对比 - noheir",
+      "账户管理 - noheir",
+      "账户配置 - noheir",
+      "财务健康 - noheir",
+      "资金总览 - noheir",
+      "资金单元 - noheir",
+      "投放流水 - noheir",
+      "产品目录 - noheir",
+      "资金计划 - noheir",
+      "财务设置 - noheir",
+      "API 密钥 - noheir",
+      "分析报告 - noheir",
+      "九月复盘 - 分析报告 - noheir",
+      "分析报告详情 - noheir",
+      "数据管理 - noheir",
+      "服务条款 - noheir",
+      "隐私政策 - noheir",
+      "noheir - 个人财务管理",
+    ]);
 
     const html = readFileSync("index.html", "utf8");
     expect(html).toContain('<script src="/theme-init.js"></script>');

@@ -28,16 +28,20 @@ export default function LoginPage() {
           />
           <ThemeToggle />
         </div>
-        <div className="flex flex-1 items-center justify-center p-4">
+        <main className="flex flex-1 items-center justify-center p-4">
           <div
             data-basalt-surface-root=""
             className="relative flex aspect-[54/86] w-72 flex-col overflow-hidden rounded-2xl bg-basalt-card ring-1 ring-basalt-border shadow-basalt-lg"
           >
             <div className="bg-basalt-primary px-5 py-4">
               <div className="flex items-center justify-between">
-                <div className="h-4 w-8 rounded-full bg-basalt-background/80" />
+                <div className="h-4 w-8 rounded-full bg-basalt-background/80" aria-hidden="true" />
                 <div className="flex items-center gap-2">
-                  <Shield className="size-4 text-basalt-primary-foreground" strokeWidth={1.5} />
+                  <Shield
+                    className="size-4 text-basalt-primary-foreground"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
                   <span className="text-basalt-sm font-semibold text-basalt-primary-foreground">
                     noheir
                   </span>
@@ -50,7 +54,7 @@ export default function LoginPage() {
                 <span className="font-mono text-basalt-xs tracking-wider text-basalt-primary-foreground/50">
                   ID {stamp}
                 </span>
-                <div className="flex h-6 items-stretch gap-px">
+                <div className="flex h-6 items-stretch gap-px" aria-hidden="true">
                   {BARS.map((w, i) => (
                     <div
                       // biome-ignore lint/suspicious/noArrayIndexKey: fixed decorative barcode
@@ -80,7 +84,10 @@ export default function LoginPage() {
                 登录以管理你的财务数据
               </p>
               {error && (
-                <div className="mt-3 w-full rounded-basalt-lg bg-basalt-danger/10 px-3 py-2 text-center text-basalt-xs text-basalt-danger">
+                <div
+                  role="alert"
+                  className="mt-3 w-full rounded-basalt-lg bg-basalt-danger/10 px-3 py-2 text-center text-basalt-xs text-basalt-danger"
+                >
                   {error === "AccessDenied"
                     ? "访问被拒绝，你的账号未获授权。"
                     : "登录失败，请重试。"}
@@ -97,7 +104,7 @@ export default function LoginPage() {
                 }}
                 className="w-full cursor-pointer rounded-xl"
               >
-                <Shield className="size-4" />
+                <Shield className="size-4" aria-hidden="true" />
                 Cloudflare Access 登录
               </Button>
               <p className="mt-3 text-center text-basalt-xs leading-relaxed text-basalt-muted-foreground/80">
@@ -107,12 +114,12 @@ export default function LoginPage() {
 
             <div className="absolute right-0 bottom-0 left-0 flex items-center justify-center border-t border-basalt-border bg-basalt-secondary/50 py-2.5">
               <div className="flex items-center gap-1.5">
-                <div className="size-1.5 rounded-full bg-basalt-success" />
+                <div className="size-1.5 rounded-full bg-basalt-success" aria-hidden="true" />
                 <span className="text-basalt-xs text-basalt-muted-foreground">安全认证</span>
               </div>
             </div>
           </div>
-        </div>
+        </main>
         <footer className="py-4 text-center text-basalt-xs text-basalt-muted-foreground">
           由{" "}
           <BasaltLink

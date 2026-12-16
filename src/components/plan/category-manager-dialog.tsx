@@ -161,7 +161,7 @@ function CategoryEditorForm({
                 }}
                 style={{ backgroundColor: chartVar(token) }}
                 className={cn(
-                  "h-8 w-full rounded-basalt-md outline-none transition-transform hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-basalt-ring focus-visible:ring-offset-2 focus-visible:ring-offset-basalt-background",
+                  "basalt-focus h-8 w-full rounded-basalt-md transition-transform hover:scale-[1.03]",
                   selected &&
                     "ring-2 ring-basalt-foreground ring-offset-2 ring-offset-basalt-background",
                 )}

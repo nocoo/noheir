@@ -1,3 +1,4 @@
+import { Button } from "@nocoo/basalt";
 import {
   ChartFrame,
   ChartTooltip,
@@ -68,71 +69,101 @@ export function RankedBarPanel({
     );
   }
   return (
-    <ChartFrame ariaLabel={ariaLabel} size={height} {...(summary ? { summary } : {})}>
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} layout="vertical" margin={{ top: 8, right: 20, bottom: 8, left: 4 }}>
-          <CartesianGrid
-            strokeDasharray="3 3"
-            horizontal={false}
-            className="stroke-basalt-border/50"
-          />
-          <XAxis
-            type="number"
-            tick={{ fontSize: 12, fill: chartAxis }}
-            axisLine={false}
-            tickLine={false}
-            tickFormatter={(v: number) => formatCompactMoney(v, currency)}
-          />
-          <YAxis
-            type="category"
-            dataKey="name"
-            width={92}
-            tick={{ fontSize: 12, fill: chartAxis }}
-            axisLine={false}
-            tickLine={false}
-          />
-          <Tooltip
-            cursor={{ fill: "hsl(var(--basalt-muted) / 0.35)" }}
-            content={({ active, payload }) => {
-              const item = active
-                ? (payload?.[0]?.payload as RankedBarItem | undefined)
-                : undefined;
-              if (!item) return null;
-              return (
-                <ChartTooltip>
-                  <p className="mb-1 text-basalt-sm font-semibold">{item.name}</p>
-                  <ChartTooltipRow
-                    label="金额"
-                    color={singleColor ?? getChartColor(0)}
-                    value={formatMoney(item.value, currency)}
-                  />
-                  <ChartTooltipRow
-                    label="占比"
-                    hideIndicator
-                    value={`${item.percentage.toFixed(1)}%`}
-                  />
-                </ChartTooltip>
-              );
-            }}
-          />
-          <Bar
-            dataKey="value"
-            radius={[0, 4, 4, 0]}
-            isAnimationActive={false}
-            {...(onSelect ? { className: "cursor-pointer" } : {})}
-            onClick={(barData: { name?: string | undefined }) => {
-              if (onSelect && barData?.name) onSelect(barData.name);
-            }}
+    <div>
+      <ChartFrame ariaLabel={ariaLabel} size={height} {...(summary ? { summary } : {})}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart
+            data={data}
+            layout="vertical"
+            margin={{ top: 8, right: 20, bottom: 8, left: 4 }}
           >
-            {data.map((entry, i) => {
-              const baseColor = singleColor ?? getChartColor(i);
-              const dimmed = selectedName != null && selectedName !== entry.name;
-              return <Cell key={entry.name} fill={baseColor} fillOpacity={dimmed ? 0.35 : 0.92} />;
-            })}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-    </ChartFrame>
+            <CartesianGrid
+              strokeDasharray="3 3"
+              horizontal={false}
+              className="stroke-basalt-border/50"
+            />
+            <XAxis
+              type="number"
+              tick={{ fontSize: 12, fill: chartAxis }}
+              axisLine={false}
+              tickLine={false}
+              tickFormatter={(v: number) => formatCompactMoney(v, currency)}
+            />
+            <YAxis
+              type="category"
+              dataKey="name"
+              width={92}
+              tick={{ fontSize: 12, fill: chartAxis }}
+              axisLine={false}
+              tickLine={false}
+            />
+            <Tooltip
+              cursor={{ fill: "hsl(var(--basalt-muted) / 0.35)" }}
+              content={({ active, payload }) => {
+                const item = active
+                  ? (payload?.[0]?.payload as RankedBarItem | undefined)
+                  : undefined;
+                if (!item) return null;
+                return (
+                  <ChartTooltip>
+                    <p className="mb-1 text-basalt-sm font-semibold">{item.name}</p>
+                    <ChartTooltipRow
+                      label="金额"
+                      color={singleColor ?? getChartColor(0)}
+                      value={formatMoney(item.value, currency)}
+                    />
+                    <ChartTooltipRow
+                      label="占比"
+                      hideIndicator
+                      value={`${item.percentage.toFixed(1)}%`}
+                    />
+                  </ChartTooltip>
+                );
+              }}
+            />
+            <Bar
+              dataKey="value"
+              radius={[0, 4, 4, 0]}
+              isAnimationActive={false}
+              {...(onSelect ? { className: "cursor-pointer" } : {})}
+              onClick={(barData: { name?: string | undefined }) => {
+                if (onSelect && barData?.name) onSelect(barData.name);
+              }}
+            >
+              {data.map((entry, i) => {
+                const baseColor = singleColor ?? getChartColor(i);
+                const dimmed = selectedName != null && selectedName !== entry.name;
+                return (
+                  <Cell key={entry.name} fill={baseColor} fillOpacity={dimmed ? 0.35 : 0.92} />
+                );
+              })}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </ChartFrame>
+      {onSelect && (
+        <fieldset className="sr-only focus-within:not-sr-only focus-within:m-0 focus-within:mt-2 focus-within:flex focus-within:flex-wrap focus-within:gap-1.5 focus-within:rounded-basalt-md focus-within:border focus-within:border-basalt-border focus-within:bg-basalt-secondary/60 focus-within:p-2">
+          <legend className="sr-only">{ariaLabel} 维度筛选键盘操作</legend>
+          {data.map((item) => {
+            const pressed = selectedName === item.name;
+            return (
+              <Button
+                key={item.name}
+                type="button"
+                variant={pressed ? "secondary" : "outline"}
+                size="sm"
+                aria-pressed={pressed}
+                onClick={() => onSelect(item.name)}
+                className="h-7 px-2 text-basalt-xs tabular-nums"
+              >
+                {item.name} · {formatCompactMoney(item.value, currency)} (
+                {item.percentage.toFixed(1)}%)
+              </Button>
+            );
+          })}
+        </fieldset>
+      )}
+    </div>
   );
 }
 

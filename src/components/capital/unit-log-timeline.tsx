@@ -131,6 +131,7 @@ export function UnitLogTimeline({
             const meta = LOG_OP_META[log.operationType] ?? LOG_OP_META.adjust;
             const Icon = meta.icon;
             const isEditing = editing?.id === log.id;
+            const logCtx = `${formatOperationDate(log.operationDate)} ${meta.label}`;
 
             return (
               <li key={log.id} className={cn("space-y-1.5 py-3", log.isDeleted && "opacity-50")}>
@@ -174,17 +175,17 @@ export function UnitLogTimeline({
                         onChange={(e) => setDraftPnl(e.target.value)}
                         placeholder="损益"
                         className="w-24"
-                        aria-label="损益"
+                        aria-label={`${logCtx} 损益`}
                       />
                       <IconBtn
                         icon={Check}
-                        label="保存损益"
+                        label={`保存 ${logCtx} 损益`}
                         onClick={() => savePnl(log)}
                         disabled={isPending}
                       />
                       <IconBtn
                         icon={X}
-                        label="取消"
+                        label={`取消编辑 ${logCtx} 损益`}
                         onClick={() => setEditing(null)}
                         disabled={isPending}
                       />
@@ -199,7 +200,7 @@ export function UnitLogTimeline({
                         setEditing(log);
                         setDraftPnl(log.pnl != null ? String(log.pnl) : "");
                       }}
-                      aria-label={log.pnl != null ? "编辑损益" : "记录损益"}
+                      aria-label={`${log.pnl != null ? "编辑" : "记录"} ${logCtx} 损益`}
                     >
                       <Pencil className="size-2.5" />
                       {log.pnl != null ? (

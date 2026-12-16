@@ -141,3 +141,17 @@ export function buildBreadcrumbsForPath(
       : [{ label: navItem.label }]),
   ];
 }
+
+export function getPageTitleForPath(pathname: string, dynamicTitle?: string | null): string {
+  if (pathname === "/login") return "登录 - noheir";
+  if (pathname === "/") return "总览 - noheir";
+  const extra = EXTRA_ROUTE_META.find((r) => r.href === pathname);
+  if (extra) return `${extra.label} - noheir`;
+  const navItem = ALL_NAV_ITEMS.find(
+    (item) => item.href !== "/" && isNavItemActive(pathname, item.href),
+  );
+  if (!navItem) return "noheir - 个人财务管理";
+  if (pathname === navItem.href) return `${navItem.label} - noheir`;
+  const leaf = dynamicTitle?.trim();
+  return leaf ? `${leaf} - ${navItem.label} - noheir` : `${navItem.label}详情 - noheir`;
+}

@@ -161,117 +161,171 @@ export function PlanCalendar({
   );
   const { year, month } = parseIso(viewMonth);
   const heading = `${year} 年 ${month} 月`;
+  const cellRefs = React.useRef<Array<HTMLDivElement | null>>([]);
+  const defaultActiveIdx = React.useMemo(() => {
+    const selectedIdx = selectedDay ? cells.findIndex((c) => c.iso === selectedDay) : -1;
+    if (selectedIdx >= 0) return selectedIdx;
+    const todayIdx = todayIso ? cells.findIndex((c) => c.iso === todayIso) : -1;
+    if (todayIdx >= 0) return todayIdx;
+    const firstInMonth = cells.findIndex((c) => c.inMonth);
+    return Math.max(firstInMonth, 0);
+  }, [cells, selectedDay, todayIso]);
+  const [activeIdx, setActiveIdx] = React.useState(defaultActiveIdx);
+  React.useEffect(() => {
+    setActiveIdx(defaultActiveIdx);
+  }, [defaultActiveIdx]);
+  const weeks = React.useMemo(
+    () =>
+      Array.from({ length: 6 }, (_, w) => ({ weekIdx: w, items: cells.slice(w * 7, w * 7 + 7) })),
+    [cells],
+  );
 
   return (
     <div className="w-full select-none" data-view-month={viewMonth}>
-      <div
-        role="row"
-        className="grid grid-cols-7 border-b border-basalt-border pb-2 text-center text-basalt-xs font-medium text-basalt-muted-foreground"
-      >
-        {WEEKDAY_HEADERS.map((label) => (
-          <div key={label} role="columnheader" aria-label={`星期${label}`}>
-            {label}
-          </div>
-        ))}
-      </div>
-      <div
-        role="grid"
-        aria-label={heading}
-        className="grid grid-cols-7 border-l border-basalt-border"
-      >
-        {cells.map((cell) => {
-          const occs = occurrenceMap.get(cell.iso) ?? [];
-          const isToday = todayIso != null && cell.iso === todayIso;
-          const isSelected = selectedDay != null && cell.iso === selectedDay;
-          const overflow = Math.max(0, occs.length - MAX_BANNERS);
-          return (
-            <div
-              key={cell.iso}
-              role="gridcell"
-              tabIndex={0}
-              data-iso={cell.iso}
-              data-in-month={cell.inMonth ? "true" : "false"}
-              aria-label={`${cell.iso}${occs.length > 0 ? ` ${occs.length} 项` : ""}`}
-              aria-current={isToday ? "date" : undefined}
-              aria-selected={isSelected || undefined}
-              onClick={() => onSelectDay?.(cell.iso)}
-              onKeyDown={(e) => {
-                if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-                  e.preventDefault();
-                  onSelectDay?.(cell.iso);
-                }
-              }}
-              className={cn(
-                "relative flex min-h-[6.5rem] cursor-pointer flex-col gap-1 border-r border-b border-basalt-border p-1.5 text-left outline-none transition-colors focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-basalt-ring",
-                cell.inMonth
-                  ? "bg-basalt-background hover:bg-basalt-accent/30"
-                  : "bg-basalt-muted/30 text-basalt-muted-foreground hover:bg-basalt-muted/50",
-                isSelected && "ring-2 ring-basalt-foreground ring-inset",
-              )}
-            >
-              <span
-                className={cn(
-                  "inline-flex w-fit items-center gap-1 rounded-full px-1.5 text-basalt-xs font-medium tabular-nums",
-                  isToday && "bg-basalt-primary text-basalt-primary-foreground",
-                )}
-              >
-                {cell.day}
-              </span>
-              {occs.length > 0 && (
-                <div className="flex flex-col gap-0.5">
-                  {occs.slice(0, MAX_BANNERS).map((rule) => {
-                    const colorToken = rule.categoryId
-                      ? categoryMap.get(rule.categoryId)?.colorToken
-                      : undefined;
-                    const compactAmt = formatCompactMoney(rule.amountCents / 100, rule.currency);
-                    return (
-                      <button
-                        key={`${cell.iso}-${rule.id}`}
-                        type="button"
-                        data-rule-id={rule.id}
-                        data-color={
-                          colorToken && CHART_TOKENS.includes(colorToken) ? colorToken : "fallback"
-                        }
-                        data-testid={`banner-${cell.iso}-${rule.id}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (onOpenRule) onOpenRule(rule.id);
-                          else onSelectDay?.(cell.iso);
-                        }}
-                        title={`${rule.name} · ${formatMoney(rule.amountCents / 100, rule.currency)}`}
-                        aria-label={`${rule.name} ${compactAmt}`}
-                        style={{ borderLeftColor: chartTokenColor(colorToken) }}
-                        className={cn(
-                          "flex w-full items-center justify-between gap-1 rounded-basalt-sm border-l-[3px] bg-basalt-muted/70 px-1.5 py-0.5 text-basalt-xs leading-tight font-medium text-basalt-foreground outline-none transition-colors hover:bg-basalt-muted focus-visible:ring-2 focus-visible:ring-basalt-ring",
-                          !cell.inMonth && "opacity-60",
-                        )}
-                      >
-                        <span className="min-w-0 flex-1 truncate text-left">{rule.name}</span>
-                        <span className="shrink-0 whitespace-nowrap tabular-nums">
-                          {compactAmt}
-                        </span>
-                      </button>
-                    );
-                  })}
-                  {overflow > 0 && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectDay?.(cell.iso);
-                      }}
-                      data-testid={`overflow-${cell.iso}`}
-                      className="rounded-basalt-sm px-1.5 py-0.5 text-left text-basalt-xs font-medium text-basalt-muted-foreground outline-none hover:bg-basalt-accent"
-                      aria-label={`查看 ${cell.iso} 全部 ${occs.length} 项周期支出`}
-                    >
-                      +{overflow}
-                    </button>
+      <div role="grid" aria-label={heading} className="border-l border-basalt-border">
+        <div
+          role="row"
+          className="grid grid-cols-7 border-b border-basalt-border pb-2 text-center text-basalt-xs font-medium text-basalt-muted-foreground"
+        >
+          {WEEKDAY_HEADERS.map((label) => (
+            <div key={label} role="columnheader" aria-label={`星期${label}`}>
+              {label}
+            </div>
+          ))}
+        </div>
+        {weeks.map(({ weekIdx, items }) => (
+          <div key={items[0]?.iso ?? weekIdx} role="row" className="grid grid-cols-7">
+            {items.map((cell, colIdx) => {
+              const idx = weekIdx * 7 + colIdx;
+              const occs = occurrenceMap.get(cell.iso) ?? [];
+              const isToday = todayIso != null && cell.iso === todayIso;
+              const isSelected = selectedDay != null && cell.iso === selectedDay;
+              const overflow = Math.max(0, occs.length - MAX_BANNERS);
+              return (
+                <div
+                  key={cell.iso}
+                  ref={(el) => {
+                    cellRefs.current[idx] = el;
+                  }}
+                  role="gridcell"
+                  tabIndex={idx === activeIdx ? 0 : -1}
+                  data-iso={cell.iso}
+                  data-in-month={cell.inMonth ? "true" : "false"}
+                  aria-label={`${cell.iso}${occs.length > 0 ? ` ${occs.length} 项` : ""}`}
+                  aria-current={isToday ? "date" : undefined}
+                  aria-selected={isSelected || undefined}
+                  onFocus={(e) => {
+                    if (e.target === e.currentTarget) setActiveIdx(idx);
+                  }}
+                  onClick={() => {
+                    setActiveIdx(idx);
+                    onSelectDay?.(cell.iso);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onSelectDay?.(cell.iso);
+                      return;
+                    }
+                    const nextDelta: Record<string, number> = {
+                      ArrowRight: 1,
+                      ArrowLeft: -1,
+                      ArrowDown: 7,
+                      ArrowUp: -7,
+                    };
+                    let targetIdx: number | null = null;
+                    if (e.key in nextDelta) {
+                      targetIdx = idx + (nextDelta[e.key] ?? 0);
+                    } else if (e.key === "Home") {
+                      targetIdx = weekIdx * 7;
+                    } else if (e.key === "End") {
+                      targetIdx = weekIdx * 7 + 6;
+                    }
+                    if (targetIdx != null && targetIdx >= 0 && targetIdx < cells.length) {
+                      e.preventDefault();
+                      setActiveIdx(targetIdx);
+                      cellRefs.current[targetIdx]?.focus();
+                    }
+                  }}
+                  className={cn(
+                    "basalt-focus basalt-focus-inset relative flex min-h-[6.5rem] cursor-pointer flex-col gap-1 border-r border-b border-basalt-border p-1.5 text-left transition-colors focus-visible:z-10",
+                    cell.inMonth
+                      ? "bg-basalt-background hover:bg-basalt-accent/30"
+                      : "bg-basalt-muted/30 text-basalt-muted-foreground hover:bg-basalt-muted/50",
+                    isSelected && "ring-2 ring-basalt-foreground ring-inset",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "inline-flex w-fit items-center gap-1 rounded-full px-1.5 text-basalt-xs font-medium tabular-nums",
+                      isToday && "bg-basalt-primary text-basalt-primary-foreground",
+                    )}
+                  >
+                    {cell.day}
+                  </span>
+                  {occs.length > 0 && (
+                    <div className="flex flex-col gap-0.5">
+                      {occs.slice(0, MAX_BANNERS).map((rule) => {
+                        const colorToken = rule.categoryId
+                          ? categoryMap.get(rule.categoryId)?.colorToken
+                          : undefined;
+                        const compactAmt = formatCompactMoney(
+                          rule.amountCents / 100,
+                          rule.currency,
+                        );
+                        return (
+                          <button
+                            key={`${cell.iso}-${rule.id}`}
+                            type="button"
+                            data-rule-id={rule.id}
+                            data-color={
+                              colorToken && CHART_TOKENS.includes(colorToken)
+                                ? colorToken
+                                : "fallback"
+                            }
+                            data-testid={`banner-${cell.iso}-${rule.id}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (onOpenRule) onOpenRule(rule.id);
+                              else onSelectDay?.(cell.iso);
+                            }}
+                            title={`${rule.name} · ${formatMoney(rule.amountCents / 100, rule.currency)}`}
+                            aria-label={`${rule.name} ${compactAmt}`}
+                            style={{ borderLeftColor: chartTokenColor(colorToken) }}
+                            className={cn(
+                              "basalt-focus flex w-full items-center justify-between gap-1 rounded-basalt-sm border-l-[3px] bg-basalt-muted/70 px-1.5 py-0.5 text-basalt-xs leading-tight font-medium text-basalt-foreground transition-colors hover:bg-basalt-muted",
+                              !cell.inMonth && "opacity-60",
+                            )}
+                          >
+                            <span className="min-w-0 flex-1 truncate text-left">{rule.name}</span>
+                            <span className="shrink-0 whitespace-nowrap tabular-nums">
+                              {compactAmt}
+                            </span>
+                          </button>
+                        );
+                      })}
+                      {overflow > 0 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectDay?.(cell.iso);
+                          }}
+                          data-testid={`overflow-${cell.iso}`}
+                          className="basalt-focus inline-flex min-h-6 min-w-6 items-center rounded-basalt-sm px-1.5 py-0.5 text-left text-basalt-xs font-medium text-basalt-muted-foreground hover:bg-basalt-accent"
+                          aria-label={`查看 ${cell.iso} 全部 ${occs.length} 项周期支出`}
+                        >
+                          +{overflow}
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
-              )}
-            </div>
-          );
-        })}
+              );
+            })}
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -335,6 +389,7 @@ export function DayDetailPopover({
                       type="button"
                       variant="ghost"
                       size="sm"
+                      aria-label={`编辑 ${rule.name}`}
                       onClick={() => onOpenRule(rule.id)}
                     >
                       编辑

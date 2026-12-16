@@ -391,37 +391,41 @@ export default function CapitalLogsPage() {
         header: "操作",
         textAlign: "end",
         width: "84px",
-        accessor: (log) => (
-          <div className="flex items-center justify-end gap-1">
-            {log.isDeleted ? (
-              <IconBtn
-                icon={RotateCcw}
-                label="恢复记录"
-                onClick={() => handleRestore(log)}
-                disabled={isPending}
-              />
-            ) : (
-              <>
+        accessor: (log) => {
+          const rowCtx =
+            `${formatOperationDate(log.operationDate)} ${unitNameMap.get(log.unitId) ?? ""}`.trim();
+          return (
+            <div className="flex items-center justify-end gap-1">
+              {log.isDeleted ? (
                 <IconBtn
-                  icon={Pencil}
-                  label="编辑记录"
-                  onClick={() => {
-                    setEditingLog(log);
-                    setFormOpen(true);
-                  }}
+                  icon={RotateCcw}
+                  label={`恢复 ${rowCtx} 记录`}
+                  onClick={() => handleRestore(log)}
                   disabled={isPending}
                 />
-                <IconBtn
-                  icon={Trash2}
-                  label="删除记录"
-                  destructive
-                  onClick={() => setDeleteTarget(log)}
-                  disabled={isPending}
-                />
-              </>
-            )}
-          </div>
-        ),
+              ) : (
+                <>
+                  <IconBtn
+                    icon={Pencil}
+                    label={`编辑 ${rowCtx} 记录`}
+                    onClick={() => {
+                      setEditingLog(log);
+                      setFormOpen(true);
+                    }}
+                    disabled={isPending}
+                  />
+                  <IconBtn
+                    icon={Trash2}
+                    label={`删除 ${rowCtx} 记录`}
+                    destructive
+                    onClick={() => setDeleteTarget(log)}
+                    disabled={isPending}
+                  />
+                </>
+              )}
+            </div>
+          );
+        },
       },
     ],
     [unitCur, unitNameMap, handleRestore, isPending],

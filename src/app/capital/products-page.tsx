@@ -761,7 +761,12 @@ function ReturnRateCell({
     <div className="flex items-center gap-1.5 whitespace-nowrap tabular-nums">
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className={`cursor-help font-medium ${textClass}`}>{pct.toFixed(2)}%</span>
+          <button
+            type="button"
+            className={`basalt-focus cursor-help rounded-basalt-xs font-medium ${textClass}`}
+          >
+            {pct.toFixed(2)}%
+          </button>
         </TooltipTrigger>
         <TooltipContent>
           <p>日收益率约 {(pct / 365).toFixed(4)}%</p>

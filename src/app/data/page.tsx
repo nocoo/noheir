@@ -350,75 +350,86 @@ function CsvImportPanel({ onImported }: { onImported: () => void }) {
         })}
       </div>
 
-      {/* biome-ignore lint/a11y/useSemanticElements: dropzone requires drag/drop events */}
-      <div
-        className={cn(
-          "relative cursor-pointer rounded-basalt-lg border-2 border-dashed p-8 text-center transition-colors",
-          isDragging
-            ? "border-basalt-primary bg-basalt-primary/5"
-            : "border-basalt-border hover:border-basalt-primary/50",
-          (step === "parsing" || step === "validating" || step === "uploading") &&
-            "pointer-events-none opacity-60",
-        )}
-        onDragOver={(e) => {
-          e.preventDefault();
-          if (step === "idle") setIsDragging(true);
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".csv"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f && step === "idle") void handleFile(f);
         }}
-        onDragLeave={() => setIsDragging(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setIsDragging(false);
-          const f = e.dataTransfer.files[0];
-          if (step === "idle" && f) void handleFile(f);
-        }}
-        onClick={() => step === "idle" && fileInputRef.current?.click()}
-        onKeyDown={(e) => {
-          if (
-            e.currentTarget === e.target &&
-            step === "idle" &&
-            (e.key === "Enter" || e.key === " ")
-          ) {
-            e.preventDefault();
-            fileInputRef.current?.click();
-          }
-        }}
-        role="button"
-        tabIndex={step === "idle" ? 0 : -1}
-        aria-label="选择 CSV 文件上传"
-      >
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".csv"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f && step === "idle") void handleFile(f);
-          }}
-        />
-        <div className="space-y-3">
-          <div className="flex justify-center">
-            {step === "idle" && <Upload className="size-8 text-basalt-muted-foreground" />}
-            {(step === "parsing" || step === "validating" || step === "uploading") && (
-              <Loader2 className="size-8 animate-spin text-basalt-primary" />
-            )}
-            {(step === "confirming" || step === "done") && (
-              <CheckCircle2 className="size-8 text-basalt-success" />
-            )}
-            {step === "error" && <AlertTriangle className="size-8 text-basalt-danger" />}
-          </div>
-          <div>
-            <h3 className="text-basalt-lg font-semibold">{stepCopy[step][0]}</h3>
-            <p className="mt-1 text-basalt-sm text-basalt-muted-foreground">{stepCopy[step][1]}</p>
-          </div>
-          {step === "idle" && (
-            <Button type="button" variant="outline" size="sm">
-              <FileText className="mr-2 size-4" />
-              选择文件
-            </Button>
+      />
+
+      {step === "idle" ? (
+        <button
+          type="button"
+          className={cn(
+            "basalt-focus relative block w-full cursor-pointer rounded-basalt-lg border-2 border-dashed p-8 text-center transition-colors",
+            isDragging
+              ? "border-basalt-primary bg-basalt-primary/5"
+              : "border-basalt-border hover:border-basalt-primary/50",
           )}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsDragging(false);
+            const f = e.dataTransfer.files[0];
+            if (f) void handleFile(f);
+          }}
+          onClick={() => fileInputRef.current?.click()}
+          aria-label="选择 CSV 文件上传"
+        >
+          <div className="space-y-3">
+            <div className="flex justify-center">
+              <Upload className="size-8 text-basalt-muted-foreground" />
+            </div>
+            <div>
+              <h3 className="text-basalt-lg font-semibold">{stepCopy[step][0]}</h3>
+              <p className="mt-1 text-basalt-sm text-basalt-muted-foreground">
+                {stepCopy[step][1]}
+              </p>
+            </div>
+            <span
+              aria-hidden="true"
+              className="inline-flex h-basalt-control-sm items-center gap-2 rounded-basalt-md border border-basalt-border bg-basalt-card px-3 text-basalt-sm font-medium text-basalt-foreground shadow-basalt-control"
+            >
+              <FileText className="size-4" />
+              选择文件
+            </span>
+          </div>
+        </button>
+      ) : (
+        <div
+          className={cn(
+            "relative rounded-basalt-lg border-2 border-dashed border-basalt-border p-8 text-center transition-colors",
+            (step === "parsing" || step === "validating" || step === "uploading") &&
+              "pointer-events-none opacity-60",
+          )}
+        >
+          <div className="space-y-3">
+            <div className="flex justify-center">
+              {(step === "parsing" || step === "validating" || step === "uploading") && (
+                <Loader2 className="size-8 animate-spin text-basalt-primary" />
+              )}
+              {(step === "confirming" || step === "done") && (
+                <CheckCircle2 className="size-8 text-basalt-success" />
+              )}
+              {step === "error" && <AlertTriangle className="size-8 text-basalt-danger" />}
+            </div>
+            <div>
+              <h3 className="text-basalt-lg font-semibold">{stepCopy[step][0]}</h3>
+              <p className="mt-1 text-basalt-sm text-basalt-muted-foreground">
+                {stepCopy[step][1]}
+              </p>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
 
       {step === "confirming" && (
         <div className="space-y-3">

@@ -436,6 +436,7 @@ export default function AccountsSettingsPage() {
         <Button
           size="sm"
           variant="outline"
+          aria-label={`校准 ${item.account} (${item.currency}) 余额`}
           onClick={() =>
             setReconcile({
               item,

@@ -598,7 +598,7 @@ export default function AccountsPage() {
                       onClick={() => selectAccount(r.name)}
                       aria-current={isSel ? "true" : undefined}
                       className={cn(
-                        "w-full border-l-2 px-4 py-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-basalt-primary",
+                        "basalt-focus basalt-focus-inset w-full border-l-2 px-4 py-3 text-left transition-colors",
                         isSel
                           ? "border-l-basalt-primary bg-basalt-primary/10"
                           : "border-l-transparent hover:bg-basalt-secondary/60",

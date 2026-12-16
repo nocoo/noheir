@@ -233,250 +233,272 @@ export function ComposedFinanceChart<T extends Record<string, unknown>>({
   );
 
   return (
-    <ChartFrame
-      ariaLabel={ariaLabel}
-      size={HEIGHT_CLASS[height]}
-      {...(summary ? { summary } : {})}
-      legend={series.length > 1 ? legend : undefined}
-    >
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart
-          data={data}
-          margin={{
-            top: 16,
-            right: hasRight ? 12 : 20,
-            left: 4,
-            bottom: xAngle ? 36 : 4,
-          }}
-          {...(onPointClick
-            ? {
-                onClick: (state: { activeTooltipIndex?: number | string | null | undefined }) => {
-                  const idx = Number(state?.activeTooltipIndex);
-                  const row = Number.isInteger(idx) ? data[idx] : undefined;
-                  if (row) onPointClick(row, idx);
-                },
-              }
-            : {})}
-        >
-          <defs>
-            {visibleSeries
-              .filter((s) => s.kind === "area")
-              .map((s) => (
-                <linearGradient
-                  key={s.key}
-                  id={`${gradPrefix}-${s.key}`}
-                  x1="0"
-                  y1="0"
-                  x2="0"
-                  y2="1"
-                >
-                  <stop offset="5%" stopColor={s.color} stopOpacity={0.28} />
-                  <stop offset="95%" stopColor={s.color} stopOpacity={0.02} />
-                </linearGradient>
-              ))}
-          </defs>
-          <CartesianGrid
-            strokeDasharray="3 3"
-            vertical={false}
-            className="stroke-basalt-border/50"
-          />
-          {shadedRange && (
-            <ReferenceArea
-              yAxisId="left"
-              x1={shadedRange.start}
-              x2={shadedRange.end}
-              fill="hsl(var(--basalt-muted))"
-              fillOpacity={0.45}
-              ifOverflow="extendDomain"
-              {...(shadedRange.label
-                ? {
-                    label: {
-                      value: shadedRange.label,
-                      position: "insideTop",
-                      fontSize: 11,
-                      fill: chartAxis,
-                    },
-                  }
-                : {})}
+    <div>
+      <ChartFrame
+        ariaLabel={ariaLabel}
+        size={HEIGHT_CLASS[height]}
+        {...(summary ? { summary } : {})}
+        legend={series.length > 1 ? legend : undefined}
+      >
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart
+            data={data}
+            margin={{
+              top: 16,
+              right: hasRight ? 12 : 20,
+              left: 4,
+              bottom: xAngle ? 36 : 4,
+            }}
+            {...(onPointClick
+              ? {
+                  onClick: (state: { activeTooltipIndex?: number | string | null | undefined }) => {
+                    const idx = Number(state?.activeTooltipIndex);
+                    const row = Number.isInteger(idx) ? data[idx] : undefined;
+                    if (row) onPointClick(row, idx);
+                  },
+                }
+              : {})}
+          >
+            <defs>
+              {visibleSeries
+                .filter((s) => s.kind === "area")
+                .map((s) => (
+                  <linearGradient
+                    key={s.key}
+                    id={`${gradPrefix}-${s.key}`}
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <stop offset="5%" stopColor={s.color} stopOpacity={0.28} />
+                    <stop offset="95%" stopColor={s.color} stopOpacity={0.02} />
+                  </linearGradient>
+                ))}
+            </defs>
+            <CartesianGrid
+              strokeDasharray="3 3"
+              vertical={false}
+              className="stroke-basalt-border/50"
             />
-          )}
-          <XAxis
-            dataKey={xKey}
-            tick={{ fontSize: 12, fill: chartAxis }}
-            axisLine={{ stroke: "hsl(var(--basalt-border))" }}
-            tickLine={false}
-            {...(xAngle ? { angle: xAngle, textAnchor: "end", height: 60 } : {})}
-          />
-          <YAxis
-            yAxisId="left"
-            width={64}
-            domain={leftDomain}
-            tick={{ fontSize: 12, fill: chartAxis }}
-            axisLine={false}
-            tickLine={false}
-            tickFormatter={formatTick(leftFormat)}
-          />
-          {hasRight && rightDomain && (
+            {shadedRange && (
+              <ReferenceArea
+                yAxisId="left"
+                x1={shadedRange.start}
+                x2={shadedRange.end}
+                fill="hsl(var(--basalt-muted))"
+                fillOpacity={0.45}
+                ifOverflow="extendDomain"
+                {...(shadedRange.label
+                  ? {
+                      label: {
+                        value: shadedRange.label,
+                        position: "insideTop",
+                        fontSize: 11,
+                        fill: chartAxis,
+                      },
+                    }
+                  : {})}
+              />
+            )}
+            <XAxis
+              dataKey={xKey}
+              tick={{ fontSize: 12, fill: chartAxis }}
+              axisLine={{ stroke: "hsl(var(--basalt-border))" }}
+              tickLine={false}
+              {...(xAngle ? { angle: xAngle, textAnchor: "end", height: 60 } : {})}
+            />
             <YAxis
-              yAxisId="right"
-              orientation="right"
-              width={48}
-              domain={rightDomain}
+              yAxisId="left"
+              width={64}
+              domain={leftDomain}
               tick={{ fontSize: 12, fill: chartAxis }}
               axisLine={false}
               tickLine={false}
-              tickFormatter={formatTick(rightFormat)}
+              tickFormatter={formatTick(leftFormat)}
             />
-          )}
-          <Tooltip
-            cursor={{ fill: "hsl(var(--basalt-muted) / 0.35)" }}
-            content={({ active, payload, label }) => {
-              const items = active ? (payload ?? []).filter((e) => e.value != null) : [];
-              if (!items.length) return null;
-              const row = items[0]?.payload as T | undefined;
-              return (
-                <ChartTooltip style={{ maxWidth: "18rem" }}>
-                  <p className="mb-1.5 text-basalt-sm font-semibold text-basalt-popover-foreground">
-                    {String(label ?? "")}
-                  </p>
-                  <div className="space-y-1">
-                    {items.map((entry) => {
-                      const key = String(entry.dataKey ?? "");
-                      const meta = seriesByKey.get(key);
-                      const fmt =
-                        meta?.format ??
-                        ((meta?.axis ?? "left") === "right" ? rightFormat : leftFormat);
-                      const num = Number(entry.value ?? 0);
-                      return (
-                        <ChartTooltipRow
-                          key={key}
-                          label={meta?.label ?? String(entry.name ?? key)}
-                          color={meta?.color ?? String(entry.color ?? "")}
-                          value={formatSeriesVal(num, fmt, currency)}
+            {hasRight && rightDomain && (
+              <YAxis
+                yAxisId="right"
+                orientation="right"
+                width={48}
+                domain={rightDomain}
+                tick={{ fontSize: 12, fill: chartAxis }}
+                axisLine={false}
+                tickLine={false}
+                tickFormatter={formatTick(rightFormat)}
+              />
+            )}
+            <Tooltip
+              cursor={{ fill: "hsl(var(--basalt-muted) / 0.35)" }}
+              content={({ active, payload, label }) => {
+                const items = active ? (payload ?? []).filter((e) => e.value != null) : [];
+                if (!items.length) return null;
+                const row = items[0]?.payload as T | undefined;
+                return (
+                  <ChartTooltip style={{ maxWidth: "18rem" }}>
+                    <p className="mb-1.5 text-basalt-sm font-semibold text-basalt-popover-foreground">
+                      {String(label ?? "")}
+                    </p>
+                    <div className="space-y-1">
+                      {items.map((entry) => {
+                        const key = String(entry.dataKey ?? "");
+                        const meta = seriesByKey.get(key);
+                        const fmt =
+                          meta?.format ??
+                          ((meta?.axis ?? "left") === "right" ? rightFormat : leftFormat);
+                        const num = Number(entry.value ?? 0);
+                        return (
+                          <ChartTooltipRow
+                            key={key}
+                            label={meta?.label ?? String(entry.name ?? key)}
+                            color={meta?.color ?? String(entry.color ?? "")}
+                            value={formatSeriesVal(num, fmt, currency)}
+                          />
+                        );
+                      })}
+                    </div>
+                    {references.length > 0 && (
+                      <>
+                        <ChartTooltipDivider />
+                        <div className="space-y-0.5">
+                          {references
+                            .filter((r) => r.label)
+                            .map((r) => (
+                              <ChartTooltipSummary
+                                key={r.label}
+                                label={r.label}
+                                value={formatSeriesVal(
+                                  r.y,
+                                  (r.axis ?? "left") === "right" ? rightFormat : leftFormat,
+                                  currency,
+                                )}
+                              />
+                            ))}
+                        </div>
+                      </>
+                    )}
+                    {row && tooltipFooter && (
+                      <>
+                        <ChartTooltipDivider />
+                        <div className="text-basalt-xs text-basalt-muted-foreground">
+                          {tooltipFooter(row)}
+                        </div>
+                      </>
+                    )}
+                  </ChartTooltip>
+                );
+              }}
+            />
+            {references.map((ref, idx) => (
+              <ReferenceLine
+                key={`${ref.axis ?? "left"}-${ref.label ?? idx}`}
+                yAxisId={ref.axis ?? "left"}
+                y={ref.y}
+                stroke={ref.color}
+                strokeDasharray={ref.dashed === false ? undefined : "4 4"}
+                strokeWidth={1.5}
+                {...(ref.label
+                  ? {
+                      label: {
+                        value: ref.label,
+                        fill: ref.color,
+                        fontSize: 11,
+                        position: ref.position ?? "insideTopRight",
+                      },
+                    }
+                  : {})}
+              />
+            ))}
+            {visibleSeries.map((s) => {
+              const axis = s.axis ?? "left";
+              if (s.kind === "bar") {
+                return (
+                  <Bar
+                    key={s.key}
+                    yAxisId={axis}
+                    dataKey={s.key}
+                    name={s.label}
+                    fill={s.color}
+                    fillOpacity={s.opacity ?? 0.9}
+                    radius={s.stackId ? [0, 0, 0, 0] : [4, 4, 0, 0]}
+                    {...(s.stackId ? { stackId: s.stackId } : {})}
+                    {...(s.barSize ? { barSize: s.barSize } : {})}
+                    isAnimationActive={!reducedMotion}
+                    animationDuration={280}
+                  >
+                    {s.cellColor &&
+                      data.map((row, i) => (
+                        <Cell
+                          key={`${s.key}-${String(row[xKey] ?? i)}`}
+                          fill={s.cellColor?.(row) ?? s.color}
                         />
-                      );
-                    })}
-                  </div>
-                  {references.length > 0 && (
-                    <>
-                      <ChartTooltipDivider />
-                      <div className="space-y-0.5">
-                        {references
-                          .filter((r) => r.label)
-                          .map((r) => (
-                            <ChartTooltipSummary
-                              key={r.label}
-                              label={r.label}
-                              value={formatSeriesVal(
-                                r.y,
-                                (r.axis ?? "left") === "right" ? rightFormat : leftFormat,
-                                currency,
-                              )}
-                            />
-                          ))}
-                      </div>
-                    </>
-                  )}
-                  {row && tooltipFooter && (
-                    <>
-                      <ChartTooltipDivider />
-                      <div className="text-basalt-xs text-basalt-muted-foreground">
-                        {tooltipFooter(row)}
-                      </div>
-                    </>
-                  )}
-                </ChartTooltip>
-              );
-            }}
-          />
-          {references.map((ref, idx) => (
-            <ReferenceLine
-              key={`${ref.axis ?? "left"}-${ref.label ?? idx}`}
-              yAxisId={ref.axis ?? "left"}
-              y={ref.y}
-              stroke={ref.color}
-              strokeDasharray={ref.dashed === false ? undefined : "4 4"}
-              strokeWidth={1.5}
-              {...(ref.label
-                ? {
-                    label: {
-                      value: ref.label,
-                      fill: ref.color,
-                      fontSize: 11,
-                      position: ref.position ?? "insideTopRight",
-                    },
-                  }
-                : {})}
-            />
-          ))}
-          {visibleSeries.map((s) => {
-            const axis = s.axis ?? "left";
-            if (s.kind === "bar") {
+                      ))}
+                  </Bar>
+                );
+              }
+              if (s.kind === "area") {
+                return (
+                  <Area
+                    key={s.key}
+                    yAxisId={axis}
+                    type="monotone"
+                    dataKey={s.key}
+                    name={s.label}
+                    stroke={s.color}
+                    strokeWidth={s.strokeWidth ?? 2}
+                    strokeOpacity={s.opacity ?? 1}
+                    {...(s.dashed ? { strokeDasharray: "5 4" } : {})}
+                    fill={`url(#${gradPrefix}-${s.key})`}
+                    {...(s.stackId ? { stackId: s.stackId } : {})}
+                    connectNulls={false}
+                    isAnimationActive={!reducedMotion}
+                    animationDuration={280}
+                  />
+                );
+              }
               return (
-                <Bar
-                  key={s.key}
-                  yAxisId={axis}
-                  dataKey={s.key}
-                  name={s.label}
-                  fill={s.color}
-                  fillOpacity={s.opacity ?? 0.9}
-                  radius={s.stackId ? [0, 0, 0, 0] : [4, 4, 0, 0]}
-                  {...(s.stackId ? { stackId: s.stackId } : {})}
-                  {...(s.barSize ? { barSize: s.barSize } : {})}
-                  isAnimationActive={!reducedMotion}
-                  animationDuration={280}
-                >
-                  {s.cellColor &&
-                    data.map((row, i) => (
-                      <Cell
-                        key={`${s.key}-${String(row[xKey] ?? i)}`}
-                        fill={s.cellColor?.(row) ?? s.color}
-                      />
-                    ))}
-                </Bar>
-              );
-            }
-            if (s.kind === "area") {
-              return (
-                <Area
+                <Line
                   key={s.key}
                   yAxisId={axis}
                   type="monotone"
                   dataKey={s.key}
                   name={s.label}
                   stroke={s.color}
-                  strokeWidth={s.strokeWidth ?? 2}
+                  strokeWidth={s.strokeWidth ?? 2.25}
                   strokeOpacity={s.opacity ?? 1}
                   {...(s.dashed ? { strokeDasharray: "5 4" } : {})}
-                  fill={`url(#${gradPrefix}-${s.key})`}
-                  {...(s.stackId ? { stackId: s.stackId } : {})}
+                  dot={{ fill: s.color, r: 3, strokeWidth: 0 }}
+                  activeDot={{ r: 5, stroke: s.color, strokeWidth: 2 }}
                   connectNulls={false}
                   isAnimationActive={!reducedMotion}
                   animationDuration={280}
                 />
               );
-            }
+            })}
+          </ComposedChart>
+        </ResponsiveContainer>
+      </ChartFrame>
+      {onPointClick && (
+        <fieldset className="sr-only focus-within:not-sr-only focus-within:m-0 focus-within:mt-2 focus-within:flex focus-within:flex-wrap focus-within:gap-1.5 focus-within:rounded-basalt-md focus-within:border focus-within:border-basalt-border focus-within:bg-basalt-secondary/60 focus-within:p-2">
+          <legend className="sr-only">{ariaLabel} 数据点键盘操作</legend>
+          {data.map((row, idx) => {
+            const label = String(row[xKey] ?? idx + 1);
             return (
-              <Line
-                key={s.key}
-                yAxisId={axis}
-                type="monotone"
-                dataKey={s.key}
-                name={s.label}
-                stroke={s.color}
-                strokeWidth={s.strokeWidth ?? 2.25}
-                strokeOpacity={s.opacity ?? 1}
-                {...(s.dashed ? { strokeDasharray: "5 4" } : {})}
-                dot={{ fill: s.color, r: 3, strokeWidth: 0 }}
-                activeDot={{ r: 5, stroke: s.color, strokeWidth: 2 }}
-                connectNulls={false}
-                isAnimationActive={!reducedMotion}
-                animationDuration={280}
-              />
+              <Button
+                key={label}
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onPointClick(row, idx)}
+                className="h-7 px-2 text-basalt-xs tabular-nums"
+              >
+                {label}
+              </Button>
             );
           })}
-        </ComposedChart>
-      </ResponsiveContainer>
-    </ChartFrame>
+        </fieldset>
+      )}
+    </div>
   );
 }

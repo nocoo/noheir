@@ -235,7 +235,7 @@ export default function CapitalUnitsPage() {
           <button
             type="button"
             onClick={() => setDetailUnit(u)}
-            className="text-left outline-none focus-visible:underline"
+            className="basalt-focus rounded-basalt-xs text-left focus-visible:underline"
           >
             <UnitCodeBadge unitCode={u.unitCode} />
           </button>
@@ -639,7 +639,7 @@ export default function CapitalUnitsPage() {
                           <button
                             type="button"
                             aria-label={`资金单元 ${unit.unitCode}${isFlagged ? ` · ${FLAGGED_CATEGORY}` : ""}`}
-                            className="relative flex w-full cursor-pointer flex-col overflow-hidden rounded-basalt-lg border text-left text-basalt-foreground transition-[filter,transform] duration-150 hover:brightness-[0.97] active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-basalt-ring focus-visible:ring-offset-1 dark:hover:brightness-110"
+                            className="basalt-focus relative flex w-full cursor-pointer flex-col overflow-hidden rounded-basalt-lg border text-left text-basalt-foreground transition-[filter,transform] duration-150 hover:brightness-[0.97] active:scale-[0.99] dark:hover:brightness-110"
                             style={{
                               backgroundColor: withAlpha(availToken, 0.1),
                               borderColor: withAlpha(availToken, 0.24),
