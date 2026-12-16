@@ -9,6 +9,8 @@ import {
 export { chartAxis, chartMuted };
 
 export const withAlpha = (token: string, alpha: number) => basaltWithAlpha(token, alpha);
+export const chartInk = (token: string) =>
+  `color-mix(in srgb, hsl(var(--basalt-${token})) var(--badge-chart-mix, 42%), hsl(var(--basalt-foreground)))`;
 export const shadeChartColor = (token: string, deltaL: number) =>
   `hsl(from hsl(var(--basalt-${token})) h s clamp(0, calc(l + ${deltaL}), 100))`;
 export const chartVar = (token: string) => `hsl(var(--basalt-${token}))`;

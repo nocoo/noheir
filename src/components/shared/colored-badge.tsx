@@ -1,5 +1,6 @@
 import { Badge } from "@nocoo/basalt/components/badge";
 import {
+  chartInk,
   getCurrencyToken,
   getProductCategoryToken,
   getProductToken,
@@ -24,7 +25,7 @@ function ColorBadge({
     <Badge
       variant="outline"
       className={cn("whitespace-nowrap border-transparent font-normal", className)}
-      style={{ backgroundColor: withAlpha(token, 0.15), color: withAlpha(token, 1) }}
+      style={{ backgroundColor: withAlpha(token, 0.15), color: chartInk(token) }}
     >
       {label}
     </Badge>

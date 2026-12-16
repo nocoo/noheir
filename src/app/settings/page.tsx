@@ -633,7 +633,7 @@ function CategoryGroupCard({
                 key={c}
                 variant="soft"
                 tone={isOrphan ? "warning" : "neutral"}
-                className="gap-1 whitespace-nowrap"
+                className="gap-1 whitespace-nowrap py-0.5 pr-0.5 pl-2.5"
               >
                 <span>{c}</span>
                 {isOrphan && <span className="text-basalt-xs opacity-80">(已失效)</span>}
@@ -643,9 +643,9 @@ function CategoryGroupCard({
                   size="icon"
                   aria-label={`移除 ${c}`}
                   onClick={() => onToggle(c)}
-                  className="ml-0.5 size-4 rounded-full p-0 opacity-70 hover:opacity-100"
+                  className="ml-0.5 size-6 rounded-full p-0 opacity-75 hover:opacity-100"
                 >
-                  <X className="size-3" />
+                  <X className="size-3.5" />
                 </Button>
               </Badge>
             );

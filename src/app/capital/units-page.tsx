@@ -53,6 +53,7 @@ import { STRATEGIES, TACTICS, UNIT_STATUSES } from "@/lib/capital-enums";
 import { formatCurrencyFull, formatCurrencyK, formatMoney } from "@/lib/chart-config";
 import {
   chart,
+  chartInk,
   getAvailabilityToken,
   getProductCategoryToken,
   getStatusToken,
@@ -677,7 +678,7 @@ export default function CapitalUnitsPage() {
                               {availText && (
                                 <p
                                   className="text-basalt-xs font-medium tabular-nums"
-                                  style={{ color: withAlpha(availToken, 1) }}
+                                  style={{ color: chartInk(availToken) }}
                                 >
                                   {availText}
                                 </p>

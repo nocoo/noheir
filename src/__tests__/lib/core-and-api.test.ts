@@ -26,6 +26,7 @@ import {
 import {
   CHART_COLORS,
   CHART_TOKENS,
+  chartInk,
   chartVar,
   getAvailabilityToken,
   getChartColor,
@@ -72,6 +73,7 @@ describe("core utilities, theme bootstrap & WorkerDbClient", () => {
       "hsl(var(--basalt-chart-1))",
     ]);
     expect(shadeChartColor("chart-1", 5)).toContain("calc(l + 5)");
+    expect(chartInk("chart-1")).toContain("color-mix(in srgb, hsl(var(--basalt-chart-1))");
     expect(stableHash("abc")).toBe(stableHash("abc"));
     expect(hashToChartToken("x")).toMatch(/^chart-\d+$/);
     for (const tok of [
@@ -204,6 +206,9 @@ describe("core utilities, theme bootstrap & WorkerDbClient", () => {
       /--(?:color-)?(?:primary|background|foreground|card|secondary|muted|accent)(?:-foreground)?:/,
     );
     expect(css).toContain('--basalt-font-sans: "Inter Variable"');
+    expect(css).toContain("--income: 160 84% 26%;");
+    expect(css).toContain("--expense: 350 80% 44%;");
+    expect(css).toContain("--badge-chart-mix: 42%;");
   });
 
   test("transaction-mappers & WorkerDbClient If-Match guard", async () => {

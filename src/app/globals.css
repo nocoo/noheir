@@ -6,20 +6,22 @@
 :root {
   --basalt-font-sans: "Inter Variable", system-ui, sans-serif;
   color-scheme: light;
-  --income: 160 84% 39%;
-  --expense: 350 89% 60%;
+  --income: 160 84% 26%;
+  --expense: 350 80% 44%;
+  --badge-chart-mix: 42%;
 }
 
 .color-scheme-swapped,
 :root.color-scheme-swapped {
-  --income: 350 89% 60%;
-  --expense: 160 84% 39%;
+  --income: 350 80% 44%;
+  --expense: 160 84% 26%;
 }
 
 .dark {
   color-scheme: dark;
   --income: 160 100% 50%;
   --expense: 350 100% 65%;
+  --badge-chart-mix: 100%;
 }
 
 .dark.color-scheme-swapped,

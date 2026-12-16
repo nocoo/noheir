@@ -294,7 +294,7 @@ function TreemapTile(props: TreemapTileProps) {
         <text
           x={x + 10}
           y={y + 20}
-          fill="#ffffff"
+          fill="#111111"
           stroke="none"
           fontSize={12}
           fontWeight={600}
@@ -310,7 +310,7 @@ function TreemapTile(props: TreemapTileProps) {
           <text
             x={x + 10}
             y={y + 38}
-            fill="rgba(255,255,255,0.92)"
+            fill="#141414"
             stroke="none"
             fontSize={11}
             className="pointer-events-none select-none tabular-nums"
@@ -320,7 +320,7 @@ function TreemapTile(props: TreemapTileProps) {
           <text
             x={x + 10}
             y={y + 54}
-            fill="rgba(255,255,255,0.78)"
+            fill="#141414"
             stroke="none"
             fontSize={11}
             className="pointer-events-none select-none tabular-nums"
