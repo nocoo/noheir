@@ -1,5 +1,4 @@
 import { ProjectLinks } from "@nocoo/basalt/components/app-header";
-import { Link as BasaltLink } from "@nocoo/basalt/components/link";
 import { LoginBadge, LoginProviderButton, LoginScreen } from "@nocoo/basalt/components/login-badge";
 import { TooltipProvider } from "@nocoo/basalt/components/tooltip";
 import { Shield } from "@nocoo/basalt/icons";
@@ -33,19 +32,6 @@ export default function LoginPage() {
             <ThemeToggle />
           </>
         }
-        footer={
-          <>
-            由{" "}
-            <BasaltLink
-              href="https://github.com/nocoo/noheir"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              noheir
-            </BasaltLink>{" "}
-            驱动
-          </>
-        }
       >
         <LoginBadge
           brandName="noheir"
@@ -70,7 +56,7 @@ export default function LoginPage() {
           title="个人财务管理"
           subtitle="登录以管理你的财务数据"
           error={errorMessage}
-          status="安全认证"
+          status="Cloudflare Access"
         >
           <LoginProviderButton
             provider="cloudflare"
@@ -80,9 +66,6 @@ export default function LoginPage() {
           >
             Cloudflare Access 登录
           </LoginProviderButton>
-          <p className="text-center text-basalt-xs leading-relaxed text-basalt-muted-foreground/80">
-            本站由 Cloudflare Access 统一保护，登录后可在财务设置中查看服务条款与隐私政策
-          </p>
         </LoginBadge>
       </LoginScreen>
     </TooltipProvider>
