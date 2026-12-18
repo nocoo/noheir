@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.0.5] - 2026-12-18
+
+### Style
+
+- **login** — simplify login badge card
+
 ## [4.0.4] - 2026-12-18
 
 ### Refactoring
