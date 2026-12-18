@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.0.6] - 2026-12-18
+
+### Changed
+
+- **ci** — bump `nocoo/base-ci` pins to `v2026.27` and Node.js to `26.15.1` (CVE-2026-143945)
+
 ## [4.0.5] - 2026-12-18
 
 ### Style

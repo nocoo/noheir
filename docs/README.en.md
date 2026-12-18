@@ -46,7 +46,7 @@ See the [API design and acceptance record](25-scoped-api.md) and [Access deploym
 
 ## Development
 
-CI pins Bun 1.4.2 and Node 26.12.1. Install the root application and Worker test package, then start the native local Demo runtime:
+CI pins Bun 1.4.2 and Node 26.15.1. Install the root application and Worker test package, then start the native local Demo runtime:
 
 ```sh
 git clone https://github.com/nocoo/noheir.git

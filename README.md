@@ -46,7 +46,7 @@ Noheir 用于导入收入、支出与转账记录，并按年度、账户与分�
 
 ## 开发
 
-CI 锁定 Bun 1.4.2 与 Node 26.12.1。分别安装根目录与 Worker 测试依赖后，启动本地 Demo 运行时：
+CI 锁定 Bun 1.4.2 与 Node 26.15.1。分别安装根目录与 Worker 测试依赖后，启动本地 Demo 运行时：
 
 ```sh
 git clone https://github.com/nocoo/noheir.git
