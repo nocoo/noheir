@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.0.4] - 2026-12-18
+
+### Refactoring
+
+- adopt basalt login-badge component
+
 ## [4.0.3] - 2026-12-16
 
 ### Fixes
