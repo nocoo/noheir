@@ -30,9 +30,8 @@
     "scripts/**/*.ts",
     "cloudflare.config.ts",
     "vite.config.ts",
-    "vitest.config.ts",
     "playwright.config.ts",
     "e2e/**/*.ts"
   ],
-  "exclude": ["node_modules", "_archive", "worker"]
+  "exclude": ["node_modules", "_archive", "worker", "src/__tests__"]
 }

@@ -2,8 +2,8 @@ import {
   Avatar,
   AvatarFallback,
   AvatarImage,
-  Sidebar as BasaltSidebar,
   Separator,
+  Sidebar as BasaltSidebar,
   SidebarBrand,
   SidebarFooter,
   SidebarGroup,
@@ -30,6 +30,7 @@ import {
 } from "@nocoo/basalt/components/tooltip";
 import { type ReactNode, useCallback, useState } from "react";
 import { Link, useLocation } from "react-router";
+
 import {
   currentEnvironment,
   type EnvironmentMode,
@@ -37,6 +38,7 @@ import {
 } from "@/components/environment-runtime";
 import { useAuth } from "@/lib/auth-context";
 import { isNavItemActive, NAV_GROUPS } from "@/lib/navigation";
+
 import pkg from "../../../package.json";
 import { useYear, YEAR_ENABLED_PATHS } from "./year-context";
 
@@ -101,7 +103,9 @@ export function PersistedSidebarProvider({ children }: { children: ReactNode }) 
     setCollapsed(next);
     try {
       localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
-    } catch {}
+    } catch {
+      /* ignore unavailable storage */
+    }
   }, []);
   return (
     <SidebarProvider collapsed={collapsed} onCollapsedChange={onCollapsedChange}>

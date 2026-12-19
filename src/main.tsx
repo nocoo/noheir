@@ -8,7 +8,9 @@ import { ThemeProvider } from "@nocoo/basalt/providers/theme";
 import { type ComponentProps, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Link, RouterProvider } from "react-router";
+
 import { AuthProvider } from "@/lib/auth-context";
+
 import {
   canSelectEnvironment,
   type EnvironmentMode,

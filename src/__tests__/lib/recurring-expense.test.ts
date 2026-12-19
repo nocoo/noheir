@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import {
   addDaysIso,
   categoryInputSchema,
@@ -12,6 +13,7 @@ import {
   fromDayNumber,
   parseIso,
   type RecurrenceRule,
+  type RecurringExpenseDisplayStatus,
   recurringExpenseInputSchema,
   recurringExpenseUpdateSchema,
   sumMonth,
@@ -144,7 +146,7 @@ describe("recurring-expense", () => {
       [{ endDate: "2026-04-01" }, "expired"],
       [{ endDate: "2026-06-01" }, "active"],
       [{ endDate: null }, "active"],
-    ] as [Partial<RecurrenceRule>, string][])
+    ] as [Partial<RecurrenceRule>, RecurringExpenseDisplayStatus][])
       expect(deriveDisplayStatus(mk(o), "2026-05-01")).toBe(exp);
 
     for (const bad of [{ frequency: "bad" }, { status: "bad" }])

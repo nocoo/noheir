@@ -1,5 +1,6 @@
+import { beforeEach, describe, expect, test, vi } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+
 import { accountsLoader } from "@/app/accounts/page";
 import {
   clearAllData,
@@ -21,6 +22,7 @@ import { overviewLoader } from "@/app/page";
 import { financeApi } from "@/lib/finance-api";
 import { NAV_GROUPS } from "@/lib/navigation";
 import { workerDbClient } from "@/lib/worker-db-client";
+
 import cloudflareConfig from "../../cloudflare.config.ts";
 
 vi.mock("@/lib/finance-api", () => ({

@@ -6,13 +6,14 @@ import { toast } from "@nocoo/basalt/components/toast";
 import { ExternalLink, Package, Plus, X } from "@nocoo/basalt/icons";
 import { useMemo, useRef, useState, useTransition } from "react";
 import { Link } from "react-router";
+
 import { createProduct, createUnit } from "@/app/actions";
 import { UnitCommitDialog } from "@/components/capital/unit-commit-dialog";
 import {
   Field,
+  focusFirstInvalid,
   FormActions,
   FormDialog,
-  focusFirstInvalid,
   InputField,
   SearchPicker,
   SelectField,

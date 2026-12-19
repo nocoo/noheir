@@ -1,5 +1,6 @@
+import { beforeAll, describe, expect, test, vi } from "bun:test";
+
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWTPayload, SignJWT } from "jose";
-import { beforeAll, describe, expect, test, vi } from "vitest";
 
 const { mockCreateRemoteJWKSet } = vi.hoisted(() => ({ mockCreateRemoteJWKSet: vi.fn() }));
 vi.mock("jose", async (importOriginal) => ({

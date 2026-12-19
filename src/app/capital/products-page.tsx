@@ -17,15 +17,16 @@ import {
 } from "@nocoo/basalt/icons";
 import { useCallback, useMemo, useRef, useState, useTransition } from "react";
 import { Link, useLoaderData, useNavigate, useRevalidator, useSearchParams } from "react-router";
+
 import { createProduct, deleteProduct, updateProduct } from "@/app/actions";
 import { CategoryBadge, ChannelBadge, CurrencyBadge } from "@/components/shared/colored-badge";
 import { YieldLockBubbleChart } from "@/components/shared/finance-charts";
 import { type DataTableColumn, FinanceDataTable } from "@/components/shared/finance-table";
 import { KpiStrip } from "@/components/shared/kpi-strip";
 import {
+  focusFirstInvalid,
   FormActions,
   FormDialog,
-  focusFirstInvalid,
   IconBtn,
   InputField,
   PageTitle,

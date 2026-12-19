@@ -9,6 +9,7 @@ import {
 import { ChevronLeft, ChevronRight } from "@nocoo/basalt/icons";
 import { useTransition } from "react";
 import { useNavigation } from "react-router";
+
 import { useYear } from "./year-context";
 
 export function GlobalYearSelector() {

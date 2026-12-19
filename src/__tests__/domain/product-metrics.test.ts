@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { buildProductMetrics } from "@/domain/assets/product-metrics";
 import type { DomainProduct, DomainUnit } from "@/domain/types";
 

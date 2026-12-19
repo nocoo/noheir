@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { CHART_TOKENS } from "./palette";
 
 const chartTokenLiterals = CHART_TOKENS as readonly [string, ...string[]];

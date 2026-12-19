@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import type { DomainProduct, UnitDisplayInfo } from "@/domain/types";
 import {
   buildConcentrationHHI,

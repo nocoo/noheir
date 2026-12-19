@@ -1,4 +1,5 @@
 import { formatMoney } from "@/lib/chart-config";
+
 import type { UnitDisplayInfo } from "../types";
 
 export type DecisionItem = {

@@ -1,0 +1,53 @@
+#!/bin/sh
+set -eu
+
+for tool in git bun gitleaks; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "pre-commit failed: missing required tool: $tool" >&2
+    exit 1
+  fi
+done
+
+private_files="$(git ls-files | awk '
+  {
+    n = split($0, parts, "/")
+    for (i = 1; i <= n; i++) {
+      if (parts[i] ~ /^\.env/ && parts[i] != ".env.example" && parts[i] != ".env.test") {
+        print $0
+        break
+      }
+    }
+    if ($0 == "worker/.dev.vars") print $0
+  }
+')"
+if [ -n "$private_files" ]; then
+  echo "pre-commit failed: tracked private environment files: $private_files" >&2
+  exit 1
+fi
+
+bun fmt --staged --no-script
+bun lint --staged --no-script --max-warnings=0
+
+root="$(git rev-parse --show-toplevel)"
+snap="$(mktemp -d -t noheir-precommit.XXXXXX)"
+trap 'rm -rf "$snap"' EXIT
+
+git checkout-index --all --force --prefix="$snap/"
+ln -s "$root/node_modules" "$snap/node_modules"
+if [ -d "$root/worker/node_modules" ]; then
+  ln -s "$root/worker/node_modules" "$snap/worker/node_modules"
+fi
+if [ -d "$root/.cloudflare/types" ]; then
+  mkdir -p "$snap/.cloudflare"
+  cp -R "$root/.cloudflare/types" "$snap/.cloudflare/types"
+else
+  (cd "$snap" && bun run types)
+fi
+
+bun check --no-script --cwd "$snap"
+bun check --no-script -p tsconfig.test.json --cwd "$snap"
+bun check --no-script --cwd "$snap/worker"
+(cd "$snap" && bun test src/__tests__)
+(cd "$snap/worker" && bun test tests --path-ignore-patterns 'tests/e2e/**')
+
+gitleaks git --staged --no-banner --redact

@@ -4,6 +4,7 @@ import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { ChevronLeft, ChevronRight, FileText, Plus } from "@nocoo/basalt/icons";
 import { useEffect, useState } from "react";
 import { Link, useLoaderData, useNavigate, useNavigation, useSearchParams } from "react-router";
+
 import { type DataTableColumn, FinanceDataTable } from "@/components/shared/finance-table";
 import { SelectField } from "@/components/shared/ui-primitives";
 import { FilterChip, UrlFilterBar } from "@/components/shared/url-filter-bar";
@@ -11,6 +12,7 @@ import { buildAnalysisFilters } from "@/domain/analyses";
 import type { Analysis } from "@/domain/api-contract";
 import { financeApi } from "@/lib/finance-api";
 import { formatLocalDateTime } from "@/lib/local-date";
+
 import { AnalysisEditor } from "./analysis-editor";
 
 export async function analysesLoader({ request }: { request: Request }) {

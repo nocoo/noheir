@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+
 import { expect, test } from "@playwright/test";
 
 test("dedicated E2E ignores interactive preferences and enforces its server lock", async ({

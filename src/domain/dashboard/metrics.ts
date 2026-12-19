@@ -1,5 +1,6 @@
 import { MONTH_NAMES } from "@/lib/constants";
 import { calculateFinancialHealth } from "@/lib/financial-health-algorithm";
+
 import type { DomainTransaction, MonthlyData } from "../types";
 
 export const buildSavingsRate = (totalIncome: number, totalExpense: number) =>

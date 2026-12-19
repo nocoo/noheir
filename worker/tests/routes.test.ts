@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
+
 import { MAX_IMPORT_BODY_BYTES } from "../lib/year-import";
 import type { Env } from "../src/env";
 import { createD1Harness, type D1Harness } from "./d1-harness";

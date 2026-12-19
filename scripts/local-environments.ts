@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { promisify } from "node:util";
+
 import { DEMO_ANCHOR, seedDemo } from "./demo-catalog.ts";
 import { createNativeFixture, TEST_USERS } from "./test-fixture.ts";
 

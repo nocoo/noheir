@@ -11,11 +11,12 @@ import { Empty } from "@nocoo/basalt/components/empty";
 import { toast } from "@nocoo/basalt/components/toast";
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2 } from "@nocoo/basalt/icons";
 import { type FormEvent, useRef, useState, useTransition } from "react";
+
 import { createExpenseCategory, deleteExpenseCategory, updateExpenseCategory } from "@/app/actions";
 import {
   chartTokenColor,
-  FormActions,
   focusFirstInvalid,
+  FormActions,
   IconBtn,
   InputField,
 } from "@/components/shared/ui-primitives";
@@ -136,7 +137,6 @@ function CategoryEditorForm({
           {tokens.map((token, idx) => {
             const selected = token === colorToken;
             return (
-              // biome-ignore lint/a11y/useSemanticElements: styled swatch, not a native input radio
               <button
                 key={token}
                 ref={(el) => {

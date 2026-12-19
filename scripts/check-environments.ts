@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+
 import { chromium, expect } from "@playwright/test";
+
 import { CATALOG_VERSION, DEMO_ANCHOR } from "./demo-catalog.ts";
 import { createEnvironmentController, localMiddleware } from "./local-environments.ts";
 import { createNativeFixture, TEST_USERS } from "./test-fixture.ts";

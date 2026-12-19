@@ -5,7 +5,7 @@
 #
 # Why this is safe for the root project:
 #   None of the current root native deps (esbuild, sharp, @tailwindcss/oxide,
-#   next, unrs-resolver) need install scripts to function — they ship
+#   workerd) need install scripts to function — they ship
 #   per-platform `optionalDependencies` packages or no-op install scripts.
 #
 # If a future native dep DOES require its install script (e.g. node-gyp
@@ -24,3 +24,98 @@
 # `bun install` with cwd inside worker/, which never reads this file;
 # worker hardens via package.json#trustedDependencies allowlist instead.
 ignoreScripts = true
+
+[fmt]
+useTabs = false
+tabWidth = 2
+printWidth = 100
+singleQuote = false
+semi = true
+sortImports = true
+ignorePatterns = [
+  "**/*.md",
+  "**/*.toml",
+  "**/*.yml",
+  "**/*.yaml",
+  "bun.lock",
+  "worker/bun.lock",
+  ".github/workflows/**",
+  "**/node_modules/**",
+  "**/dist/**",
+  "**/coverage/**",
+  "**/_archive/**",
+  "**/playwright-report/**",
+  "**/test-results/**",
+  "**/.cloudflare/**",
+  "**/public/**",
+  "**/*.sql",
+  "**/*.sql.gz",
+  "**/*.d.ts",
+  "**/*.tsbuildinfo",
+  "autoresearch.jsonl",
+]
+
+[lint]
+maxWarnings = 0
+ignorePatterns = [
+  "**/node_modules/**",
+  "**/dist/**",
+  "**/coverage/**",
+  "**/_archive/**",
+  "**/playwright-report/**",
+  "**/test-results/**",
+  "**/.cloudflare/**",
+  "**/public/**",
+  "**/*.d.ts",
+]
+
+[lint.rules]
+"bun:test/no-focused-tests" = "error"
+"bun:test/no-disabled-tests" = "error"
+
+[[lint.overrides]]
+files = ["src/**"]
+rules = { "no-console" = ["error", { allow = ["warn", "error"] }] }
+
+[[lint.overrides]]
+files = ["worker/src/**", "worker/lib/**", "worker/db/**"]
+rules = { "typescript/no-explicit-any" = "error" }
+
+[[lint.overrides]]
+files = [
+  "**/*.test.ts",
+  "**/*.test.tsx",
+  "**/*.spec.ts",
+  "src/__tests__/**",
+  "worker/tests/**",
+  "e2e/**",
+]
+rules = { "typescript/no-explicit-any" = "off", "typescript/no-non-null-assertion" = "off" }
+
+[test]
+coverageSkipTestFiles = true
+coverageReporter = ["text", "lcov"]
+coverageDir = "./coverage"
+coveragePathIgnorePatterns = [
+  "**/node_modules/**",
+  "**/*.d.ts",
+  "**/*.test.ts",
+  "src/**/*.tsx",
+  "**/index.ts",
+  "**/types.ts",
+  "src/domain/types.ts",
+  "src/main.tsx",
+  "src/routes.tsx",
+  "src/__tests__/**",
+  "src/app/**",
+  "src/components/**",
+  "src/views/**",
+  "src/pages/**",
+  "src/hooks/**",
+  "src/lib/action-result.ts",
+  "src/lib/constants.ts",
+  "src/lib/utils.ts",
+  "src/lib/version.ts",
+  "src/lib/worker-db-client.ts",
+  "src/lib/category-builders.ts",
+]

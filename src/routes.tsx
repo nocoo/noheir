@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import type { LoaderFunction, RouteObject } from "react-router";
+
 import { getAvailableYears } from "@/app/actions";
 import {
   AppShell,

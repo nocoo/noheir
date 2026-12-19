@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { API_SCOPES, type ApiKeyInfo } from "@/domain/api-contract";
 import {
   buildAccountTypesUpdate,

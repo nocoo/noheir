@@ -1,6 +1,0 @@
-#!/bin/sh
-set -e
-tmp="$(mktemp)"
-trap 'rm -f "$tmp"' EXIT
-git show :scripts/pre-commit.py >"$tmp"
-python3 -B "$tmp"

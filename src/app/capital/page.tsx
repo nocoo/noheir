@@ -22,6 +22,7 @@ import {
 } from "@nocoo/basalt/icons";
 import { useMemo, useState } from "react";
 import { Link, useLoaderData, useNavigate, useSearchParams } from "react-router";
+
 import {
   AvailabilityText,
   CurrencyBadge,

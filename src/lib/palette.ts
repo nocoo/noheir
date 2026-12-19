@@ -1,9 +1,9 @@
 import {
-  CHART_COLORS as BASALT_CHART_COLORS,
   chart as basaltChart,
-  withAlpha as basaltWithAlpha,
+  CHART_COLORS as BASALT_CHART_COLORS,
   chartAxis,
   chartMuted,
+  withAlpha as basaltWithAlpha,
 } from "@nocoo/basalt/components/chart";
 
 export { chartAxis, chartMuted };

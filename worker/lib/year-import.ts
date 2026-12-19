@@ -9,15 +9,10 @@ export interface SqlStatement {
 }
 
 export type ImportValidationFailure =
-  | "invalid_year"
-  | "invalid_rows"
-  | "excessive"
-  | "row_invalid"
-  | "year_mismatch";
+  "invalid_year" | "invalid_rows" | "excessive" | "row_invalid" | "year_mismatch";
 
 export type ImportValidation<T> =
-  | { ok: true; rows: T[] }
-  | { ok: false; reason: ImportValidationFailure; message: string };
+  { ok: true; rows: T[] } | { ok: false; reason: ImportValidationFailure; message: string };
 
 export const utf8ByteLength = (value: string) => new TextEncoder().encode(value).length;
 export const isImportYear = (year: unknown): year is number =>

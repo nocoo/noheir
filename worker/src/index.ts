@@ -2,6 +2,7 @@ import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
+
 import {
   expectedUnitSchema,
   searchContributionLogsSchema,
@@ -179,7 +180,9 @@ app.get("/api/live", async (c) => {
   try {
     await c.env.DB.prepare("SELECT 1 AS probe").first();
     connected = true;
-  } catch {}
+  } catch {
+    /* DB probe failure reports connected=false */
+  }
   return c.json(livePayload({ connected, buildSha }), liveStatus(connected), liveHeaders());
 });
 app.get("/.well-known/api-catalog", (c) =>

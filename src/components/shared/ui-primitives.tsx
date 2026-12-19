@@ -40,6 +40,7 @@ import {
   useState,
   useTransition,
 } from "react";
+
 import { CHART_TOKENS, chartVar } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 
@@ -90,7 +91,7 @@ export function InputField({
 
 export function useRunAction(revalidate: () => void) {
   const [isPending, startTransition] = useTransition();
-  const run = <T = unknown>(
+  const run = <T = unknown,>(
     op: () => Promise<{ success: boolean; data?: T; error?: string }>,
     okMsg?: string | ((data: T) => string),
     onSuccess?: () => void,

@@ -1,6 +1,7 @@
 import { Meter } from "@nocoo/basalt";
 import { Separator } from "@nocoo/basalt/components/separator";
 import { Activity, CalendarClock, Package2, Sparkles } from "@nocoo/basalt/icons";
+
 import type { SerializedUnit } from "@/components/capital/unit-editor";
 import {
   CategoryBadge,

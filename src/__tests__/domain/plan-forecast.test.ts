@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { addMonthsIso, buildPlan12MonthForecast } from "@/domain/plan/forecast";
 import type { RecurrenceRule } from "@/lib/recurring-expense";
 

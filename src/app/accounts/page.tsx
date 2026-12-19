@@ -21,6 +21,7 @@ import {
 } from "@nocoo/basalt/icons";
 import { useMemo, useState } from "react";
 import { Link, useLoaderData, useNavigate, useSearchParams } from "react-router";
+
 import {
   ComposedFinanceChart,
   type ComposedSeries,
@@ -44,6 +45,7 @@ import { FINANCE_SERIES } from "@/lib/palette";
 import { toDomainTransaction, toDomainTransfer } from "@/lib/transaction-mappers";
 import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";
+
 import { resolveSelectedYear } from "../loader-helpers";
 
 type SupportedCurrency = "CNY" | "USD" | "HKD";

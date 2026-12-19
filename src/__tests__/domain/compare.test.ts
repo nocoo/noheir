@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { buildMultiYearTrend, buildYearComparison } from "@/domain/dashboard/compare";
 import type { MonthlyData } from "@/domain/types";
 

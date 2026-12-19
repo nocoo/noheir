@@ -1,6 +1,7 @@
 import { Badge } from "@nocoo/basalt/components/badge";
 import { StatCard, StatGrid } from "@nocoo/basalt/components/stat-card";
 import type { ElementType, ReactNode } from "react";
+
 import { cn } from "@/lib/utils";
 
 export type KpiVariant = "income" | "expense" | "warning" | "primary" | "neutral";

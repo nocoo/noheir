@@ -3,6 +3,7 @@ import { LoginBadge, LoginProviderButton, LoginScreen } from "@nocoo/basalt/comp
 import { TooltipProvider } from "@nocoo/basalt/components/tooltip";
 import { Shield } from "@nocoo/basalt/icons";
 import { useSearchParams } from "react-router";
+
 import { EnvironmentSwitch, ThemeToggle } from "@/components/layout/sidebar";
 import { getLocalDateString } from "@/lib/local-date";
 

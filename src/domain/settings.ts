@@ -1,9 +1,10 @@
 import {
   API_RESOURCES,
+  apiKeyCreateSchema,
   type ApiKeyInfo,
   type ApiScope,
-  apiKeyCreateSchema,
 } from "@/domain/api-contract";
+
 import type { AccountType, AccountTypeConfig, BalanceAnchor } from "./types";
 
 // ── Account Types & Balance Anchors ──

@@ -1,5 +1,6 @@
 import { findEmptyTrailingRange } from "@/lib/chart-axes";
 import { MONTH_NAMES } from "@/lib/constants";
+
 import type { DomainTransaction, MonthlyData } from "../types";
 import { buildActiveMonthlyData, buildAverageMonthly, hasMonthlyActivity } from "./metrics";
 

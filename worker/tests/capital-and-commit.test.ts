@@ -1,5 +1,7 @@
+import { beforeEach, describe, expect, test } from "bun:test";
+
 import Database from "better-sqlite3";
-import { beforeEach, describe, expect, test } from "vitest";
+
 import {
   compareLogsForTimeline,
   normalizeLogTimestamp,

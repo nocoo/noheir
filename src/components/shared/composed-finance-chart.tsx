@@ -1,11 +1,11 @@
 import { Button } from "@nocoo/basalt";
 import {
+  chartAxis,
   ChartFrame,
   ChartTooltip,
   ChartTooltipDivider,
   ChartTooltipRow,
   ChartTooltipSummary,
-  chartAxis,
 } from "@nocoo/basalt/components/chart";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
@@ -23,6 +23,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+
 import { alignDualAxisDomains, computeAxisDomain } from "@/lib/chart-axes";
 import { formatCompactMoney, formatMoney } from "@/lib/chart-config";
 import { cn } from "@/lib/utils";

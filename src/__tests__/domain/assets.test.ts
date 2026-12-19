@@ -1,5 +1,7 @@
+import { describe, expect, test } from "bun:test";
+
 import { addMonths, format, startOfMonth } from "date-fns";
-import { describe, expect, test } from "vitest";
+
 import {
   buildAvailabilityDistribution,
   buildChannelAndProductConcentration,

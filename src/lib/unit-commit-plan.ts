@@ -72,8 +72,7 @@ export function findStagedOperation<K extends StagedOperationKind>(
   kind: K,
 ): Extract<StagedOperation, { kind: K }> | undefined {
   return operations.find((o) => o.kind === kind) as
-    | Extract<StagedOperation, { kind: K }>
-    | undefined;
+    Extract<StagedOperation, { kind: K }> | undefined;
 }
 
 export const describeStagedOperation = (op: StagedOperation): string =>

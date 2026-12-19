@@ -1,11 +1,12 @@
 import { z } from "zod";
+
 import {
-  type ApiResource,
   accountClassificationSchema,
   analysisSchema,
   apiCentsSchema,
   apiCurrencySchema,
   apiDateSchema,
+  type ApiResource,
   balanceAnchorSchema,
   financialPreferencesSchema,
 } from "../../src/domain/api-contract";

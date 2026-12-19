@@ -1,5 +1,6 @@
 import { findEmptyTrailingRange } from "@/lib/chart-axes";
 import { addDaysIso, computeOccurrences, type RecurrenceRuleView } from "@/lib/recurring-expense";
+
 import type { MonthlyData, UnitDisplayInfo } from "../types";
 import {
   buildActiveMonthlyData,

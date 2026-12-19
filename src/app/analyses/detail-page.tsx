@@ -3,11 +3,13 @@ import { DescriptionList } from "@nocoo/basalt/components/description-list";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { useState } from "react";
 import { Link, useLoaderData, useNavigate, useRevalidator } from "react-router";
+
 import { SectionCard } from "@/components/shared/ui-primitives";
 import { reportRevisionState } from "@/domain/analyses";
 import type { Analysis } from "@/domain/api-contract";
 import { financeApi } from "@/lib/finance-api";
 import { formatLocalDateTime } from "@/lib/local-date";
+
 import { AnalysisEditor, ReportMarkdown } from "./analysis-editor";
 
 export async function analysisLoader({ params }: { params: { id?: string } }) {

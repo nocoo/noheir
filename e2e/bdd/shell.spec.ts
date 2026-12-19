@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+
 import { readBrowserToken } from "./fixture";
 
 let token: string;

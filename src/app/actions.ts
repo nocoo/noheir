@@ -1,4 +1,5 @@
 import type { z } from "zod";
+
 import {
   accountClassificationSchema,
   balanceAnchorSchema,
@@ -22,8 +23,8 @@ import {
   recurringExpenseUpdateSchema,
 } from "@/lib/recurring-expense";
 import {
-  workerDbClient as db,
   type RecurringExpenseUpdatePayload,
+  workerDbClient as db,
   WorkerDbError,
 } from "@/lib/worker-db-client";
 
@@ -287,8 +288,8 @@ export const listUnitContributionLogs = (unitId: string) =>
   runAction(async () => {
     const r = await db.listUnitLogs(unitId);
     return {
-      logs: r.logs.map(
-        (raw): DomainContributionLog => toDomainContributionLog(raw as Record<string, unknown>),
+      logs: r.logs.map((raw): DomainContributionLog =>
+        toDomainContributionLog(raw as Record<string, unknown>),
       ),
       expected: r.expected,
       version: r.version,

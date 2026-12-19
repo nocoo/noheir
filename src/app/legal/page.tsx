@@ -1,6 +1,7 @@
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { FileText, ShieldCheck } from "@nocoo/basalt/icons";
 import type { ComponentType } from "react";
+
 import { PageTitle, SectionCard } from "@/components/shared/ui-primitives";
 
 function LegalPage({

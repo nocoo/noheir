@@ -10,9 +10,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+
 import { build } from "esbuild";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+
 import cloudflareConfig from "../cloudflare.config.ts";
 
 export const TEST_USERS = ["e2e-user-alpha", "e2e-user-beta", "e2e-user-gamma"];
@@ -218,9 +220,11 @@ export async function createNativeFixture(
     for (const table of ["transactions", "transfers"]) {
       await assertMarker();
       await db
-        .prepare(`CREATE TRIGGER IF NOT EXISTS injected_${table}_failure BEFORE INSERT ON ${table}
+        .prepare(
+          `CREATE TRIGGER IF NOT EXISTS injected_${table}_failure BEFORE INSERT ON ${table}
         WHEN NEW.note = 'test-injected-write-failure'
-        BEGIN SELECT RAISE(ABORT, 'injected test write failure'); END;`)
+        BEGIN SELECT RAISE(ABORT, 'injected test write failure'); END;`,
+        )
         .run();
     }
     await mf.ready;

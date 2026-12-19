@@ -1,14 +1,15 @@
 import { type Context, type Handler, Hono } from "hono";
 import { z } from "zod";
+
 import {
-  API_RESOURCES,
-  API_SCOPES,
-  type ApiResource,
-  type ApiScope,
   accountClassificationSchema,
   accountStatusSchema,
+  API_RESOURCES,
+  API_SCOPES,
   apiCurrencySchema,
   apiKeyCreateSchema,
+  type ApiResource,
+  type ApiScope,
   balanceAnchorSchema,
   financialPreferencesSchema,
   reconcileAccountSchema,
@@ -38,12 +39,12 @@ import {
   owned,
   patchSchema,
   prepareFinancialData,
-  type Row,
   references,
   resources,
+  type Row,
   rowStatement,
-  type Sql,
   sha256,
+  type Sql,
   todayShanghai,
   validated,
   wire,
@@ -909,11 +910,7 @@ async function aggregate(c: C, resource: "transactions" | "transfers"): Promise<
   requireScopes(c, [`${resource}:read`]);
   const f = filters(c, resource, aggregateQuerySchemas[resource]);
   const grouping = String(f.query.groupBy ?? "currency") as
-    | "currency"
-    | "month"
-    | "category"
-    | "account"
-    | "tag";
+    "currency" | "month" | "category" | "account" | "tag";
   const groupExpr = {
     currency: "r.currency",
     month: "substr(r.date,1,7)",

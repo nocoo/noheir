@@ -14,6 +14,7 @@ import {
   Wallet,
 } from "@nocoo/basalt/icons";
 import { Link, useLoaderData } from "react-router";
+
 import {
   ComposedFinanceChart,
   type ComposedReference,
@@ -41,6 +42,7 @@ import { chart, FINANCE_SERIES } from "@/lib/palette";
 import { toRecurrenceRuleView } from "@/lib/recurring-expense";
 import { toDomainTransaction } from "@/lib/transaction-mappers";
 import { workerDbClient } from "@/lib/worker-db-client";
+
 import { resolveSelectedYear, summaryToMonthlyData } from "./loader-helpers";
 
 export async function overviewLoader({ request }: { request: Request }) {

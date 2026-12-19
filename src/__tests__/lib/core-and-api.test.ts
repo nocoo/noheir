@@ -1,6 +1,7 @@
+import { afterEach, describe, expect, test, vi } from "bun:test";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { afterEach, describe, expect, test, vi } from "vitest";
+
 import {
   currencySymbol,
   formatCents,
@@ -69,7 +70,7 @@ describe("core utilities, theme bootstrap & WorkerDbClient", () => {
       5,
       10,
       true,
-      CHART_COLORS[4],
+      CHART_COLORS[4]!,
       "hsl(var(--basalt-chart-1) / 0.5)",
       "hsl(var(--basalt-chart-1))",
     ]);
@@ -320,18 +321,20 @@ describe("core utilities, theme bootstrap & WorkerDbClient", () => {
     });
     expect(buildMonthlyData([tx])[0]?.count).toBe(0);
 
-    const mockFetch = vi.fn().mockImplementation(
-      async () =>
-        new Response(
-          JSON.stringify({
-            categories: [],
-            rules: [],
-            category: { id: "c1" },
-            rule: { id: "r1" },
-          }),
-          { status: 200 },
-        ),
-    );
+    const mockFetch = vi
+      .fn<(_url: string, init?: RequestInit) => Promise<Response>>()
+      .mockImplementation(
+        async () =>
+          new Response(
+            JSON.stringify({
+              categories: [],
+              rules: [],
+              category: { id: "c1" },
+              rule: { id: "r1" },
+            }),
+            { status: 200 },
+          ),
+      );
     vi.stubGlobal("fetch", mockFetch);
     const client = new WorkerDbClient();
     await client.listExpenseCategories();

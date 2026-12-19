@@ -1,19 +1,19 @@
 import {
-  CommandPalette as BasaltCommandPalette,
   Button,
   CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
+  CommandPalette as BasaltCommandPalette,
   CommandSeparator,
   ContentIsland,
 } from "@nocoo/basalt";
 import { AppHeader, AppHeaderMenuButton, ProjectLinks } from "@nocoo/basalt/components/app-header";
 import {
   AppMain,
-  AppSkipLink,
   AppShell as BasaltAppShell,
+  AppSkipLink,
 } from "@nocoo/basalt/components/app-shell";
 import { Badge } from "@nocoo/basalt/components/badge";
 import { SidebarDrawer } from "@nocoo/basalt/components/sidebar";
@@ -48,6 +48,7 @@ import {
   useRevalidator,
   useRouteError,
 } from "react-router";
+
 import { DashboardSkeleton } from "@/components/shared/page-skeleton";
 import { ModalClose } from "@/components/shared/ui-primitives";
 import {
@@ -57,6 +58,7 @@ import {
   NAV_GROUPS,
 } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
+
 import { GlobalYearSelector } from "./global-year-selector";
 import { EnvironmentSwitch, PersistedSidebarProvider, Sidebar, ThemeToggle } from "./sidebar";
 import { YearProvider } from "./year-context";
@@ -283,7 +285,6 @@ function AppShellInner() {
   const isBusy = navigation.state !== "idle" || revalidator.state !== "idle";
   const dynamicTitle = extractDynamicTitle(matches);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: close drawer when route changes
   useEffect(() => setMobileOpen(false), [pathname]);
   useEffect(() => {
     if (!isMobile) setMobileOpen(false);

@@ -14,6 +14,7 @@ import {
 } from "@nocoo/basalt/icons";
 import { useMemo, useState } from "react";
 import { useLoaderData, useSearchParams } from "react-router";
+
 import {
   ComposedFinanceChart,
   type ComposedReference,
@@ -39,6 +40,7 @@ import { formatCurrencyFull, formatCurrencyK, formatMoney } from "@/lib/chart-co
 import { buildFlowSankeyData } from "@/lib/chart-transforms";
 import { chart, getChartColor } from "@/lib/palette";
 import { workerDbClient } from "@/lib/worker-db-client";
+
 import { loadCnyTransactions, resolveSelectedYear, summaryToMonthlyData } from "../loader-helpers";
 
 export async function cashflowLoader({ request }: { request: Request }) {

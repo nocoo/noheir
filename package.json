@@ -5,17 +5,18 @@
   "scripts": {
     "dev": "node scripts/dev.ts",
     "build": "cf build",
-    "lint": "biome check --error-on-warnings .",
-    "lint:fix": "biome check --write .",
-    "format": "biome format --write .",
-    "typecheck": "cf workers types && tsc --noEmit && bun run worker:typecheck",
-    "test": "vitest run",
-    "test:worker": "cd worker && vitest run",
-    "test:coverage": "vitest run --coverage",
+    "lint": "bun lint --no-script --max-warnings=0",
+    "lint:fix": "bun lint --no-script --fix",
+    "format": "bun fmt --no-script",
+    "format:check": "bun fmt --check --no-script",
+    "check": "bun fmt --check --no-script && bun lint --no-script --max-warnings=0 && bun check --no-script",
+    "typecheck": "cf workers types && bun check --no-script && bun check --no-script -p tsconfig.test.json && bun run worker:typecheck",
+    "test": "bun test src/__tests__",
+    "test:worker": "cd worker && bun test tests --path-ignore-patterns 'tests/e2e/**'",
+    "test:coverage": "bun test src/__tests__ --coverage --coverage-reporter=text --coverage-reporter=lcov --coverage-dir=coverage",
     "test:e2e": "node scripts/run-e2e.ts && bun run test:environments",
     "test:e2e:bdd": "bunx playwright test",
-    "worker:typecheck": "cd worker && tsc --noEmit",
-    "prepare": "husky",
+    "worker:typecheck": "cd worker && bun check --no-script",
     "release": "bun run scripts/release.ts",
     "preview": "vite preview --host 127.0.0.1",
     "deploy": "bun scripts/deploy.ts",
@@ -24,7 +25,6 @@
     "types": "cf workers types",
     "prod:login": "cloudflared access login https://noheir.hexly.ai",
     "demo:reset": "node scripts/reset-demo.ts",
-    "test:l1-gate": "bun scripts/verify-l1-gate.ts",
     "test:environments": "node --test scripts/environments.test.ts",
     "test:environments:browser": "bun run build && node scripts/check-environments.ts",
     "demo:capture": "bun run build && node scripts/check-environments.ts --capture",
@@ -48,30 +48,21 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
     "@cloudflare/vite-plugin": "2.0.3",
     "@cloudflare/workers-types": "5.20261203.1",
     "@playwright/test": "1.65.2",
     "@tailwindcss/vite": "4.3.5",
-    "@testing-library/jest-dom": "7.0.1",
-    "@testing-library/react": "16.3.3",
-    "@testing-library/user-event": "14.6.15",
+    "@types/bun": "1.5.0",
     "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
-    "@vitest/coverage-v8": "5.1.2",
     "cf": "1.1.0",
-    "husky": "^9.1.7",
-    "jsdom": "31.0.1",
     "miniflare": "5.20261208.1",
     "tailwindcss": "4.3.5",
-    "typescript": "^7.0.2",
-    "vite": "8.4.2",
-    "vitest": "5.1.2"
+    "vite": "8.4.2"
   },
   "trustedDependencies": [
-    "@biomejs/biome",
     "esbuild",
     "@tailwindcss/oxide",
     "workerd"
@@ -89,5 +80,5 @@
     "source-map-js": "1.2.2"
   },
   "type": "module",
-  "packageManager": "bun@1.4.2"
+  "packageManager": "bun@1.5.0"
 }

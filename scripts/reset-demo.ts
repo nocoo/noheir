@@ -1,4 +1,5 @@
 import { createServer } from "node:net";
+
 import { createNativeFixture } from "./test-fixture.ts";
 
 const probe = createServer();

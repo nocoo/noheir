@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+
 import cloudflareConfig from "../cloudflare.config.ts";
 
 const worker = cloudflareConfig.worker;
@@ -8,8 +9,7 @@ if (process.env.CLOUDFLARE_ENV || process.env.NOHEIR_INTERACTIVE) {
   throw new Error("Deployment requires production configuration");
 }
 const env = worker?.env as
-  | Record<string, { type?: string; value?: string; id?: string }>
-  | undefined;
+  Record<string, { type?: string; value?: string; id?: string }> | undefined;
 if (
   worker?.name !== "noheir-web" ||
   env?.ENVIRONMENT?.value !== "production" ||

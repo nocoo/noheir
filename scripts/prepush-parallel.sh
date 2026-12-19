@@ -19,7 +19,8 @@ run_bg() {
 
 run_bg tests bun run test:coverage
 run_bg worker bun run --cwd worker test:coverage
-run_bg lint ./node_modules/.bin/biome check --error-on-warnings .
+run_bg fmt bun fmt --check --no-script
+run_bg lint bun lint --no-script --max-warnings=0
 
 command -v osv-scanner >/dev/null 2>&1 || { echo "osv-scanner is required"; exit 1; }
 command -v gitleaks >/dev/null 2>&1 || { echo "gitleaks is required"; exit 1; }

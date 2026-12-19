@@ -2,9 +2,9 @@
   "name": "noheir-worker",
   "private": true,
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "typecheck": "bun check --no-script",
+    "test": "bun test tests --path-ignore-patterns 'tests/e2e/**'",
+    "test:coverage": "bun test tests --path-ignore-patterns 'tests/e2e/**' --coverage --coverage-reporter=text --coverage-reporter=lcov --coverage-dir=coverage"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",
@@ -14,10 +14,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261203.1",
     "@types/better-sqlite3": "9.6.0",
-    "@vitest/coverage-v8": "5.1.2",
-    "better-sqlite3": "13.0.3",
-    "vite": "8.4.2",
-    "vitest": "5.1.2"
+    "better-sqlite3": "13.0.3"
   },
   "overrides": {
     "hono": "4.13.23",

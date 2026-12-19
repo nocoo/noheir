@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
+
 import { workerDbClient } from "./worker-db-client";
 
 export interface User {
@@ -48,11 +49,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           method: "POST",
           credentials: "same-origin",
         });
-      } catch {}
+      } catch {
+        /* best-effort logout */
+      }
       try {
         localStorage.clear();
         sessionStorage.clear();
-      } catch {}
+      } catch {
+        /* ignore unavailable storage */
+      }
       window.location.assign("/cdn-cgi/access/logout");
     })();
   }, []);

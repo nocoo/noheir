@@ -1,4 +1,5 @@
 import { formatMoney } from "@/lib/chart-config";
+
 import type { BalanceAnchor, DomainTransaction, DomainTransfer } from "../types";
 
 export interface DailyBalance {

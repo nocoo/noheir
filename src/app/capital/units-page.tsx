@@ -15,6 +15,7 @@ import {
 } from "@nocoo/basalt/icons";
 import { useMemo, useState } from "react";
 import { useLoaderData, useRevalidator, useSearchParams } from "react-router";
+
 import { deleteUnit } from "@/app/actions";
 import { UnitDetailSheet } from "@/components/capital/unit-detail-sheet";
 import { type SerializedUnit, UnitEditor } from "@/components/capital/unit-editor";
@@ -61,6 +62,7 @@ import {
   getTacticsToken,
   withAlpha,
 } from "@/lib/palette";
+
 import { loadUnitsAndProducts } from "../loader-helpers";
 
 export const capitalUnitsLoader = loadUnitsAndProducts;

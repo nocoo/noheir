@@ -1,4 +1,5 @@
 import { MONTH_NAMES } from "@/lib/constants";
+
 import type { MonthlyData } from "../types";
 import { buildMonthlySavingsRate, buildSavingsRate, hasMonthlyActivity } from "./metrics";
 

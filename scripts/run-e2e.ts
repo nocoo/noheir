@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
+
 import { createTestFixture } from "./test-fixture.ts";
 
 const fixture = await createTestFixture(17004);
 try {
   await fixture.assertMarker();
-  const child = spawn("bun", ["x", "vitest", "run", "--config", "vitest.http.config.ts"], {
+  const child = spawn("bun", ["test", "worker/tests/e2e"], {
     stdio: "inherit",
     env: {
       ...process.env,

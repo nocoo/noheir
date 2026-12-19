@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import {
   commitUnitSchema,
   createContributionLogSchema,
@@ -11,8 +12,8 @@ import {
   updateUnitSchema,
 } from "../db/validation";
 import {
-  parseTransferImportRow as parseR,
   parseTransactionImportRow as parseT,
+  parseTransferImportRow as parseR,
 } from "../lib/import-parse";
 import {
   ALLOWED_FROM,

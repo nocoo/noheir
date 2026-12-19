@@ -4,6 +4,7 @@ import { FilterBar, FilterChip } from "@nocoo/basalt/components/filter-bar";
 import { Input } from "@nocoo/basalt/components/input";
 import { Search, X } from "@nocoo/basalt/icons";
 import { type ReactNode, useEffect, useRef } from "react";
+
 import { cn } from "@/lib/utils";
 
 export { FilterChip };

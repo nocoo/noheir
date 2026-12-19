@@ -1,7 +1,9 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
+
 import Database from "better-sqlite3";
 import { Hono } from "hono";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
 import workerApp, { type AppEnv } from "../src/index";
 import { beginApiRequest, createHumanApi, createMachineApi, problem } from "../src/scoped-api";
 import { createD1Harness } from "./d1-harness";

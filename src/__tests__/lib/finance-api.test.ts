@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "bun:test";
+
 import { FinanceApiClient, FinanceApiError } from "@/lib/finance-api";
 
 const res = (data: unknown = {}, meta = {}) =>
   new Response(JSON.stringify({ data, meta }), { status: 200 });
-const stubFetch = (fn: ReturnType<typeof vi.fn>) => {
+const stubFetch = (fn: ReturnType<typeof vi.fn<(...args: any[]) => Promise<Response>>>) => {
   vi.stubGlobal("fetch", fn);
   return fn;
 };

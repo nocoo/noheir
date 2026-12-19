@@ -23,8 +23,7 @@ export function isRecurringTransition(value: string): value is RecurringTransiti
 }
 
 export type StatePatch =
-  | { ok: true; status: RecurringStatus; endedAt: string | null }
-  | { ok: false; reason: "illegal" };
+  { ok: true; status: RecurringStatus; endedAt: string | null } | { ok: false; reason: "illegal" };
 
 /** Compute the SQL patch. Ended uses UTC YYYY-MM-DD, matching prior Server Action. */
 export function patchForTransition(

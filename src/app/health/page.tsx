@@ -30,6 +30,7 @@ import {
   ResponsiveContainer,
   Tooltip,
 } from "recharts";
+
 import {
   ComposedFinanceChart,
   type ComposedReference,
@@ -59,6 +60,7 @@ import { financeApi } from "@/lib/finance-api";
 import { chart, FINANCE_SERIES } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";
+
 import { loadCnyTransactions, resolveSelectedYear, summaryToMonthlyData } from "../loader-helpers";
 
 export async function healthLoader({ request }: { request: Request }) {
