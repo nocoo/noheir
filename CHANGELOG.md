@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.0.7] - 2026-12-19
+
+### Tests
+
+- migrate better-sqlite3 to bun:sqlite
+
+### Chores
+
+- migrate to bun 1.5 native tooling
+
 ## [4.0.6] - 2026-12-18
 
 ### Changed
