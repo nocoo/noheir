@@ -1,14 +1,14 @@
+import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 
-import Database from "better-sqlite3";
 import { Hono } from "hono";
 
 import workerApp, { type AppEnv } from "../src/index";
 import { beginApiRequest, createHumanApi, createMachineApi, problem } from "../src/scoped-api";
 import { createD1Harness } from "./d1-harness";
 
-let sqlite: Database.Database;
+let sqlite: Database;
 let app: Hono<AppEnv>;
 let d1: D1Database;
 const env = { SITE_URL: "https://noheir.test", DB: undefined as unknown as D1Database };
@@ -51,8 +51,8 @@ const j = async (r: Promise<Response>) => (await r).json();
 const jd = async (r: Promise<Response>) => (await j(r)).data;
 const st = async (r: Promise<Response>) => (await r).status;
 const eq = async (r: Promise<Response>, code: number) => expect(await st(r)).toBe(code);
-const q = (sql: string, ...a: unknown[]) => sqlite.prepare(sql).get(...a);
-const ex = (sql: string, ...a: unknown[]) => sqlite.prepare(sql).run(...a);
+const q = (sql: string, ...a: SQLQueryBindings[]) => sqlite.prepare(sql).get(...a);
+const ex = (sql: string, ...a: SQLQueryBindings[]) => sqlite.prepare(sql).run(...a);
 const sc = (s: string) => s.split(" ");
 const rw = (r: string) => [`${r}:read`, `${r}:write`];
 const rwd = (r: string) => [...rw(r), `${r}:delete`];
@@ -621,7 +621,7 @@ describe("hardening, OpenAPI, rate limits, metadata, audit & legacy timestamps",
     const dir = new URL("../db/migrations/", import.meta.url);
     const seedHistorical = (settings: Record<string, unknown>, currencies = ["人民币"]) => {
       const db = new Database(":memory:");
-      db.pragma("foreign_keys=ON");
+      db.exec("PRAGMA foreign_keys=ON");
       for (const n of readdirSync(dir)
         .filter((f) => f.endsWith(".sql") && f < "0011")
         .sort())

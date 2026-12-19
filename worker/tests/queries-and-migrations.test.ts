@@ -1,8 +1,7 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-
-import Database from "better-sqlite3";
 
 import { toIso } from "../src/financial-service";
 import {
@@ -331,7 +330,7 @@ describe("worker/src/queries (D1 SQL)", () => {
 describe("migrations & docs/api.md contract", () => {
   test("0013 normalizes legacy timestamps idempotently without bumping versions or audit", () => {
     const db = new Database(":memory:");
-    db.pragma("foreign_keys = ON");
+    db.exec("PRAGMA foreign_keys = ON");
     const dir = new URL("../db/migrations/", import.meta.url);
     for (const name of readdirSync(dir)
       .filter((n) => n.endsWith(".sql") && n <= "0012_api_rate_limits.sql")

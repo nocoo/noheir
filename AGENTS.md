@@ -5,7 +5,7 @@ Docs: [README](README.md) · [Runbook](docs/04-run.md) · [API](docs/api.md) · 
 
 ## Commands & Pitfalls
 
-- Install root + `worker/` separately (`--frozen-lockfile`); `worker` needs `better-sqlite3` (`install-policy: trusted`).
+- Install root + `worker/` separately (`--frozen-lockfile`); `worker/` tests use built-in `bun:sqlite`.
 - Cloudflare CLI (`cf@1.0.0`, `cloudflare.config.ts`): `bun run types` (`cf workers types` -> `.cloudflare/types/index.d.ts`), `bun run build` (`cf build` -> `.cloudflare/output`), `bun run deploy:check` (`cf deploy --prebuilt --dry-run`), `cf dev`, and D1 UUID migrations (`cf d1 migrations apply 586c101d-df19-4e1f-a946-42151c1e199d --dir worker/db/migrations`).
 - Bun 1.5.0 native checks: `bun run check` (`bun fmt --check --no-script`, `bun lint --no-script --max-warnings=0`, `bun check --no-script`), `bun run typecheck` (includes `tsconfig.test.json` and `worker/`), `bun run test:coverage` + `bun run --cwd worker test:coverage`. Hooks live in `.githooks/` (`git config core.hooksPath .githooks`).
 - Stop `:7004` before `demo:reset`; `bun run build` before HTTP/browser tests; L1 runs `test:coverage` in root + `worker`.

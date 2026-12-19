@@ -1,6 +1,5 @@
+import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { beforeEach, describe, expect, test } from "bun:test";
-
-import Database from "better-sqlite3";
 
 import {
   compareLogsForTimeline,
@@ -160,7 +159,7 @@ describe("unit-commit SQL builder", () => {
 });
 
 describe("commit execution against real SQLite (race & swap CAS)", () => {
-  let db: Database.Database;
+  let db: Database;
   const baseExpected = { ...expected, amountCents: 100000, productId: null, startDate: null };
   const exec = (over: Partial<BuildCommitInput>, commitToken: string) =>
     build({
@@ -171,7 +170,7 @@ describe("commit execution against real SQLite (race & swap CAS)", () => {
       now: 1_700_000_000_000,
       commitToken,
       ...over,
-    }).map((s) => db.prepare(s.sql).run(...(s.params as unknown[])).changes);
+    }).map((s) => db.prepare(s.sql).run(...(s.params as SQLQueryBindings[])).changes);
 
   beforeEach(() => {
     db = new Database(":memory:");

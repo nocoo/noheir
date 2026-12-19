@@ -1,16 +1,15 @@
+import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { readdirSync, readFileSync } from "node:fs";
 
-import Database from "better-sqlite3";
-
 export interface D1Harness {
-  sqlite: Database.Database;
+  sqlite: Database;
   d1: D1Database;
   close: () => void;
 }
 
 export function createD1Harness(seedUsers = true): D1Harness {
   const sqlite = new Database(":memory:");
-  sqlite.pragma("foreign_keys = ON");
+  sqlite.exec("PRAGMA foreign_keys = ON");
 
   const dir = new URL("../db/migrations/", import.meta.url);
   for (const name of readdirSync(dir)
@@ -26,25 +25,23 @@ export function createD1Harness(seedUsers = true): D1Harness {
   }
 
   const statement = (sql: string, values: unknown[] = []): D1PreparedStatement => {
+    const params = values as SQLQueryBindings[];
     const execute = () => {
       const stmt = sqlite.prepare(sql);
-      const results = stmt.reader ? stmt.all(...values) : [];
-      const changes = stmt.reader ? 0 : stmt.run(...values).changes;
+      const isReader = stmt.columnNames.length > 0;
+      const results = isReader ? stmt.all(...params) : [];
+      const changes = isReader ? 0 : stmt.run(...params).changes;
       return { success: true, results, meta: { changes } };
     };
     return {
-      bind: (...params: unknown[]) => statement(sql, params),
+      bind: (...next: unknown[]) => statement(sql, next),
       all: async () => execute(),
       run: async () => execute(),
       first: async (column?: string) => {
-        const row = sqlite.prepare(sql).get(...values) as Record<string, unknown> | undefined;
+        const row = sqlite.prepare(sql).get(...params) as Record<string, unknown> | null;
         return (column ? row?.[column] : row) ?? null;
       },
-      raw: async () =>
-        sqlite
-          .prepare(sql)
-          .raw()
-          .all(...values),
+      raw: async () => sqlite.prepare(sql).values(...params),
       _execute: execute,
       _sql: sql,
     } as unknown as D1PreparedStatement;
