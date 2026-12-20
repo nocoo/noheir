@@ -16,7 +16,7 @@ import {
   AppSkipLink,
 } from "@nocoo/basalt/components/app-shell";
 import { Badge } from "@nocoo/basalt/components/badge";
-import { SidebarDrawer } from "@nocoo/basalt/components/sidebar";
+import { SidebarDrawer, SidebarProvider } from "@nocoo/basalt/components/sidebar";
 import { Skeleton } from "@nocoo/basalt/components/skeleton";
 import { Toaster } from "@nocoo/basalt/components/toast";
 import {
@@ -60,7 +60,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { GlobalYearSelector } from "./global-year-selector";
-import { EnvironmentSwitch, PersistedSidebarProvider, Sidebar, ThemeToggle } from "./sidebar";
+import { EnvironmentSwitch, Sidebar, ThemeToggle } from "./sidebar";
 import { YearProvider } from "./year-context";
 
 const CNY_SUMMARY_ROUTES = new Set(
@@ -316,9 +316,9 @@ function AppShellInner() {
             />
           </SidebarDrawer>
         ) : (
-          <PersistedSidebarProvider>
+          <SidebarProvider storageKey="noheir:sidebar-collapsed">
             <Sidebar ariaLabel="主导航" />
-          </PersistedSidebarProvider>
+          </SidebarProvider>
         )}
         <AppMain className="relative">
           {isBusy && (

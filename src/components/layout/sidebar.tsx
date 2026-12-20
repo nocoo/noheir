@@ -2,33 +2,23 @@ import {
   Avatar,
   AvatarFallback,
   AvatarImage,
-  Separator,
   Sidebar as BasaltSidebar,
   SidebarBrand,
   SidebarFooter,
   SidebarGroup,
   SidebarHeader,
-  SidebarIconItem,
   SidebarItem,
   SidebarNav,
-  SidebarProvider,
   SidebarToggle,
   SidebarUser,
 } from "@nocoo/basalt";
-import { useSidebar } from "@nocoo/basalt/components/sidebar";
 import {
   ThemeToggle as BasaltThemeToggle,
   type ThemeToggleProps,
 } from "@nocoo/basalt/components/theme-toggle";
 import { toast } from "@nocoo/basalt/components/toast";
 import { ToggleGroup, ToggleGroupItem } from "@nocoo/basalt/components/toggle-group";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@nocoo/basalt/components/tooltip";
-import { type ReactNode, useCallback, useState } from "react";
+import { useState } from "react";
 import { Link, useLocation } from "react-router";
 
 import {
@@ -42,7 +32,6 @@ import { isNavItemActive, NAV_GROUPS } from "@/lib/navigation";
 import pkg from "../../../package.json";
 import { useYear, YEAR_ENABLED_PATHS } from "./year-context";
 
-const SIDEBAR_COLLAPSED_KEY = "noheir:sidebar-collapsed";
 const buildHrefWithYear = (href: string, year: number) =>
   YEAR_ENABLED_PATHS.has(href) ? `${href}?year=${year}` : href;
 
@@ -89,31 +78,6 @@ export function EnvironmentSwitch() {
   );
 }
 
-export function PersistedSidebarProvider({ children }: { children: ReactNode }) {
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      return (
-        typeof window !== "undefined" && localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true"
-      );
-    } catch {
-      return false;
-    }
-  });
-  const onCollapsedChange = useCallback((next: boolean) => {
-    setCollapsed(next);
-    try {
-      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
-    } catch {
-      /* ignore unavailable storage */
-    }
-  }, []);
-  return (
-    <SidebarProvider collapsed={collapsed} onCollapsedChange={onCollapsedChange}>
-      {children}
-    </SidebarProvider>
-  );
-}
-
 interface SidebarProps {
   ariaLabel: string;
   variant?: "desktop" | "mobile";
@@ -131,8 +95,6 @@ function NoheirSidebarBody({
   onDismiss?: () => void;
 }) {
   const { pathname } = useLocation();
-  const { collapsed, peek, peeking } = useSidebar();
-  const railCollapsed = collapsed && !(peek && peeking);
   const { year } = useYear();
   const { user, logout } = useAuth();
   const userName = user?.name ?? "用户";
@@ -170,60 +132,34 @@ function NoheirSidebarBody({
         />
       </SidebarHeader>
       <SidebarNav aria-label="主导航链接">
-        {railCollapsed
-          ? NAV_GROUPS.map((group, groupIdx) => (
-              <div key={group.label} className="flex flex-col items-center">
-                {groupIdx > 0 && <Separator className="my-1.5 w-5 opacity-60" />}
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const active = isNavItemActive(pathname, item.href);
-                  return (
-                    <Tooltip key={item.href} delayDuration={0}>
-                      <TooltipTrigger asChild>
-                        <SidebarIconItem
-                          href={buildHrefWithYear(item.href, year)}
-                          active={active}
-                          aria-label={item.label}
-                          onClick={onNavigate}
-                        >
-                          <Icon className="size-basalt-icon" strokeWidth={1.5} aria-hidden="true" />
-                        </SidebarIconItem>
-                      </TooltipTrigger>
-                      <TooltipContent side="right" sideOffset={8}>
-                        {item.label}
-                      </TooltipContent>
-                    </Tooltip>
-                  );
-                })}
-              </div>
-            ))
-          : NAV_GROUPS.map((group) => (
-              <SidebarGroup
-                key={group.label}
-                label={group.label}
-                defaultOpen={group.defaultOpen ?? true}
-              >
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const active = isNavItemActive(pathname, item.href);
-                  return (
-                    <SidebarItem
-                      key={item.href}
-                      href={buildHrefWithYear(item.href, year)}
-                      active={active}
-                      onClick={onNavigate}
-                    >
-                      <Icon
-                        className="size-basalt-icon shrink-0"
-                        strokeWidth={1.5}
-                        aria-hidden="true"
-                      />
-                      <span className="flex-1 truncate text-left">{item.label}</span>
-                    </SidebarItem>
-                  );
-                })}
-              </SidebarGroup>
-            ))}
+        {NAV_GROUPS.map((group) => (
+          <SidebarGroup
+            key={group.label}
+            label={group.label}
+            defaultOpen={group.defaultOpen ?? true}
+          >
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              const active = isNavItemActive(pathname, item.href);
+              return (
+                <SidebarItem
+                  key={item.href}
+                  href={buildHrefWithYear(item.href, year)}
+                  icon={
+                    <Icon
+                      className="size-basalt-icon shrink-0"
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
+                  }
+                  label={item.label}
+                  active={active}
+                  onClick={onNavigate}
+                />
+              );
+            })}
+          </SidebarGroup>
+        ))}
       </SidebarNav>
       <SidebarFooter>
         {variant === "mobile" && (
@@ -246,14 +182,12 @@ function NoheirSidebarBody({
 
 export function Sidebar({ ariaLabel, variant = "desktop", onNavigate, onDismiss }: SidebarProps) {
   return (
-    <TooltipProvider delayDuration={0}>
-      <BasaltSidebar aria-label={ariaLabel} resizable={false}>
-        <NoheirSidebarBody
-          variant={variant}
-          {...(onNavigate ? { onNavigate } : {})}
-          {...(onDismiss ? { onDismiss } : {})}
-        />
-      </BasaltSidebar>
-    </TooltipProvider>
+    <BasaltSidebar aria-label={ariaLabel} resizable={false}>
+      <NoheirSidebarBody
+        variant={variant}
+        {...(onNavigate ? { onNavigate } : {})}
+        {...(onDismiss ? { onDismiss } : {})}
+      />
+    </BasaltSidebar>
   );
 }
