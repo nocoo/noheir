@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.0.8] - 2026-12-20
+
+### Changed
+
+- Upgrade `@nocoo/basalt` to `3.7.0`, adopt `SidebarProvider` `storageKey`, and migrate to structured `SidebarItem` controls (`9b0f7abd`).
+
 ## [4.0.7] - 2026-12-19
 
 ### Tests
