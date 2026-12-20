@@ -31,7 +31,7 @@
     "dev:built": "node scripts/dev.ts --built"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "5.3.0",
+    "@fontsource-variable/inter": "5.3.2",
     "@nocoo/basalt": "^3.7.0",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
@@ -42,25 +42,25 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",
-    "react-router": "8.5.4",
+    "react-router": "8.5.5",
     "recharts": "3.11.3",
     "tailwind-merge": "3.7.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.0.3",
-    "@cloudflare/workers-types": "5.20261203.1",
-    "@playwright/test": "1.65.2",
+    "@cloudflare/vite-plugin": "2.2.0",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "4.3.5",
     "@types/bun": "1.5.0",
     "@types/node": "26.6.12",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
-    "cf": "1.1.0",
-    "miniflare": "5.20261208.1",
+    "cf": "1.2.0",
+    "miniflare": "5.20261216.0",
     "tailwindcss": "4.3.5",
-    "vite": "8.4.2"
+    "vite": "8.4.4"
   },
   "trustedDependencies": [
     "esbuild",
