@@ -60,7 +60,7 @@
     "cf": "1.1.0",
     "miniflare": "5.20261208.1",
     "tailwindcss": "4.3.5",
-    "vite": "8.4.2"
+    "vite": "8.4.4"
   },
   "trustedDependencies": [
     "esbuild",
