@@ -219,7 +219,7 @@ export default function PlanPage() {
           <div className="flex items-center gap-2">
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="icon"
               aria-label="上一月"
               onClick={() => setViewMonth((v) => addMonthsIso(v, -1))}
@@ -239,7 +239,7 @@ export default function PlanPage() {
             </Button>
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="icon"
               aria-label="下一月"
               onClick={() => setViewMonth((v) => addMonthsIso(v, 1))}

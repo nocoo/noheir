@@ -528,7 +528,7 @@ export default function CapitalProductsPage() {
         />
         <Button
           type="button"
-          variant={filters.archived === "1" ? "secondary" : "outline"}
+          variant={filters.archived === "1" ? "secondary" : "ghost"}
           aria-pressed={filters.archived === "1"}
           size="sm"
           onClick={() => updateFilter({ archived: filters.archived === "1" ? "" : "1" })}

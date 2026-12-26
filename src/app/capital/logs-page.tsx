@@ -589,7 +589,7 @@ export default function CapitalLogsPage() {
         ))}
         <Button
           type="button"
-          variant={filters.deleted === "1" ? "secondary" : "outline"}
+          variant={filters.deleted === "1" ? "secondary" : "ghost"}
           aria-pressed={filters.deleted === "1"}
           size="sm"
           onClick={() => updateFilter({ deleted: filters.deleted === "1" ? "" : "1" })}

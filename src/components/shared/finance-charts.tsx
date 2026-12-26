@@ -155,7 +155,7 @@ export function RankedBarPanel({
                 size="sm"
                 aria-pressed={pressed}
                 onClick={() => onSelect(item.name)}
-                className="h-7 px-2 text-basalt-xs tabular-nums"
+                className="tabular-nums"
               >
                 {item.name} · {formatCompactMoney(item.value, currency)} (
                 {item.percentage.toFixed(1)}%)

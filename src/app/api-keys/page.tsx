@@ -647,12 +647,7 @@ export default function ApiKeysPage() {
                     onChange={(keyId) => onFilter({ keyId })}
                   />
                 )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void refreshAudit()}
-                >
+                <Button type="button" variant="ghost" size="sm" onClick={() => void refreshAudit()}>
                   <RefreshCw className="size-3.5" />
                   刷新
                 </Button>
