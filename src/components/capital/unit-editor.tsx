@@ -1,9 +1,9 @@
-import { Button, CommandItem, LayerCard } from "@nocoo/basalt";
+import { Button, LayerCard } from "@nocoo/basalt";
 import { Input } from "@nocoo/basalt/components/input";
 import { Separator } from "@nocoo/basalt/components/separator";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
-import { ExternalLink, Package, Plus, X } from "@nocoo/basalt/icons";
+import { ExternalLink, Plus, X } from "@nocoo/basalt/icons";
 import { useMemo, useRef, useState, useTransition } from "react";
 import { Link } from "react-router";
 
@@ -223,62 +223,36 @@ function CreateUnitForm({
           placeholder={form.productId ? "新建产品 (刷新后显示)" : "选择产品..."}
           searchPlaceholder="搜索产品..."
           emptyText="未找到产品"
+          clearLabel="取消关联"
           value={form.productId ?? ""}
-          triggerContent={
-            selectedProduct ? (
-              <span className="flex items-center gap-2">
-                <Package className="size-3.5 text-basalt-muted-foreground" />
-                <span>{selectedProduct.name}</span>
-                {selectedProduct.channel && (
-                  <span className="text-basalt-xs text-basalt-muted-foreground">
-                    ({selectedProduct.channel})
-                  </span>
-                )}
-              </span>
-            ) : undefined
-          }
           items={products.map((p) => ({
             id: p.id,
-            label: p.name,
+            label: p.channel ? `${p.name} (${p.channel})` : p.name,
             sub: [p.channel, p.category].filter(Boolean).join(" · "),
           }))}
           onChange={(v) => set("productId", v || null)}
-          extraActions={(close) => (
-            <>
-              <CommandItem
-                onSelect={() => {
-                  setQuick((q) => ({ ...q, open: true }));
-                  close();
-                }}
-              >
-                <Plus className="mr-2 size-4" />
-                快速创建产品
-              </CommandItem>
-              {form.productId && (
-                <CommandItem
-                  onSelect={() => {
-                    set("productId", null);
-                    close();
-                  }}
-                  className="text-basalt-muted-foreground"
-                >
-                  <X className="mr-2 size-4" />
-                  取消关联
-                </CommandItem>
-              )}
-            </>
-          )}
         />
-        {selectedProduct && (
-          <Link
-            to={`/capital/products?edit=${selectedProduct.id}`}
-            className="inline-flex items-center gap-1 text-basalt-xs text-basalt-muted-foreground transition-colors hover:text-basalt-foreground"
-            target="_blank"
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setQuick((q) => ({ ...q, open: !q.open }))}
           >
-            <ExternalLink className="size-3" />
-            查看产品详情
-          </Link>
-        )}
+            <Plus className="size-3.5" />
+            快速创建产品
+          </Button>
+          {selectedProduct && (
+            <Link
+              to={`/capital/products?edit=${selectedProduct.id}`}
+              className="inline-flex items-center gap-1 text-basalt-xs text-basalt-muted-foreground transition-colors hover:text-basalt-foreground"
+              target="_blank"
+            >
+              <ExternalLink className="size-3" />
+              查看产品详情
+            </Link>
+          )}
+        </div>
         {quick.open && (
           <LayerCard.Well className="space-y-3">
             <div className="flex items-center justify-between">

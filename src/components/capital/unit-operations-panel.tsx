@@ -114,12 +114,18 @@ export function UnitOperationsPanel({
               placeholder={pendingProductId === undefined ? "选择产品..." : "取消关联"}
               searchPlaceholder="搜索产品..."
               emptyText="未找到产品"
-              {...(currentProductId ? { clearLabel: "取消关联" } : {})}
-              value={pendingProductId ?? ""}
-              items={products
-                .filter((p) => p.id !== currentProductId)
-                .map((p) => ({ id: p.id, label: p.name, search: `${p.name} ${p.channel ?? ""}` }))}
-              onChange={(v) => setPendingProductId(v || null)}
+              value={pendingProductId === null ? "__unlink__" : (pendingProductId ?? "")}
+              items={[
+                ...(currentProductId ? [{ id: "__unlink__", label: "取消关联" }] : []),
+                ...products
+                  .filter((p) => p.id !== currentProductId)
+                  .map((p) => ({
+                    id: p.id,
+                    label: p.name,
+                    search: `${p.name} ${p.channel ?? ""}`,
+                  })),
+              ]}
+              onChange={(v) => setPendingProductId(v === "__unlink__" || !v ? null : v)}
             />
             {currentProductId && (
               <InputField

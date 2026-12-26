@@ -2,6 +2,7 @@ import { Button, ConfirmDialog, LayerCard, Meter } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { DescriptionList } from "@nocoo/basalt/components/description-list";
+import { FileDropzone } from "@nocoo/basalt/components/file-dropzone";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { SegmentControl } from "@nocoo/basalt/components/segment-control";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nocoo/basalt/components/tabs";
@@ -202,22 +203,18 @@ const INITIAL_IMPORT_STATE: {
 function CsvImportPanel({ onImported }: { onImported: () => void }) {
   const [kind, setKind] = useState<LedgerKind>("transaction");
   const cfg = IMPORT_CONFIG[kind];
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [isPending, startTransition] = useTransition();
-  const [isDragging, setIsDragging] = useState(false);
   const [overwriteOpen, setOverwriteOpen] = useState(false);
   const [state, setState] = useState(INITIAL_IMPORT_STATE);
 
   const fail = (error: string) => setState((s) => ({ ...s, step: "error", error }));
   const reset = () => {
     setState(INITIAL_IMPORT_STATE);
-    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const handleKindChange = (next: string) => {
     setKind(next === "transfer" ? "transfer" : "transaction");
     setState(INITIAL_IMPORT_STATE);
-    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const handleFile = async (file: File) => {
@@ -351,55 +348,20 @@ function CsvImportPanel({ onImported }: { onImported: () => void }) {
         })}
       </div>
 
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".csv"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f && step === "idle") void handleFile(f);
-        }}
-      />
-
       {step === "idle" ? (
-        <button
-          type="button"
-          className={cn(
-            "basalt-focus relative block w-full cursor-pointer rounded-basalt-lg border-2 border-dashed p-8 text-center transition-colors",
-            isDragging
-              ? "border-basalt-primary bg-basalt-primary/5"
-              : "border-basalt-border hover:border-basalt-primary/50",
-          )}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setIsDragging(true);
-          }}
-          onDragLeave={() => setIsDragging(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setIsDragging(false);
-            const f = e.dataTransfer.files[0];
+        <FileDropzone
+          label={stepCopy.idle[0]}
+          description={stepCopy.idle[1]}
+          accept=".csv"
+          multiple={false}
+          browseLabel="选择文件"
+          dropLabel="松开以解析 CSV 文件"
+          formatRejection={() => "请上传 CSV 格式的文件"}
+          onFilesAccepted={(files) => {
+            const f = files[0];
             if (f) void handleFile(f);
           }}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          <span className="block space-y-3">
-            <span className="flex justify-center">
-              <Upload className="size-8 text-basalt-muted-foreground" aria-hidden="true" />
-            </span>
-            <span className="block">
-              <span className="block text-basalt-lg font-semibold">{stepCopy[step][0]}</span>
-              <span className="mt-1 block text-basalt-sm text-basalt-muted-foreground">
-                {stepCopy[step][1]}
-              </span>
-            </span>
-            <span className="inline-flex h-basalt-control-sm items-center gap-2 rounded-basalt-md border border-basalt-border bg-basalt-card px-3 text-basalt-sm font-medium text-basalt-foreground shadow-basalt-control">
-              <FileText className="size-4" aria-hidden="true" />
-              选择文件
-            </span>
-          </span>
-        </button>
+        />
       ) : (
         <div
           className={cn(

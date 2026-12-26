@@ -1,18 +1,6 @@
-import {
-  Button,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandPalette,
-  CommandPaletteTrigger,
-  CommandSeparator,
-  Field,
-  Label,
-  LayerCard,
-} from "@nocoo/basalt";
+import { Button, Field, Label, LayerCard } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
+import { Combobox, type ComboboxOption } from "@nocoo/basalt/components/combobox";
 import {
   Dialog,
   DialogContent,
@@ -30,13 +18,12 @@ import {
   SelectValue,
 } from "@nocoo/basalt/components/select";
 import { toast } from "@nocoo/basalt/components/toast";
-import { Check, ChevronsUpDown } from "@nocoo/basalt/icons";
 import {
   type ComponentProps,
   type ComponentType,
   type ReactNode,
   useId,
-  useState,
+  useMemo,
   useTransition,
 } from "react";
 
@@ -443,10 +430,8 @@ export function SearchPicker({
   clearLabel,
   ariaLabel,
   value,
-  triggerContent,
   items,
   onChange,
-  extraActions,
 }: {
   id?: string;
   label?: ReactNode;
@@ -459,17 +444,24 @@ export function SearchPicker({
   clearLabel?: string;
   ariaLabel?: string;
   value: string;
-  triggerContent?: ReactNode;
   items: SearchPickerItem[];
   onChange: (id: string) => void;
-  extraActions?: (close: () => void) => ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
   const autoId = useId();
   const controlId = id ?? autoId;
   const labelId = `${controlId}-label`;
   const errorId = `${controlId}-error`;
-  const selected = items.find((i) => i.id === value);
+  const options = useMemo<ComboboxOption[]>(
+    () =>
+      items.map((item) => ({
+        value: item.id,
+        label: item.label,
+        ...(item.sub ? { description: item.sub } : {}),
+        ...(item.search ? { keywords: item.search.split(/\s+/).filter(Boolean) } : {}),
+      })),
+    [items],
+  );
+  const accessibleLabel = ariaLabel ?? (typeof label === "string" ? label : undefined);
   return wrapLabel({
     label,
     labelId,
@@ -479,75 +471,19 @@ export function SearchPicker({
     errorId,
     muted: true,
     node: (
-      <CommandPalette open={open} onOpenChange={setOpen}>
-        <CommandPaletteTrigger asChild>
-          <Button
-            id={controlId}
-            type="button"
-            variant="outline"
-            role="combobox"
-            aria-expanded={open}
-            {...(error ? { "aria-invalid": true, "aria-describedby": errorId } : {})}
-            {...(ariaLabel
-              ? { "aria-label": ariaLabel }
-              : label
-                ? { "aria-labelledby": labelId }
-                : {})}
-            className={cn(
-              "w-full justify-between font-normal",
-              error && "border-basalt-danger-solid",
-            )}
-            disabled={disabled}
-          >
-            <span className="truncate">{triggerContent ?? selected?.label ?? placeholder}</span>
-            <ChevronsUpDown className="ml-2 size-4 shrink-0 text-basalt-muted-foreground opacity-50" />
-          </Button>
-        </CommandPaletteTrigger>
-        <CommandInput placeholder={searchPlaceholder} />
-        <CommandList>
-          <CommandEmpty>{emptyText}</CommandEmpty>
-          <CommandGroup>
-            {clearLabel && (
-              <CommandItem
-                value="__none__"
-                onSelect={() => {
-                  onChange("");
-                  setOpen(false);
-                }}
-              >
-                <Check className={cn("mr-2 size-4", !value ? "opacity-100" : "opacity-0")} />
-                <span className="text-basalt-muted-foreground">{clearLabel}</span>
-              </CommandItem>
-            )}
-            {items.map((item) => (
-              <CommandItem
-                key={item.id}
-                value={item.search ?? `${item.label} ${item.sub ?? ""}`}
-                onSelect={() => {
-                  onChange(item.id);
-                  setOpen(false);
-                }}
-              >
-                <Check
-                  className={cn("mr-2 size-4", value === item.id ? "opacity-100" : "opacity-0")}
-                />
-                <div className="flex flex-col">
-                  <span>{item.label}</span>
-                  {item.sub && (
-                    <span className="text-basalt-xs text-basalt-muted-foreground">{item.sub}</span>
-                  )}
-                </div>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-          {extraActions && (
-            <>
-              <CommandSeparator />
-              <CommandGroup>{extraActions(() => setOpen(false))}</CommandGroup>
-            </>
-          )}
-        </CommandList>
-      </CommandPalette>
+      <Combobox
+        id={controlId}
+        options={options}
+        value={value}
+        onValueChange={(next) => onChange(typeof next === "string" ? next : (next[0] ?? ""))}
+        placeholder={placeholder}
+        searchPlaceholder={searchPlaceholder}
+        emptyLabel={emptyText}
+        {...(clearLabel ? { clearable: true, clearLabel } : {})}
+        {...(accessibleLabel ? { label: accessibleLabel } : {})}
+        {...(disabled ? { disabled } : {})}
+        {...(error ? { "aria-invalid": true, "aria-describedby": errorId } : {})}
+      />
     ),
   });
 }
