@@ -216,7 +216,7 @@ export default function PlanPage() {
         title="周期扣款日历"
         description="点击日期查看当日明细，点击色条直接编辑对应规则"
         actions={
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <Button
               type="button"
               variant="outline"
@@ -226,7 +226,7 @@ export default function PlanPage() {
             >
               <ChevronLeft className="size-4" />
             </Button>
-            <span className="min-w-[104px] text-center text-basalt-base font-semibold tabular-nums text-basalt-foreground">
+            <span className="min-w-26 text-center text-basalt-base font-semibold tabular-nums text-basalt-foreground">
               {viewYear} 年 {viewMonthNum} 月
             </span>
             <Button
@@ -266,7 +266,7 @@ export default function PlanPage() {
         icon={List}
         title="所有周期支出规则"
         description={`共 ${rules.length} 条规则，支持按名称、状态、周期或金额排序`}
-        bodyClassName="p-0"
+        attached
       >
         <RuleList
           rules={rulesByName}
@@ -301,7 +301,7 @@ export default function PlanPage() {
         open={dialogMode !== null}
         onOpenChange={(open) => !open && setDialogMode(null)}
         title={dialogMode?.type === "edit" ? "编辑周期支出" : "新建周期支出"}
-        className="max-h-[90vh] sm:w-full sm:max-w-2xl"
+        className="sm:w-full sm:max-w-2xl"
       >
         {dialogMode && (
           <RecurringExpenseForm

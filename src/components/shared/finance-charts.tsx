@@ -143,7 +143,7 @@ export function RankedBarPanel({
         </ResponsiveContainer>
       </ChartFrame>
       {onSelect && (
-        <fieldset className="sr-only focus-within:not-sr-only focus-within:m-0 focus-within:mt-2 focus-within:flex focus-within:flex-wrap focus-within:gap-1.5 focus-within:rounded-basalt-md focus-within:border focus-within:border-basalt-border focus-within:bg-basalt-secondary/60 focus-within:p-2">
+        <fieldset className="sr-only focus-within:not-sr-only focus-within:m-0 focus-within:mt-2 focus-within:flex focus-within:flex-wrap focus-within:gap-2 focus-within:rounded-basalt-md focus-within:border focus-within:border-basalt-border focus-within:bg-basalt-secondary/60 focus-within:p-2">
           <legend className="sr-only">{ariaLabel} 维度筛选键盘操作</legend>
           {data.map((item) => {
             const pressed = selectedName === item.name;
@@ -466,7 +466,7 @@ export function YieldLockBubbleChart({
       legend={
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2 text-basalt-sm text-basalt-muted-foreground">
           {categories.map((cat) => (
-            <span key={cat} className="inline-flex items-center gap-1.5">
+            <span key={cat} className="inline-flex items-center gap-2">
               <span
                 className="size-2.5 rounded-full"
                 style={{ backgroundColor: catColor.get(cat) }}

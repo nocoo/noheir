@@ -48,7 +48,7 @@ export function ContributionLogForm({
       onOpenChange={onOpenChange}
       title={log ? "编辑投入记录" : "新增投入记录"}
       description={log ? "修改投入记录信息" : "记录资金的投入或取出操作"}
-      className="max-h-[90vh] max-w-md"
+      className="max-w-md"
     >
       <LogFormInner
         key={log?.id ?? "new"}
@@ -239,7 +239,7 @@ function LogFormInner({
         </Field>
       </div>
       {errors.form && (
-        <p role="alert" className="text-basalt-sm text-basalt-danger-solid">
+        <p role="alert" className="text-basalt-sm text-basalt-danger">
           {errors.form}
         </p>
       )}

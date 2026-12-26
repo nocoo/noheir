@@ -28,7 +28,6 @@ import {
   TACTICS,
   UNIT_STATUSES,
 } from "@/lib/capital-enums";
-import { cn } from "@/lib/utils";
 
 export type { SerializedUnit } from "@/domain/types";
 
@@ -52,7 +51,7 @@ export function UnitEditor({
       open={open}
       onOpenChange={onOpenChange}
       {...(unit ? {} : { title: "新增资本单位", description: "创建新的资本单位并关联投资产品" })}
-      className={cn("max-h-[90vh]", unit ? "sm:w-full sm:max-w-6xl" : "max-w-lg")}
+      className={unit ? "sm:w-full sm:max-w-6xl" : "max-w-lg"}
     >
       {unit ? (
         <UnitCommitDialog
@@ -281,7 +280,7 @@ function CreateUnitForm({
           </Link>
         )}
         {quick.open && (
-          <LayerCard.Well className="space-y-2.5">
+          <LayerCard.Well className="space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-basalt-xs font-medium">快速创建产品</span>
               <Button
@@ -304,7 +303,7 @@ function CreateUnitForm({
               onChange={(e) => setQuick((q) => ({ ...q, name: e.target.value }))}
             />
             {quickError && (
-              <p role="alert" className="text-basalt-xs text-basalt-danger-solid">
+              <p role="alert" className="text-basalt-xs text-basalt-danger">
                 {quickError}
               </p>
             )}
@@ -347,16 +346,17 @@ function CreateUnitForm({
         <Field label="备注" htmlFor="note">
           <Textarea
             id="note"
+            size="sm"
+            autoResize
             value={form.note}
             onChange={(e) => set("note", e.target.value)}
             placeholder="可选备注信息..."
             rows={2}
-            className="resize-none text-basalt-sm"
           />
         </Field>
       </div>
       {errors.form && (
-        <p role="alert" className="text-basalt-sm text-basalt-danger-solid">
+        <p role="alert" className="text-basalt-sm text-basalt-danger">
           {errors.form}
         </p>
       )}

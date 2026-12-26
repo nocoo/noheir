@@ -28,13 +28,11 @@ export function FinanceDataTable<T>({
       retryLabel="重试"
       empty={
         rest.empty ?? (
-          <div className="py-8">
-            <Empty
-              size="sm"
-              title={emptyTitle}
-              {...(emptyDescription ? { description: emptyDescription } : {})}
-            />
-          </div>
+          <Empty
+            size="sm"
+            title={emptyTitle}
+            {...(emptyDescription ? { description: emptyDescription } : {})}
+          />
         )
       }
       {...rest}

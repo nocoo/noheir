@@ -248,7 +248,7 @@ export function CategoryManagerDialog({
           onOpenChange(next);
         }}
       >
-        <DialogContent size="lg" className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+        <DialogContent size="lg">
           <DialogHeader>
             <DialogTitle>管理周期支出分类</DialogTitle>
             <DialogDescription>
@@ -258,7 +258,7 @@ export function CategoryManagerDialog({
 
           <div className="space-y-4">
             {actionError && (
-              <p role="alert" className="text-basalt-sm text-basalt-danger-solid">
+              <p role="alert" className="text-basalt-sm text-basalt-danger">
                 {actionError}
               </p>
             )}
@@ -283,9 +283,7 @@ export function CategoryManagerDialog({
             )}
 
             {sorted.length === 0 ? (
-              <div className="py-6">
-                <Empty size="sm" title="还没有任何分类" description="创建分类以便区分周期支出" />
-              </div>
+              <Empty size="sm" title="还没有任何分类" description="创建分类以便区分周期支出" />
             ) : (
               <ul
                 aria-label="分类列表"
@@ -294,7 +292,7 @@ export function CategoryManagerDialog({
                 {sorted.map((cat, idx) => {
                   const count = usage[cat.id] ?? 0;
                   return (
-                    <li key={cat.id} className="flex items-center gap-2.5 px-3 py-2.5">
+                    <li key={cat.id} className="flex items-center gap-3 px-3 py-3">
                       <span
                         aria-hidden="true"
                         className="size-3.5 shrink-0 rounded-full"

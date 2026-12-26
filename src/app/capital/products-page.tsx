@@ -168,7 +168,7 @@ export default function CapitalProductsPage() {
         sortValue: (r) => r.product.name,
         accessor: (r) => (
           <div className={r.product.isArchived ? "opacity-60" : undefined}>
-            <div className="flex items-center gap-1.5 font-medium">
+            <div className="flex items-center gap-2 font-medium">
               <span>{r.product.name}</span>
               {r.product.isArchived && (
                 <Badge tone="warning" className="whitespace-nowrap">
@@ -251,7 +251,7 @@ export default function CapitalProductsPage() {
         sortable: true,
         sortValue: (r) => r.aum,
         accessor: (r) => (
-          <div className="flex items-center justify-end gap-1.5 whitespace-nowrap tabular-nums">
+          <div className="flex items-center justify-end gap-2 whitespace-nowrap tabular-nums">
             <span className={r.aum > 0 ? "font-medium" : "text-basalt-muted-foreground"}>
               {r.aum > 0 ? formatMoney(r.aum, r.currency) : "—"}
             </span>
@@ -505,7 +505,7 @@ export default function CapitalProductsPage() {
           placeholder="渠道"
           allOption={{ label: "全部渠道" }}
           options={CHANNELS}
-          triggerClassName="w-[132px]"
+          triggerClassName="w-34"
           onChange={(v) => updateFilter({ channel: v })}
         />
         <SelectField
@@ -514,7 +514,7 @@ export default function CapitalProductsPage() {
           placeholder="类别"
           allOption={{ label: "全部类别" }}
           options={PRODUCT_CATEGORIES}
-          triggerClassName="w-[132px]"
+          triggerClassName="w-34"
           onChange={(v) => updateFilter({ category: v })}
         />
         <SelectField
@@ -523,7 +523,7 @@ export default function CapitalProductsPage() {
           placeholder="币种"
           allOption={{ label: "全部币种" }}
           options={CURRENCY_OPTS}
-          triggerClassName="w-[132px]"
+          triggerClassName="w-34"
           onChange={(v) => updateFilter({ currency: v })}
         />
         <Button
@@ -541,7 +541,7 @@ export default function CapitalProductsPage() {
       <SectionCard
         title="产品列表"
         description="按资金规模、预期年化或锁定期排序，点击单元数直达对应资金单元"
-        bodyClassName="p-0"
+        attached
       >
         <FinanceDataTable
           data={filtered}
@@ -736,7 +736,7 @@ function ProductForm({
         </LayerCard.Well>
       )}
       {errors.form && (
-        <p role="alert" className="text-basalt-sm text-basalt-danger-solid">
+        <p role="alert" className="text-basalt-sm text-basalt-danger">
           {errors.form}
         </p>
       )}
@@ -759,7 +759,7 @@ function ReturnRateCell({
   const pct = rate * 100;
   const textClass = riskFlag === "none" ? "" : getReturnRateTextClass(riskFlag);
   return (
-    <div className="flex items-center gap-1.5 whitespace-nowrap tabular-nums">
+    <div className="flex items-center gap-2 whitespace-nowrap tabular-nums">
       <Tooltip>
         <TooltipTrigger asChild>
           <button

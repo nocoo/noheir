@@ -1,6 +1,7 @@
 import { Button, Checkbox, ConfirmDialog, Input, Label, LayerCard } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
 import { Banner } from "@nocoo/basalt/components/banner";
+import { InputGroup } from "@nocoo/basalt/components/input-group";
 import { Link as BasaltLink } from "@nocoo/basalt/components/link";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { ScrollArea } from "@nocoo/basalt/components/scroll-area";
@@ -16,7 +17,6 @@ import {
   Shield,
   Target,
   TrendingUp,
-  X,
 } from "@nocoo/basalt/icons";
 import { useId, useMemo, useState } from "react";
 import { useLoaderData, useRevalidator, useSearchParams } from "react-router";
@@ -201,13 +201,13 @@ export default function SettingsPage() {
           <TabsTrigger value="assumptions">财务假设</TabsTrigger>
           <TabsTrigger value="categories">
             收支分类
-            <Badge variant="soft" className="ml-1.5 tabular-nums">
+            <Badge variant="soft" className="ml-2 tabular-nums">
               {form.activeIncomeCategories.length + form.fixedExpenseCategories.length}
             </Badge>
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="assumptions" className="space-y-basalt-layout pt-4">
+        <TabsContent value="assumptions" className="space-y-basalt-layout">
           <SectionCard
             icon={Target}
             iconClassName="text-current"
@@ -353,7 +353,7 @@ export default function SettingsPage() {
                     ["bg-basalt-danger", `偏高：>${form.maxReturnRate.toFixed(2)}%`],
                   ] as const
                 ).map(([dot, text]) => (
-                  <div key={dot} className="flex items-center gap-1.5">
+                  <div key={dot} className="flex items-center gap-2">
                     <span className={`size-2 shrink-0 rounded-full ${dot}`} />
                     <span className="truncate">{text}</span>
                   </div>
@@ -363,7 +363,7 @@ export default function SettingsPage() {
           </SectionCard>
         </TabsContent>
 
-        <TabsContent value="categories" className="space-y-basalt-layout pt-4">
+        <TabsContent value="categories" className="space-y-basalt-layout">
           <LayerCard.Well className="text-basalt-xs text-basalt-muted-foreground">
             已汇总全历史 {yearsCovered.length} 个年份（{yearsCovered[yearsCovered.length - 1]}–
             {yearsCovered[0]}）的全部二级/三级分类。分析计算时按精确名称匹配交易的二级或三级分类。
@@ -477,12 +477,13 @@ function RateControl({
 }) {
   const sliderVal = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : min;
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <Label htmlFor={id}>{label}</Label>
         <div className="flex items-center gap-1">
           <Input
             id={id}
+            size="sm"
             type="number"
             min={inputMin}
             max={inputMax}
@@ -492,7 +493,7 @@ function RateControl({
               const next = e.target.valueAsNumber;
               onChange(Number.isFinite(next) ? next : 0);
             }}
-            className={cn("h-8 w-20 text-right font-medium tabular-nums", valueClassName)}
+            className={cn("w-20 text-right font-medium tabular-nums", valueClassName)}
           />
           <span className="text-basalt-xs text-basalt-muted-foreground">%</span>
         </div>
@@ -594,23 +595,24 @@ function CategoryGroupCard({
 
       {open && (
         <LayerCard.Well className="space-y-3">
-          <div className="relative max-w-xs">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-basalt-muted-foreground" />
-            <Input
+          <InputGroup className="max-w-xs">
+            <InputGroup.Addon align="start">
+              <Search aria-hidden="true" />
+            </InputGroup.Addon>
+            <InputGroup.Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜索分类名称..."
               aria-label={`搜索${subLabel}`}
-              className="h-8 pl-8 text-basalt-xs"
             />
-          </div>
-          <ScrollArea className="h-[240px] pr-4">
-            <div className="grid grid-cols-2 gap-1.5 md:grid-cols-3">
+          </InputGroup>
+          <ScrollArea className="h-60 pr-4">
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
               {visibleCategories.map((cat, i) => (
                 <Label
                   key={cat}
                   htmlFor={`${idPrefix}-${i}`}
-                  className="flex min-w-0 cursor-pointer items-center gap-2 rounded-basalt-sm p-1.5 font-normal hover:bg-basalt-muted/50"
+                  className="flex min-w-0 cursor-pointer items-center gap-2 rounded-basalt-sm p-2 font-normal hover:bg-basalt-muted/50"
                 >
                   <Checkbox
                     id={`${idPrefix}-${i}`}
@@ -626,7 +628,7 @@ function CategoryGroupCard({
       )}
 
       {selected.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-2">
           {selected.map((c) => {
             const isOrphan = !knownSet.has(c);
             return (
@@ -634,20 +636,12 @@ function CategoryGroupCard({
                 key={c}
                 variant="soft"
                 tone={isOrphan ? "warning" : "neutral"}
-                className="gap-1 whitespace-nowrap py-0.5 pr-0.5 pl-2.5"
+                onDismiss={() => onToggle(c)}
+                dismissLabel={`移除 ${c}`}
+                className="whitespace-nowrap"
               >
                 <span>{c}</span>
                 {isOrphan && <span className="text-basalt-xs opacity-80">(已失效)</span>}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`移除 ${c}`}
-                  onClick={() => onToggle(c)}
-                  className="ml-0.5 size-6 rounded-full p-0 opacity-75 hover:opacity-100"
-                >
-                  <X className="size-3.5" />
-                </Button>
               </Badge>
             );
           })}

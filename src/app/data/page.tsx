@@ -150,18 +150,18 @@ export default function DataManagementPage() {
           <TabsTrigger value="import">CSV 导入</TabsTrigger>
           <TabsTrigger value="backup">
             备份与恢复
-            <Badge variant="soft" className="ml-1.5 tabular-nums">
+            <Badge variant="soft" className="ml-2 tabular-nums">
               {dataHealth.yearly.length} 年
             </Badge>
           </TabsTrigger>
           <TabsTrigger value="health">数据健康度</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="import" className="space-y-basalt-layout pt-4">
+        <TabsContent value="import" className="space-y-basalt-layout">
           <CsvImportPanel onImported={() => revalidator.revalidate()} />
         </TabsContent>
 
-        <TabsContent value="backup" className="space-y-basalt-layout pt-4">
+        <TabsContent value="backup" className="space-y-basalt-layout">
           <BackupAndYearlyPanel
             yearly={dataHealth.yearly}
             totals={dataHealth.totals}
@@ -169,7 +169,7 @@ export default function DataManagementPage() {
           />
         </TabsContent>
 
-        <TabsContent value="health" className="space-y-basalt-layout pt-4">
+        <TabsContent value="health" className="space-y-basalt-layout">
           <DataHealthPanel
             health={dataHealth.health}
             totals={dataHealth.totals}
@@ -464,7 +464,7 @@ function CsvImportPanel({ onImported }: { onImported: () => void }) {
               tone="warning"
               title={`解析警告 (${parsed.warnings.length})`}
               description={
-                <div className="space-y-0.5 text-basalt-sm">
+                <div className="space-y-1 text-basalt-sm">
                   {parsed.warnings.slice(0, 3).map((w) => (
                     <p key={`${w.row}-${w.message}`}>
                       行 {w.row}: {w.message}
@@ -484,7 +484,6 @@ function CsvImportPanel({ onImported }: { onImported: () => void }) {
               onClick={handleConfirmUpload}
               loading={isPending}
               disabled={isPending}
-              className="gap-2"
             >
               确认上传
               <ArrowRight className="size-4" />
@@ -687,12 +686,12 @@ function BackupAndYearlyPanel({
         sortValue: (r) => r.monthsCovered.length,
         accessor: (r) => (
           <div className="flex items-center gap-2">
-            <div className="flex gap-0.5" aria-hidden="true">
+            <div className="flex gap-1" aria-hidden="true">
               {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
                 <span
                   key={m}
                   className={cn(
-                    "h-3 w-1.5 rounded-[2px]",
+                    "h-3 w-1.5 rounded-basalt-xs",
                     r.monthsCovered.includes(m) ? "bg-basalt-primary" : "bg-basalt-muted",
                   )}
                 />
@@ -769,7 +768,7 @@ function BackupAndYearlyPanel({
       <SectionCard
         title="年度数据明细"
         description="基于服务端 SQL 聚合实时统计，按年份倒序展示（CNY 汇总）"
-        bodyClassName="p-0"
+        attached
       >
         <FinanceDataTable
           data={yearly}
@@ -968,9 +967,9 @@ function DataHealthPanel({
               ["账户信息", health.accountCompleteness, Wallet],
             ] as const
           ).map(([name, pct, Icon]) => (
-            <div key={name} className="space-y-1.5">
+            <div key={name} className="space-y-2">
               <div className="flex items-center justify-between text-basalt-xs">
-                <span className="flex items-center gap-1.5 text-basalt-muted-foreground">
+                <span className="flex items-center gap-2 text-basalt-muted-foreground">
                   <Icon className="size-3.5" />
                   {name}
                 </span>
@@ -994,7 +993,7 @@ function DataHealthPanel({
             description={
               <div className="space-y-2">
                 <p>{health.missingSecondaryMappings} 条记录的三级分类尚未映射到有效二级分类</p>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-2">
                   {health.unmappedTertiaryCategories.slice(0, 12).map((cat) => (
                     <Badge key={cat} variant="outline" tone="warning" className="whitespace-nowrap">
                       {cat}
@@ -1019,7 +1018,7 @@ function DataHealthPanel({
         <DescriptionList>
           <DescriptionList.Item term="币种">
             {metadata.currencies.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {metadata.currencies.map((c) => (
                   <Badge key={c} variant="soft" className="whitespace-nowrap">
                     {c}
@@ -1032,7 +1031,7 @@ function DataHealthPanel({
           </DescriptionList.Item>
           <DescriptionList.Item term={`资金账户 (${metadata.accounts.length})`}>
             {metadata.accounts.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {metadata.accounts.slice(0, 12).map((a) => (
                   <Badge key={a} variant="soft" className="whitespace-nowrap">
                     {a}
@@ -1050,7 +1049,7 @@ function DataHealthPanel({
           </DescriptionList.Item>
           <DescriptionList.Item term={`一级分类 (${metadata.categories.length})`}>
             {metadata.categories.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {metadata.categories.slice(0, 16).map((c) => (
                   <Badge key={c} variant="outline" className="whitespace-nowrap">
                     {c}
@@ -1068,7 +1067,7 @@ function DataHealthPanel({
           </DescriptionList.Item>
           <DescriptionList.Item term={`标签 (${metadata.tags.length})`}>
             {metadata.tags.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {metadata.tags.slice(0, 12).map((t) => (
                   <Badge key={t} variant="outline" className="whitespace-nowrap">
                     {t}

@@ -8,6 +8,7 @@ import {
   CommandPalette as BasaltCommandPalette,
   CommandSeparator,
   ContentIsland,
+  DialogClose,
 } from "@nocoo/basalt";
 import { AppHeader, AppHeaderMenuButton, ProjectLinks } from "@nocoo/basalt/components/app-header";
 import {
@@ -25,7 +26,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@nocoo/basalt/components/tooltip";
-import { AlertCircle, RefreshCw } from "@nocoo/basalt/icons";
+import { AlertCircle, RefreshCw, XIcon } from "@nocoo/basalt/icons";
 import {
   createContext,
   Suspense,
@@ -50,7 +51,6 @@ import {
 } from "react-router";
 
 import { DashboardSkeleton } from "@/components/shared/page-skeleton";
-import { ModalClose } from "@/components/shared/ui-primitives";
 import {
   buildBreadcrumbsForPath,
   EXTRA_ROUTE_META,
@@ -116,7 +116,16 @@ export function RootLayout() {
     <TitleOverrideContext.Provider value={setTitleOverride}>
       <Outlet />
       <BasaltCommandPalette open={open} onOpenChange={setOpen}>
-        <CommandInput placeholder="搜索页面或功能..." className="pr-10" />
+        <CommandInput
+          placeholder="搜索页面或功能..."
+          trailing={
+            <DialogClose asChild>
+              <Button variant="ghost" size="icon-sm" aria-label="Close">
+                <XIcon aria-hidden="true" />
+              </Button>
+            </DialogClose>
+          }
+        />
         <CommandList>
           <CommandEmpty>未找到匹配结果</CommandEmpty>
           {NAV_GROUPS.map((group, i) => (
@@ -159,7 +168,6 @@ export function RootLayout() {
             </div>
           )}
         </CommandList>
-        <ModalClose />
       </BasaltCommandPalette>
       <Toaster />
     </TitleOverrideContext.Provider>
@@ -187,7 +195,7 @@ export function RouteErrorBoundary() {
         ? error.message
         : "加载财务数据失败，请重试。";
   return (
-    <div className="flex min-h-[400px] flex-col items-center justify-center p-6 text-center">
+    <div className="flex min-h-100 flex-col items-center justify-center p-6 text-center">
       <div className="mb-4 rounded-full bg-basalt-danger/10 p-4 text-basalt-danger">
         <AlertCircle className="size-8" />
       </div>
@@ -200,7 +208,7 @@ export function RouteErrorBoundary() {
           <Link to="/">返回首页</Link>
         </Button>
         {!isNotFound && (
-          <Button onClick={() => window.location.reload()} variant="outline" className="gap-2">
+          <Button onClick={() => window.location.reload()} variant="outline">
             <RefreshCw className="size-4" />
             重新加载
           </Button>
@@ -218,10 +226,10 @@ export function ShellHydrateFallback() {
       aria-busy="true"
       aria-label="正在加载财务工作区"
     >
-      <aside className="hidden w-[240px] shrink-0 flex-col justify-between border-r border-basalt-border/70 bg-basalt-background p-4 md:flex">
+      <aside className="hidden w-60 shrink-0 flex-col justify-between border-r border-basalt-border/70 bg-basalt-background p-4 md:flex">
         <div className="space-y-6">
           <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-3">
               <Skeleton variant="circle" width={24} height={24} />
               <Skeleton variant="line" width={72} height={16} />
             </div>
@@ -237,9 +245,9 @@ export function ShellHydrateFallback() {
           ).map(([groupId, items]) => (
             <div key={groupId} className="space-y-2">
               <Skeleton variant="line" width={56} height={11} className="ml-2" />
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 {items.map((itemId, i) => (
-                  <div key={itemId} className="flex items-center gap-2.5 px-2 py-1.5">
+                  <div key={itemId} className="flex items-center gap-3 px-2 py-2">
                     <Skeleton variant="circle" width={16} height={16} />
                     <Skeleton variant="line" width={i % 2 === 0 ? 84 : 68} height={14} />
                   </div>
@@ -248,9 +256,9 @@ export function ShellHydrateFallback() {
             </div>
           ))}
         </div>
-        <div className="flex items-center gap-2.5 border-t border-basalt-border/60 pt-4">
+        <div className="flex items-center gap-3 border-t border-basalt-border/60 pt-4">
           <Skeleton variant="circle" width={32} height={32} />
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <Skeleton variant="line" width={88} height={13} />
             <Skeleton variant="line" width={120} height={11} />
           </div>
@@ -325,7 +333,7 @@ function AppShellInner() {
             <div
               role="progressbar"
               aria-label="页面加载中"
-              className="pointer-events-none absolute inset-x-0 top-0 z-50 h-[2px] overflow-hidden bg-basalt-primary/15"
+              className="pointer-events-none absolute inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-basalt-primary/15"
             >
               <div className="animate-pending-bar h-full w-1/3 bg-basalt-primary" />
             </div>

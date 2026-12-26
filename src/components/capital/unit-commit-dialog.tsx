@@ -377,11 +377,12 @@ export function UnitCommitDialog({
               <Field label="单元备注" htmlFor="unitNote">
                 <Textarea
                   id="unitNote"
+                  size="sm"
+                  autoResize
                   value={form.unitNote}
                   onChange={(e) => set("unitNote", e.target.value)}
                   placeholder="长期保留的说明"
                   rows={2}
-                  className="resize-none text-basalt-sm"
                 />
               </Field>
             </div>
@@ -443,7 +444,7 @@ export function UnitCommitDialog({
         </fieldset>
 
         {errors.form && (
-          <p role="alert" className="text-basalt-sm text-basalt-danger-solid">
+          <p role="alert" className="text-basalt-sm text-basalt-danger">
             {errors.form}
           </p>
         )}

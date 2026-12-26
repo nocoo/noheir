@@ -18,7 +18,7 @@ export function DashboardSkeleton() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
           <LayerCard key={i}>
-            <LayerCard.Body className="space-y-3 p-4">
+            <LayerCard.Body className="space-y-3">
               <div className="flex items-center gap-2">
                 <Skeleton variant="circle" width={16} height={16} />
                 <Skeleton variant="line" width={72} height={12} />

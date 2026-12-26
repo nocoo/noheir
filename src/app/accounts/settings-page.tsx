@@ -201,8 +201,8 @@ export default function AccountsSettingsPage() {
       sortValue: (r) => r.accountName,
       filterValue: (r) => `${r.accountName} ${r.config.note ?? ""}`,
       accessor: ({ accountName, config }) => (
-        <div className="min-w-[200px] space-y-1.5 py-0.5">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="min-w-50 space-y-2 py-1">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-basalt-foreground">{accountName}</span>
             {config.status === "archived" && <Badge variant="outline">已销户</Badge>}
             {!config.includeInNetWorth && (
@@ -217,13 +217,14 @@ export default function AccountsSettingsPage() {
             )}
           </div>
           <Input
+            size="sm"
             value={config.note ?? ""}
             aria-label={`${accountName} 备注`}
             onChange={(e) =>
               patchAccount(accountName, { note: e.target.value.trim() ? e.target.value : null })
             }
             placeholder="可选备注（如：未归属 RSU、停用储值卡）"
-            className="h-7 max-w-sm text-basalt-xs"
+            className="max-w-sm"
           />
         </div>
       ),
@@ -238,7 +239,7 @@ export default function AccountsSettingsPage() {
           ariaLabel={`${accountName} 类型`}
           value={config.type}
           options={TYPE_OPTIONS}
-          triggerClassName="w-[116px]"
+          triggerClassName="w-30"
           onChange={(v) =>
             setTypes((prev) => buildAccountTypesUpdate(prev, accountName, v as AccountType))
           }
@@ -258,7 +259,7 @@ export default function AccountsSettingsPage() {
             { value: "active", label: "活跃" },
             { value: "archived", label: "已销户" },
           ]}
-          triggerClassName="w-[96px]"
+          triggerClassName="w-24"
           onChange={(v) => patchAccount(accountName, { status: v as AccountStatus })}
         />
       ),
@@ -269,7 +270,7 @@ export default function AccountsSettingsPage() {
       sortable: false,
       accessor: ({ accountName, config }) => (
         <div className="flex flex-wrap items-center gap-3 text-basalt-xs">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <Checkbox
               id={`nw-${accountName}`}
               size="sm"
@@ -280,7 +281,7 @@ export default function AccountsSettingsPage() {
               计入净资产
             </Label>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <Checkbox
               id={`um-${accountName}`}
               size="sm"
@@ -543,7 +544,7 @@ export default function AccountsSettingsPage() {
           <TabsTrigger value="types">
             账户属性
             {typesDirty && (
-              <Badge tone="warning" variant="soft" className="ml-1.5 px-1.5 py-0 text-basalt-xs">
+              <Badge tone="warning" variant="soft" className="ml-2">
                 未保存
               </Badge>
             )}
@@ -551,7 +552,7 @@ export default function AccountsSettingsPage() {
           <TabsTrigger value="anchors">
             余额校准与锚点
             {anchorsDirty && (
-              <Badge tone="warning" variant="soft" className="ml-1.5 px-1.5 py-0 text-basalt-xs">
+              <Badge tone="warning" variant="soft" className="ml-2">
                 未保存
               </Badge>
             )}
@@ -564,7 +565,7 @@ export default function AccountsSettingsPage() {
               const items = activeGrouped[key] ?? [];
               return (
                 <LayerCard key={key}>
-                  <LayerCard.Header className="flex-row items-center justify-between pb-2">
+                  <LayerCard.Header>
                     <Badge tone={meta.tone} variant="soft">
                       {meta.label}
                     </Badge>
@@ -572,16 +573,16 @@ export default function AccountsSettingsPage() {
                       {items.length} 活跃
                     </span>
                   </LayerCard.Header>
-                  <LayerCard.Body className="min-h-0 flex-1 pt-0">
+                  <LayerCard.Body className="min-h-0 flex-1">
                     {items.length > 0 ? (
                       <div className="flex flex-wrap gap-1">
                         {items.slice(0, 6).map((name) => (
-                          <Badge key={name} variant="outline" className="text-basalt-xs">
+                          <Badge key={name} variant="outline">
                             {name}
                           </Badge>
                         ))}
                         {items.length > 6 && (
-                          <Badge tone="neutral" variant="soft" className="text-basalt-xs">
+                          <Badge tone="neutral" variant="soft">
                             +{items.length - 6}
                           </Badge>
                         )}
@@ -667,10 +668,10 @@ export default function AccountsSettingsPage() {
                 onChange={setBalanceSearch}
                 placeholder="搜索账户名或币种..."
                 ariaLabel="筛选活跃账户余额"
-                className="w-full sm:w-[220px]"
+                className="w-full sm:w-56"
               />
             }
-            bodyClassName="p-0"
+            attached
           >
             <FinanceDataTable
               aria-label="活跃账户余额表"
@@ -722,7 +723,7 @@ export default function AccountsSettingsPage() {
                   disabled={!draft.account || !draft.date || draft.balance === ""}
                   className="w-full"
                 >
-                  <Plus className="mr-1 size-4" />
+                  <Plus className="size-4" />
                   加入草稿
                 </Button>
               </div>
@@ -744,11 +745,11 @@ export default function AccountsSettingsPage() {
                 loading={isPending}
                 disabled={!anchorsDirty}
               >
-                <Save className="mr-1.5 size-4" />
+                <Save className="size-4" />
                 保存锚点草稿
               </Button>
             }
-            bodyClassName="p-0"
+            attached
           >
             <FinanceDataTable
               aria-label="已设置余额锚点表"
@@ -861,7 +862,7 @@ export default function AccountsSettingsPage() {
             )}
 
             {reconcileErrors.form && (
-              <p role="alert" className="text-basalt-sm text-basalt-danger-solid">
+              <p role="alert" className="text-basalt-sm text-basalt-danger">
                 {reconcileErrors.form}
               </p>
             )}

@@ -210,7 +210,7 @@ export function PlanCalendar({
                   data-in-month={cell.inMonth ? "true" : "false"}
                   aria-selected={isSelected || undefined}
                   className={cn(
-                    "relative flex min-h-[6.5rem] flex-col gap-1 border-r border-b border-basalt-border p-1.5 text-left transition-colors focus-within:z-10",
+                    "relative flex min-h-26 flex-col gap-1 border-r border-b border-basalt-border p-2 text-left transition-colors focus-within:z-10",
                     cell.inMonth
                       ? "bg-basalt-background hover:bg-basalt-accent/30"
                       : "bg-basalt-muted/30 text-basalt-muted-foreground hover:bg-basalt-muted/50",
@@ -253,14 +253,14 @@ export function PlanCalendar({
                       }
                     }}
                     className={cn(
-                      "basalt-focus inline-flex w-fit cursor-pointer items-center gap-1 rounded-full px-1.5 text-basalt-xs font-medium tabular-nums after:absolute after:inset-0 after:content-['']",
+                      "basalt-focus inline-flex w-fit cursor-pointer items-center gap-1 rounded-full px-2 text-basalt-xs font-medium tabular-nums after:absolute after:inset-0 after:content-['']",
                       isToday && "bg-basalt-primary text-basalt-primary-foreground",
                     )}
                   >
                     {cell.day}
                   </button>
                   {occs.length > 0 && (
-                    <div className="relative z-10 flex flex-col gap-0.5">
+                    <div className="relative z-10 flex flex-col gap-1">
                       {occs.slice(0, MAX_BANNERS).map((rule) => {
                         const colorToken = rule.categoryId
                           ? categoryMap.get(rule.categoryId)?.colorToken
@@ -289,7 +289,7 @@ export function PlanCalendar({
                             aria-label={`${rule.name} ${compactAmt}`}
                             style={{ borderLeftColor: chartTokenColor(colorToken) }}
                             className={cn(
-                              "basalt-focus flex w-full items-center justify-between gap-1 rounded-basalt-sm border-l-[3px] bg-basalt-muted/70 px-1.5 py-0.5 text-basalt-xs leading-tight font-medium text-basalt-foreground transition-colors hover:bg-basalt-muted",
+                              "basalt-focus flex w-full items-center justify-between gap-1 rounded-basalt-sm border-l-[3px] bg-basalt-muted/70 px-2 py-1 text-basalt-xs leading-tight font-medium text-basalt-foreground transition-colors hover:bg-basalt-muted",
                               !cell.inMonth && "opacity-60",
                             )}
                           >
@@ -308,7 +308,7 @@ export function PlanCalendar({
                             onSelectDay?.(cell.iso);
                           }}
                           data-testid={`overflow-${cell.iso}`}
-                          className="basalt-focus inline-flex min-h-6 min-w-6 items-center rounded-basalt-sm px-1.5 py-0.5 text-left text-basalt-xs font-medium text-basalt-muted-foreground hover:bg-basalt-accent"
+                          className="basalt-focus inline-flex min-h-6 min-w-6 items-center rounded-basalt-sm px-2 py-1 text-left text-basalt-xs font-medium text-basalt-muted-foreground hover:bg-basalt-accent"
                           aria-label={`查看 ${cell.iso} 全部 ${occs.length} 项周期支出`}
                         >
                           +{overflow}
@@ -346,11 +346,9 @@ export function DayDetailPopover({
   const hasNonCny = rules.some((r) => r.currency !== "CNY");
   return (
     <Dialog open={open && isoDate !== null} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent size="lg" className="max-w-md p-0 sm:p-0">
-        <DialogHeader className="border-b border-basalt-border p-4 text-left">
-          <DialogTitle className="pr-8" data-testid="day-detail-title">
-            {isoDate ?? ""}
-          </DialogTitle>
+      <DialogContent size="md">
+        <DialogHeader>
+          <DialogTitle data-testid="day-detail-title">{isoDate ?? ""}</DialogTitle>
           <DialogDescription data-testid="day-detail-description">
             {rules.length === 0
               ? "当天无周期支出"
@@ -358,11 +356,11 @@ export function DayDetailPopover({
           </DialogDescription>
         </DialogHeader>
         {rules.length > 0 && (
-          <ul className="max-h-[60vh] divide-y divide-basalt-border overflow-y-auto">
+          <ul className="max-h-96 divide-y divide-basalt-border overflow-y-auto border-t border-basalt-border">
             {rules.map((rule) => {
               const cat = rule.categoryId ? categoryMap.get(rule.categoryId) : undefined;
               return (
-                <li key={rule.id} data-rule-id={rule.id} className="flex items-center gap-3 p-4">
+                <li key={rule.id} data-rule-id={rule.id} className="flex items-center gap-3 py-3">
                   <span
                     aria-hidden="true"
                     data-testid={`color-chip-${rule.id}`}
@@ -468,7 +466,7 @@ export function RuleList({
       accessor: (rule) => {
         const cat = rule.categoryId ? categoryMap.get(rule.categoryId) : undefined;
         return (
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3">
             <span
               aria-hidden="true"
               className="size-2.5 shrink-0 rounded-full"

@@ -71,8 +71,8 @@ export function UnitTooltip({
 
   return (
     <div className="relative w-80 max-w-full overflow-hidden">
-      <div className="h-[2px] w-full" style={{ backgroundColor: withAlpha(strategyToken, 0.9) }} />
-      <div className="space-y-1.5 px-3.5 pb-2.5 pt-3">
+      <div className="h-0.5 w-full" style={{ backgroundColor: withAlpha(strategyToken, 0.9) }} />
+      <div className="space-y-2 px-4 py-3">
         <div className="flex items-center justify-between gap-2">
           <UnitCodeBadge unitCode={unit.unitCode} className="text-basalt-xs" />
           <StatusBadge status={unit.status} className="text-basalt-xs" />
@@ -89,7 +89,7 @@ export function UnitTooltip({
         </div>
       </div>
       <Separator className="opacity-40" />
-      <div className="space-y-1.5 px-3.5 py-2.5">
+      <div className="space-y-2 px-4 py-3">
         <SectionTitle icon={<Package2 className="size-3" />} label="产品" />
         {productName ? (
           <>
@@ -99,10 +99,8 @@ export function UnitTooltip({
               className="text-basalt-xs"
             />
             <div className="flex flex-wrap items-center gap-1">
-              {channel && <ChannelBadge channel={channel} className="px-1.5 py-0 text-basalt-xs" />}
-              {category && (
-                <CategoryBadge category={category} className="px-1.5 py-0 text-basalt-xs" />
-              )}
+              {channel && <ChannelBadge channel={channel} className="text-basalt-xs" />}
+              {category && <CategoryBadge category={category} className="text-basalt-xs" />}
               {annual && (
                 <span className="font-mono text-basalt-xs text-basalt-muted-foreground tabular-nums">
                   年化 <span className="font-semibold text-basalt-foreground">{annual}</span>
@@ -120,12 +118,12 @@ export function UnitTooltip({
         )}
       </div>
       <Separator className="opacity-40" />
-      <div className="space-y-1 px-3.5 py-2.5">
+      <div className="space-y-1 px-4 py-3">
         <SectionTitle icon={<CalendarClock className="size-3" />} label="时间线" />
-        <div className="space-y-1 pt-0.5">
+        <div className="space-y-1 pt-1">
           {rows.map(([label, value, dot]) => (
             <div key={label} className="flex items-center justify-between gap-3 text-basalt-xs">
-              <div className="flex items-center gap-1.5 text-basalt-muted-foreground">
+              <div className="flex items-center gap-2 text-basalt-muted-foreground">
                 <span className="size-1.5 rounded-full" style={{ backgroundColor: dot }} />
                 <span>{label}</span>
               </div>
@@ -137,10 +135,10 @@ export function UnitTooltip({
         </div>
       </div>
       <Separator className="opacity-40" />
-      <div className="space-y-2 px-3.5 py-2.5">
+      <div className="space-y-2 px-4 py-3">
         <SectionTitle icon={<Activity className="size-3" />} label="解禁状态" />
         <div className="flex items-center justify-between gap-2 text-basalt-xs">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <span
               className="size-1.5 rounded-full"
               style={{ backgroundColor: availabilityDotColor }}
@@ -168,7 +166,7 @@ export function UnitTooltip({
       {unit.note && (
         <>
           <Separator className="opacity-40" />
-          <div className="space-y-1 px-3.5 py-2.5">
+          <div className="space-y-1 px-4 py-3">
             <SectionTitle icon={<Sparkles className="size-3" />} label="备注" />
             <p className="line-clamp-3 text-basalt-xs leading-relaxed text-basalt-foreground/80">
               {unit.note}

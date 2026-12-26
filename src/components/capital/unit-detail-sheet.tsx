@@ -143,7 +143,7 @@ export function UnitDetailSheet({
           <SheetTitle className="font-display text-basalt-3xl font-semibold tabular-nums">
             {formatMoney(unit.amount, unit.currency)}
           </SheetTitle>
-          <SheetDescription className="flex flex-wrap items-center gap-1.5">
+          <SheetDescription className="flex flex-wrap items-center gap-2">
             <StrategyBadge strategy={unit.strategy} />
             <TacticsBadge tactics={unit.tactics} />
           </SheetDescription>
@@ -157,7 +157,7 @@ export function UnitDetailSheet({
               onEdit(unit);
             }}
           >
-            <Pencil className="mr-1.5 size-4" />
+            <Pencil className="size-4" />
             编辑 / 提交变更
           </Button>
           <Button
@@ -175,7 +175,7 @@ export function UnitDetailSheet({
         </div>
 
         {unit.decision && (
-          <LayerCard.Well className="space-y-1.5">
+          <LayerCard.Well className="space-y-2">
             <div className="flex items-center gap-2">
               <AlertTriangle className="size-4 text-basalt-warning" />
               <Badge tone={URGENCY_BADGE[unit.decision.urgency].tone} variant="soft">
@@ -213,9 +213,9 @@ export function UnitDetailSheet({
         <div className="space-y-2">
           <SectionTitle icon={<Package2 className="size-3" />} label="配置产品" />
           {productName ? (
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <ProductBadge productName={productName} category={category} />
-              <div className="flex flex-wrap items-center gap-1.5 text-basalt-xs">
+              <div className="flex flex-wrap items-center gap-2 text-basalt-xs">
                 {channel && <ChannelBadge channel={channel} />}
                 {category && <CategoryBadge category={category} />}
                 {annual && (
@@ -239,10 +239,10 @@ export function UnitDetailSheet({
 
         <div className="space-y-2">
           <SectionTitle icon={<CalendarClock className="size-3" />} label="关键日期" />
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             {timelineRows.map(([label, value, dot]) => (
               <div key={label} className="flex items-center justify-between text-basalt-xs">
-                <span className="flex items-center gap-1.5 text-basalt-muted-foreground">
+                <span className="flex items-center gap-2 text-basalt-muted-foreground">
                   <span className="size-1.5 rounded-full" style={{ backgroundColor: dot }} />
                   {label}
                 </span>
@@ -255,7 +255,7 @@ export function UnitDetailSheet({
         {unit.note && (
           <>
             <Separator />
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <SectionTitle icon={<Sparkles className="size-3" />} label="备注" />
               <p className="whitespace-pre-line text-basalt-xs leading-basalt-relaxed text-basalt-muted-foreground">
                 {unit.note}

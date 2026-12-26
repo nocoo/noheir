@@ -67,7 +67,7 @@ export function UnitOperationsPanel({
 
   return (
     <div className="space-y-4">
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         <SectionTitle icon={<Package className="size-3" />} label="当前产品" />
         <p className="text-basalt-sm">
           {currentProduct?.name ?? <span className="text-basalt-muted-foreground">未关联产品</span>}
@@ -79,7 +79,7 @@ export function UnitOperationsPanel({
 
       <div className="space-y-2">
         <SectionTitle icon={<Repeat className="size-3" />} label="操作" />
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           {(
             [
               ["switch", "切换投入产品", Repeat, stagedSwitch !== undefined],
@@ -100,7 +100,7 @@ export function UnitOperationsPanel({
                 setPanel((p) => (p === id ? "none" : id));
               }}
             >
-              <Icon className="mr-1.5 size-3.5" />
+              <Icon className="size-3.5" />
               {label}
             </Button>
           ))}
@@ -223,11 +223,11 @@ export function UnitOperationsPanel({
       {operations.length > 0 && (
         <div className="space-y-2">
           <SectionTitle icon={<Repeat className="size-3" />} label="待生效" />
-          <ul className="space-y-1.5">
+          <ul className="space-y-2">
             {operations.map((op) => (
               <li
                 key={op.kind}
-                className="flex items-start gap-2 rounded-basalt-md border border-basalt-primary/30 bg-basalt-primary/10 p-2.5"
+                className="flex items-start gap-2 rounded-basalt-md border border-basalt-primary/30 bg-basalt-primary/10 p-3"
               >
                 <div className="min-w-0 flex-1">
                   <p className="text-basalt-xs font-medium">{describeStagedOperation(op)}</p>

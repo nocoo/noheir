@@ -303,7 +303,7 @@ export function RecurringExpenseForm({
               <p
                 id="rx-freq-interval-error"
                 role="alert"
-                className="text-basalt-sm text-basalt-danger-solid"
+                className="text-basalt-sm text-basalt-danger"
               >
                 {errors.interval}
               </p>
@@ -359,7 +359,7 @@ export function RecurringExpenseForm({
               />
             </div>
             {errors.weekday && (
-              <p role="alert" className="text-basalt-sm text-basalt-danger-solid">
+              <p role="alert" className="text-basalt-sm text-basalt-danger">
                 {errors.weekday}
               </p>
             )}

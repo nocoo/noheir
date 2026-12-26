@@ -1,7 +1,6 @@
 import { LayerCard, Meter } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
 import { ChartFrame, ChartTooltip, ChartTooltipRow } from "@nocoo/basalt/components/chart";
-import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { Slider } from "@nocoo/basalt/components/slider";
 import {
@@ -157,12 +156,10 @@ export default function HealthPage() {
           description={`${selectedYear} 年五维反脆弱评估、被动收入覆盖率与财务自由模拟`}
         />
         <LayerCard>
-          <LayerCard.Body className="py-12">
-            <Empty
-              title="暂无财务健康数据"
-              description="导入该年份的收支记录后即可生成五维评估与财务自由分析"
-            />
-          </LayerCard.Body>
+          <LayerCard.Empty
+            title="暂无财务健康数据"
+            description="导入该年份的收支记录后即可生成五维评估与财务自由分析"
+          />
         </LayerCard>
       </div>
     );
@@ -391,7 +388,7 @@ export default function HealthPage() {
                   </Badge>
                 )}
               </div>
-              <p className="mt-1 flex items-center gap-1.5 text-basalt-sm text-basalt-muted-foreground">
+              <p className="mt-1 flex items-center gap-2 text-basalt-sm text-basalt-muted-foreground">
                 <StatusIcon className={cn("size-4", style.text)} />
                 基于 {activeMonthCount} 个活跃月份 · 被动收入覆盖率{" "}
                 <span className="font-medium tabular-nums text-basalt-foreground">
@@ -401,7 +398,7 @@ export default function HealthPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-5 gap-3 lg:w-[460px]">
+          <div className="grid grid-cols-5 gap-3 lg:w-112">
             {radarData.map((item) => {
               const tone = item.pct >= 80 ? "success" : item.pct >= 50 ? "warning" : "danger";
               return (
@@ -440,7 +437,7 @@ export default function HealthPage() {
             size="h-basalt-80 w-full"
             legend={
               <div className="flex items-center justify-center gap-4 pt-2 text-basalt-xs text-basalt-muted-foreground">
-                <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-2">
                   <span
                     className="inline-block size-2.5 rounded-full"
                     style={{ backgroundColor: chart.primary }}
@@ -448,16 +445,16 @@ export default function HealthPage() {
                   {selectedYear} 年得分率
                 </span>
                 {priorYear !== null && (
-                  <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-2">
                     <span
-                      className="inline-block h-[2px] w-3.5"
+                      className="inline-block h-0.5 w-3.5"
                       style={{ backgroundColor: chart.amber }}
                     />
                     {priorYear} 年对比
                   </span>
                 )}
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="inline-block h-[2px] w-3.5 border-t border-dashed border-basalt-muted-foreground" />
+                <span className="inline-flex items-center gap-2">
+                  <span className="inline-block h-0.5 w-3.5 border-t border-dashed border-basalt-muted-foreground" />
                   100% 满分轮廓
                 </span>
               </div>
@@ -559,10 +556,9 @@ export default function HealthPage() {
                     </span>
                   </div>
                 }
-                headerClassName="pb-2"
                 bodyClassName="space-y-3"
               >
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <Meter
                     hideValue
                     value={pct}
@@ -576,9 +572,9 @@ export default function HealthPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {dim.metrics.map((m) => (
-                    <LayerCard.Well key={m.label} className="px-2.5 py-2">
+                    <LayerCard.Well key={m.label}>
                       <p className="text-basalt-xs text-basalt-muted-foreground">{m.label}</p>
-                      <p className="mt-0.5 text-basalt-sm font-semibold tabular-nums text-basalt-foreground">
+                      <p className="mt-1 text-basalt-sm font-semibold tabular-nums text-basalt-foreground">
                         {m.value}
                       </p>
                     </LayerCard.Well>
@@ -634,7 +630,7 @@ export default function HealthPage() {
               onValueChange={([v]) => setReductionPct(v ?? 0)}
             />
           </div>
-          <LayerCard.Well className="space-y-2.5 text-basalt-sm tabular-nums">
+          <LayerCard.Well className="space-y-3 text-basalt-sm tabular-nums">
             <div className="flex justify-between">
               <span className="text-basalt-muted-foreground">调整后年支出</span>
               <span className="font-medium">{formatCurrencyFull(reduce.currentValue)}</span>
@@ -685,7 +681,7 @@ export default function HealthPage() {
               onValueChange={([v]) => setIncreasePct(v ?? 0)}
             />
           </div>
-          <LayerCard.Well className="space-y-2.5 text-basalt-sm tabular-nums">
+          <LayerCard.Well className="space-y-3 text-basalt-sm tabular-nums">
             <div className="flex justify-between">
               <span className="text-basalt-muted-foreground">当前年支出</span>
               <span className="font-medium">{formatCurrencyFull(totalExpense)}</span>

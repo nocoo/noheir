@@ -134,7 +134,7 @@ export function AnalysisEditor({
               />
             </div>
             <fieldset className="flex flex-wrap items-center gap-4 text-basalt-sm">
-              <legend className="mb-1.5 font-medium text-basalt-foreground">涉及币种</legend>
+              <legend className="mb-2 font-medium text-basalt-foreground">涉及币种</legend>
               {["CNY", "USD", "HKD"].map((cur) => (
                 <Label
                   key={cur}
@@ -169,7 +169,7 @@ export function AnalysisEditor({
               </Button>
             </div>
             {preview ? (
-              <LayerCard.Well className="p-4">
+              <LayerCard.Well>
                 <ReportMarkdown markdown={draft.markdown} />
               </LayerCard.Well>
             ) : (

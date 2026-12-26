@@ -198,7 +198,7 @@ export function ComposedFinanceChart<T extends Record<string, unknown>>({
   }
 
   const legend = (
-    <fieldset className="m-0 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 border-0 p-0 pt-2">
+    <fieldset className="m-0 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 border-0 p-0 pt-2">
       <legend className="sr-only">图例筛选</legend>
       {series.map((s) => {
         const isHidden = hidden.has(s.key);
@@ -211,7 +211,7 @@ export function ComposedFinanceChart<T extends Record<string, unknown>>({
             aria-pressed={!isHidden}
             onClick={() => toggleSeries(s.key)}
             className={cn(
-              "h-6 gap-1.5 px-2 text-basalt-sm font-normal",
+              "font-normal",
               isHidden ? "opacity-40 line-through" : "text-basalt-foreground",
             )}
           >
@@ -219,7 +219,7 @@ export function ComposedFinanceChart<T extends Record<string, unknown>>({
               aria-hidden="true"
               className={cn(
                 "inline-block shrink-0",
-                s.kind === "bar" ? "size-2.5 rounded-[2px]" : "h-[2px] w-3.5 rounded-full",
+                s.kind === "bar" ? "size-2.5 rounded-basalt-xs" : "h-0.5 w-3.5 rounded-basalt-full",
               )}
               style={{
                 backgroundColor: s.color,
@@ -338,7 +338,7 @@ export function ComposedFinanceChart<T extends Record<string, unknown>>({
                 const row = items[0]?.payload as T | undefined;
                 return (
                   <ChartTooltip style={{ maxWidth: "18rem" }}>
-                    <p className="mb-1.5 text-basalt-sm font-semibold text-basalt-popover-foreground">
+                    <p className="mb-2 text-basalt-sm font-semibold text-basalt-popover-foreground">
                       {String(label ?? "")}
                     </p>
                     <div className="space-y-1">
@@ -362,7 +362,7 @@ export function ComposedFinanceChart<T extends Record<string, unknown>>({
                     {references.length > 0 && (
                       <>
                         <ChartTooltipDivider />
-                        <div className="space-y-0.5">
+                        <div className="space-y-1">
                           {references
                             .filter((r) => r.label)
                             .map((r) => (
@@ -481,7 +481,7 @@ export function ComposedFinanceChart<T extends Record<string, unknown>>({
         </ResponsiveContainer>
       </ChartFrame>
       {onPointClick && (
-        <fieldset className="sr-only focus-within:not-sr-only focus-within:m-0 focus-within:mt-2 focus-within:flex focus-within:flex-wrap focus-within:gap-1.5 focus-within:rounded-basalt-md focus-within:border focus-within:border-basalt-border focus-within:bg-basalt-secondary/60 focus-within:p-2">
+        <fieldset className="sr-only focus-within:not-sr-only focus-within:m-0 focus-within:mt-2 focus-within:flex focus-within:flex-wrap focus-within:gap-2 focus-within:rounded-basalt-md focus-within:border focus-within:border-basalt-border focus-within:bg-basalt-secondary/60 focus-within:p-2">
           <legend className="sr-only">{ariaLabel} 数据点键盘操作</legend>
           {data.map((row, idx) => {
             const label = String(row[xKey] ?? idx + 1);
@@ -492,7 +492,7 @@ export function ComposedFinanceChart<T extends Record<string, unknown>>({
                 variant="outline"
                 size="sm"
                 onClick={() => onPointClick(row, idx)}
-                className="h-7 px-2 text-basalt-xs tabular-nums"
+                className="tabular-nums"
               >
                 {label}
               </Button>

@@ -138,7 +138,7 @@ export default function AnalysisPage() {
                 <p className="font-medium text-basalt-foreground">
                   {ev.resource} · 数据修订 {ev.dataRevision}
                 </p>
-                <p className="mt-0.5 break-all font-mono text-basalt-xs text-basalt-muted-foreground">
+                <p className="mt-1 break-all font-mono text-basalt-xs text-basalt-muted-foreground">
                   {ev.ids.length ? ev.ids.join(", ") : "未提供记录标识"}
                 </p>
               </li>

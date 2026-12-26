@@ -232,28 +232,28 @@ export default function CapitalLogsPage() {
         key: "unit" as const,
         placeholder: "资金单元",
         allLabel: "全部单元",
-        width: "w-[136px]",
+        width: "w-34",
         options: units.map((u) => ({ value: u.id, label: u.unitCode })),
       },
       {
         key: "product" as const,
         placeholder: "产品",
         allLabel: "全部产品",
-        width: "w-[156px]",
+        width: "w-40",
         options: products.map((p) => ({ value: p.id, label: p.name })),
       },
       {
         key: "type" as const,
         placeholder: "类型",
         allLabel: "全部类型",
-        width: "w-[110px]",
+        width: "w-28",
         options: Object.entries(LOG_OP_META).map(([value, m]) => ({ value, label: m.label })),
       },
       {
         key: "source" as const,
         placeholder: "来源",
         allLabel: "全部来源",
-        width: "w-[116px]",
+        width: "w-30",
         options: LOG_SOURCES.map(([value, , label]) => ({ value, label })),
       },
     ],
@@ -283,7 +283,7 @@ export default function CapitalLogsPage() {
           const OpIcon = op.icon;
           return (
             <div
-              className={`flex items-center gap-1.5 text-basalt-xs ${log.isDeleted ? "opacity-50" : ""}`}
+              className={`flex items-center gap-2 text-basalt-xs ${log.isDeleted ? "opacity-50" : ""}`}
             >
               <OpIcon className={`size-3.5 shrink-0 ${op.flowColor}`} />
               <span className="whitespace-nowrap">{op.label}</span>
@@ -380,7 +380,7 @@ export default function CapitalLogsPage() {
         header: "备注",
         accessor: (log) => (
           <span
-            className="block max-w-[180px] truncate text-basalt-xs text-basalt-muted-foreground"
+            className="block max-w-44 truncate text-basalt-xs text-basalt-muted-foreground"
             title={log.note ?? undefined}
           >
             {log.note ?? "—"}
@@ -601,7 +601,7 @@ export default function CapitalLogsPage() {
       <SectionCard
         title="投入流水明细"
         description={`按操作日期倒序排列 · 服务端分页（每页 ${pageSize} 条，共 ${total} 条）`}
-        bodyClassName="p-0"
+        attached
       >
         <FinanceDataTable
           data={logs}

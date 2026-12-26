@@ -1,7 +1,7 @@
-import { Button, Field } from "@nocoo/basalt";
+import { Field } from "@nocoo/basalt";
 import { DatePicker } from "@nocoo/basalt/components/date-picker";
 import { FilterBar, FilterChip } from "@nocoo/basalt/components/filter-bar";
-import { Input } from "@nocoo/basalt/components/input";
+import { InputGroup } from "@nocoo/basalt/components/input-group";
 import { Search, X } from "@nocoo/basalt/icons";
 import { type ReactNode, useEffect, useRef } from "react";
 
@@ -23,9 +23,11 @@ export function CompactSearchInput({
   className?: string;
 }) {
   return (
-    <div className={cn("relative min-w-0", className)}>
-      <Search className="pointer-events-none absolute top-1/2 left-3 size-basalt-icon -translate-y-1/2 text-basalt-muted-foreground" />
-      <Input
+    <InputGroup className={cn("min-w-0", className)}>
+      <InputGroup.Addon align="start">
+        <Search aria-hidden="true" />
+      </InputGroup.Addon>
+      <InputGroup.Input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
@@ -36,21 +38,13 @@ export function CompactSearchInput({
         }}
         placeholder={placeholder}
         aria-label={ariaLabel ?? placeholder}
-        className={cn("w-full pl-9", value && "pr-8")}
       />
       {value && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label="清空搜索"
-          onClick={() => onChange("")}
-          className="absolute top-1/2 right-1 size-6 -translate-y-1/2 text-basalt-muted-foreground hover:text-basalt-foreground"
-        >
-          <X className="size-3.5" />
-        </Button>
+        <InputGroup.Button aria-label="清空搜索" onClick={() => onChange("")}>
+          <X aria-hidden="true" />
+        </InputGroup.Button>
       )}
-    </div>
+    </InputGroup>
   );
 }
 
@@ -109,9 +103,11 @@ export function UrlFilterBar({
       {...(className ? { className } : {})}
     >
       {onSearchChange !== undefined && (
-        <div className="relative min-w-0 flex-1 sm:w-[220px] sm:flex-none">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-basalt-icon -translate-y-1/2 text-basalt-muted-foreground" />
-          <Input
+        <InputGroup className="min-w-0 flex-1 sm:w-56 sm:flex-none">
+          <InputGroup.Addon align="start">
+            <Search aria-hidden="true" />
+          </InputGroup.Addon>
+          <InputGroup.Input
             ref={inputRef}
             value={search ?? ""}
             onChange={(e) => onSearchChange(e.target.value)}
@@ -123,9 +119,8 @@ export function UrlFilterBar({
             }}
             placeholder={searchPlaceholder}
             aria-label={searchPlaceholder}
-            className="w-full pl-9"
           />
-        </div>
+        </InputGroup>
       )}
       {children}
     </FilterBar>

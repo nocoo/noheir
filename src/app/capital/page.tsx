@@ -5,14 +5,12 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@nocoo/basalt/components/collapsible";
-import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nocoo/basalt/components/tabs";
 import {
   ArrowRight,
   BarChart3,
   Calendar,
-  ChevronDown,
   Clock,
   Droplets,
   Layers,
@@ -55,7 +53,6 @@ import { toUnitDisplayInfo } from "@/lib/capital-mappers";
 import { formatCurrencyFull, formatCurrencyK, formatMoney } from "@/lib/chart-config";
 import { buildPortfolioTreemapData } from "@/lib/chart-transforms";
 import { chart, strategyColor } from "@/lib/palette";
-import { cn } from "@/lib/utils";
 import { workerDbClient } from "@/lib/worker-db-client";
 
 export async function capitalLoader() {
@@ -80,7 +77,7 @@ const UPCOMING_COLUMNS: DataTableColumn<UpcomingUnit>[] = [
     header: "策略 / 战术",
     sortValue: (u) => u.strategy,
     accessor: (u) => (
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-2">
         <StrategyBadge strategy={u.strategy} />
         <TacticsBadge tactics={u.tactics} />
       </div>
@@ -305,7 +302,7 @@ export default function CapitalOverviewPage() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {foreignCurrencies.map((cur) => (
             <LayerCard key={cur}>
-              <LayerCard.Body className="flex items-center justify-between py-2.5">
+              <LayerCard.Body className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <CurrencyBadge currency={cur} />
                   <span className="text-basalt-xs text-basalt-muted-foreground">
@@ -389,7 +386,7 @@ export default function CapitalOverviewPage() {
                     className="flex items-center justify-between gap-2 rounded-basalt-md border border-basalt-border p-3 transition-colors hover:bg-basalt-secondary/50"
                   >
                     <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-2">
                         <UnitCodeBadge unitCode={u.unitCode} />
                         <Badge tone="warning" variant="soft">
                           {u.product ? "待再配置" : "待投放"}
@@ -477,9 +474,7 @@ export default function CapitalOverviewPage() {
 
           {sortedUpcomingMonths.length === 0 ? (
             <LayerCard>
-              <LayerCard.Body className="py-10">
-                <Empty title="暂无即将解禁的资金单元" />
-              </LayerCard.Body>
+              <LayerCard.Empty title="暂无即将解禁的资金单元" />
             </LayerCard>
           ) : (
             <div className="space-y-3">
@@ -495,38 +490,27 @@ export default function CapitalOverviewPage() {
                 return (
                   <Collapsible
                     key={monthKey}
+                    asChild
                     open={!isCollapsed}
                     onOpenChange={() => toggleMonth(monthKey)}
                   >
                     <LayerCard>
-                      <LayerCard.Header className="py-2">
-                        <CollapsibleTrigger asChild>
-                          <Button variant="ghost" className="w-full justify-between px-1">
-                            <span className="flex items-center gap-2 font-semibold">
-                              <ChevronDown
-                                className={cn(
-                                  "size-4 transition-transform duration-150",
-                                  isCollapsed && "-rotate-90",
-                                )}
-                              />
-                              {monthData.monthLabel}
-                            </span>
-                            <span className="text-basalt-sm tabular-nums text-basalt-muted-foreground">
-                              {monthData.units.length} 个单元 · {summaryText}
-                            </span>
-                          </Button>
+                      <LayerCard.Header asChild>
+                        <CollapsibleTrigger>
+                          <span className="font-semibold">{monthData.monthLabel}</span>
+                          <Badge tone="neutral" variant="soft" className="tabular-nums">
+                            {monthData.units.length} 个单元 · {summaryText}
+                          </Badge>
                         </CollapsibleTrigger>
                       </LayerCard.Header>
                       <CollapsibleContent unstyled>
-                        <LayerCard.Body className="p-0">
-                          <FinanceDataTable
-                            aria-label={`${monthData.monthLabel} 到期资金单元`}
-                            data={monthData.units}
-                            columns={UPCOMING_COLUMNS}
-                            getRowId={(u) => u.id}
-                            pageSize={20}
-                          />
-                        </LayerCard.Body>
+                        <FinanceDataTable
+                          aria-label={`${monthData.monthLabel} 到期资金单元`}
+                          data={monthData.units}
+                          columns={UPCOMING_COLUMNS}
+                          getRowId={(u) => u.id}
+                          pageSize={20}
+                        />
                       </CollapsibleContent>
                     </LayerCard>
                   </Collapsible>

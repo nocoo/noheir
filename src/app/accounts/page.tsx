@@ -12,7 +12,6 @@ import {
   Archive,
   ArrowLeft,
   Calendar,
-  ChevronDown,
   List,
   Settings,
   TrendingDown,
@@ -447,7 +446,7 @@ export default function AccountsPage() {
 
             return (
               <LayerCard key={sheet.currency}>
-                <LayerCard.Header className="flex-row items-center justify-between pb-2">
+                <LayerCard.Header>
                   <div className="flex items-center gap-2">
                     <Badge tone={sheet.currency === selectedCurrency ? "info" : "neutral"}>
                       {sheet.currency}
@@ -466,13 +465,13 @@ export default function AccountsPage() {
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-basalt-xs">
-                    <LayerCard.Well className="p-2.5">
+                    <LayerCard.Well>
                       <div className="text-basalt-muted-foreground">总资产</div>
                       <div className="font-semibold tabular-nums text-income">
                         {formatCents(sheet.totalAssetsCents, sheet.currency)}
                       </div>
                     </LayerCard.Well>
-                    <LayerCard.Well className="p-2.5">
+                    <LayerCard.Well>
                       <div className="text-basalt-muted-foreground">总负债</div>
                       <div className="font-semibold tabular-nums text-expense">
                         {formatCents(sheet.totalLiabilitiesCents, sheet.currency)}
@@ -480,11 +479,11 @@ export default function AccountsPage() {
                     </LayerCard.Well>
                   </div>
                   {typeRows.length > 0 && grossTotal > 0 && (
-                    <div className="space-y-1.5 border-t border-basalt-border/60 pt-2">
+                    <div className="space-y-2 border-t border-basalt-border/60 pt-2">
                       {typeRows.slice(0, 4).map((t) => {
                         const pct = (t.gross / grossTotal) * 100;
                         return (
-                          <div key={t.key} className="space-y-0.5">
+                          <div key={t.key} className="space-y-1">
                             <div className="flex items-center justify-between text-basalt-xs">
                               <span className="text-basalt-muted-foreground">{t.label}</span>
                               <span className="tabular-nums text-basalt-foreground">
@@ -525,24 +524,16 @@ export default function AccountsPage() {
       )}
 
       {archivedAccounts.length > 0 && (
-        <Collapsible open={showArchived} onOpenChange={setShowArchived}>
+        <Collapsible asChild open={showArchived} onOpenChange={setShowArchived}>
           <LayerCard>
-            <LayerCard.Header className="py-2.5">
-              <CollapsibleTrigger asChild>
-                <Button variant="ghost" size="sm" className="w-full justify-start gap-2">
-                  <ChevronDown
-                    className={cn(
-                      "size-4 transition-transform duration-150",
-                      !showArchived && "-rotate-90",
-                    )}
-                  />
-                  <Archive className="size-4 text-basalt-muted-foreground" />
-                  已销户 / 停用账户 ({archivedAccounts.length})
-                </Button>
+            <LayerCard.Header asChild>
+              <CollapsibleTrigger>
+                <Archive className="size-basalt-icon text-basalt-muted-foreground" />
+                已销户 / 停用账户 ({archivedAccounts.length})
               </CollapsibleTrigger>
             </LayerCard.Header>
             <CollapsibleContent unstyled>
-              <LayerCard.Body className="flex flex-wrap gap-2 pt-0">
+              <LayerCard.Body className="flex flex-wrap gap-2">
                 {archivedAccounts.map((item) => (
                   <Badge key={`${item.account}-${item.currency}`} variant="outline">
                     {item.account} ({item.currency})
@@ -583,7 +574,7 @@ export default function AccountsPage() {
           </div>
 
           {filteredAccountRows.length === 0 ? (
-            <div className="flex min-h-[240px] items-center justify-center p-6">
+            <div className="flex min-h-60 items-center justify-center">
               <Empty size="sm" title="暂无匹配账户" description="尝试更换关键词或切换币种" />
             </div>
           ) : (
@@ -623,8 +614,8 @@ export default function AccountsPage() {
                             : "未知"}
                         </span>
                       </div>
-                      <div className="mt-1.5 flex items-center justify-between gap-2 text-basalt-xs">
-                        <div className="flex min-w-0 items-center gap-1.5 text-basalt-muted-foreground">
+                      <div className="mt-2 flex items-center justify-between gap-2 text-basalt-xs">
+                        <div className="flex min-w-0 items-center gap-2 text-basalt-muted-foreground">
                           <span className="truncate">{typeLabel}</span>
                           {r.hasAnchor && (
                             <Badge
@@ -641,7 +632,7 @@ export default function AccountsPage() {
                             {r.net >= 0 ? "+" : ""}
                             {formatMoney(r.net, r.currency)}
                           </span>
-                          <span className="ml-1.5 text-basalt-muted-foreground">· {r.count}笔</span>
+                          <span className="ml-2 text-basalt-muted-foreground">· {r.count}笔</span>
                         </span>
                       </div>
                     </button>
@@ -665,7 +656,7 @@ export default function AccountsPage() {
                   size="sm"
                   onClick={() => setDetailOpen(false)}
                 >
-                  <ArrowLeft className="mr-1.5 size-4" />
+                  <ArrowLeft className="size-4" />
                   返回账户列表
                 </Button>
               </div>
@@ -732,10 +723,10 @@ export default function AccountsPage() {
                       onChange={setEntryQuery}
                       placeholder="搜索分类或备注..."
                       ariaLabel="筛选账户流水"
-                      className="w-full sm:w-[220px]"
+                      className="w-full sm:w-56"
                     />
                   }
-                  bodyClassName="p-0"
+                  attached
                 >
                   <FinanceDataTable
                     aria-label={`${selectedAccount} 流水明细表`}
@@ -750,7 +741,7 @@ export default function AccountsPage() {
               </div>
             </>
           ) : (
-            <div className="flex min-h-[360px] items-center justify-center p-6">
+            <div className="flex min-h-90 items-center justify-center">
               <Empty title="请选择左侧账户" description="点击账户查看交易日余额走势与流水明细" />
             </div>
           )}

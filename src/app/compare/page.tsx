@@ -1,5 +1,4 @@
 import { LayerCard } from "@nocoo/basalt";
-import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { SegmentControl } from "@nocoo/basalt/components/segment-control";
 import {
@@ -80,9 +79,10 @@ export default function ComparePage() {
       <div className="space-y-basalt-layout">
         <PageHeader title="时段对比" description="跨年累计走势、月度结余差值与全历史年度演变" />
         <LayerCard>
-          <LayerCard.Body className="py-12">
-            <Empty title="暂无可对比数据" description="导入年度账单后即可进行跨年深度对比" />
-          </LayerCard.Body>
+          <LayerCard.Empty
+            title="暂无可对比数据"
+            description="导入年度账单后即可进行跨年深度对比"
+          />
         </LayerCard>
       </div>
     );
@@ -325,7 +325,7 @@ export default function ComparePage() {
               onChange={(v) => setYearA(Number(v))}
               options={yearOptions}
               placeholder="基准年"
-              triggerClassName="w-[100px]"
+              triggerClassName="w-26"
             />
             <span className="text-basalt-sm font-medium text-basalt-muted-foreground">vs</span>
             <SelectField
@@ -334,7 +334,7 @@ export default function ComparePage() {
               onChange={(v) => setYearB(Number(v))}
               options={yearOptions}
               placeholder="对比年"
-              triggerClassName="w-[100px]"
+              triggerClassName="w-26"
             />
           </div>
         }

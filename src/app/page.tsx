@@ -1,6 +1,5 @@
 import { Button, LayerCard } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
-import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import {
   ArrowRight,
@@ -140,7 +139,7 @@ const RECENT_COLUMNS: DataTableColumn<DomainTransaction>[] = [
     id: "note",
     header: "备注",
     accessor: (row) => (
-      <span className="block max-w-[240px] truncate text-basalt-muted-foreground">
+      <span className="block max-w-60 truncate text-basalt-muted-foreground">
         {row.note || row.tertiaryCategory || "—"}
       </span>
     ),
@@ -461,7 +460,7 @@ export default function OverviewPage() {
                 </div>
               </div>
               {upcomingCapital.maturing.length === 0 && upcomingCapital.idle.length === 0 ? (
-                <p className="rounded-basalt-md bg-basalt-muted/40 px-3 py-2.5 text-basalt-sm text-basalt-muted-foreground">
+                <p className="rounded-basalt-md bg-basalt-muted/40 px-3 py-3 text-basalt-sm text-basalt-muted-foreground">
                   未来 30 天内无到期解锁或待投放资金单元
                 </p>
               ) : (
@@ -524,7 +523,7 @@ export default function OverviewPage() {
                 </div>
               </div>
               {upcomingPlan.items.length === 0 ? (
-                <p className="rounded-basalt-md bg-basalt-muted/40 px-3 py-2.5 text-basalt-sm text-basalt-muted-foreground">
+                <p className="rounded-basalt-md bg-basalt-muted/40 px-3 py-3 text-basalt-sm text-basalt-muted-foreground">
                   未来 30 天内无周期性计划支出
                 </p>
               ) : (
@@ -540,7 +539,7 @@ export default function OverviewPage() {
                         </span>
                         <span className="ml-2 font-medium text-basalt-foreground">{item.name}</span>
                         {item.categoryName && (
-                          <span className="ml-1.5 text-basalt-xs text-basalt-muted-foreground">
+                          <span className="ml-2 text-basalt-xs text-basalt-muted-foreground">
                             · {item.categoryName}
                           </span>
                         )}
@@ -559,9 +558,7 @@ export default function OverviewPage() {
 
       {transactions.length === 0 ? (
         <LayerCard>
-          <LayerCard.Body className="py-10">
-            <Empty title="暂无交易记录" description="请先导入账单数据以查看交易明细" />
-          </LayerCard.Body>
+          <LayerCard.Empty title="暂无交易记录" description="请先导入账单数据以查看交易明细" />
         </LayerCard>
       ) : (
         <SectionCard
@@ -576,7 +573,7 @@ export default function OverviewPage() {
               </Link>
             </Button>
           }
-          bodyClassName="p-0"
+          attached
         >
           <FinanceDataTable
             aria-label="最近交易记录表"

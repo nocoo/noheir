@@ -1,6 +1,5 @@
 import { LayerCard, Meter } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
-import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { SegmentControl } from "@nocoo/basalt/components/segment-control";
 import {
@@ -297,7 +296,7 @@ export default function CashflowPage() {
       sortable: false,
       filterValue: (row) => row.note ?? row.tertiaryCategory ?? "",
       accessor: (row) => (
-        <span className="block max-w-[260px] truncate text-basalt-muted-foreground">
+        <span className="block max-w-64 truncate text-basalt-muted-foreground">
           {row.note || row.tertiaryCategory || "—"}
         </span>
       ),
@@ -336,12 +335,10 @@ export default function CashflowPage() {
           actions={headerControl}
         />
         <LayerCard>
-          <LayerCard.Body className="py-12">
-            <Empty
-              title={`暂无 ${selectedYear} 年${word}数据`}
-              description="切换年份或收支方向，或导入账单数据后查看"
-            />
-          </LayerCard.Body>
+          <LayerCard.Empty
+            title={`暂无 ${selectedYear} 年${word}数据`}
+            description="切换年份或收支方向，或导入账单数据后查看"
+          />
         </LayerCard>
       </div>
     );
@@ -476,7 +473,7 @@ export default function CashflowPage() {
                       ? (sec.total / selectedCategoryDetail.total) * 100
                       : 0;
                   return (
-                    <div key={sec.name || "_none"} className="space-y-1.5">
+                    <div key={sec.name || "_none"} className="space-y-2">
                       <div className="flex items-center justify-between gap-2 text-basalt-sm">
                         <span className="truncate font-medium text-basalt-foreground">
                           {sec.name || "未细分"}
@@ -493,7 +490,7 @@ export default function CashflowPage() {
                         aria-label={`${sec.name || "未细分"}占比`}
                       />
                       {sec.tertiaryList.length > 1 && (
-                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        <div className="flex flex-wrap gap-2 pt-1">
                           {sec.tertiaryList.slice(0, 6).map((ter) => (
                             <Badge
                               key={ter.name}
@@ -554,9 +551,10 @@ export default function CashflowPage() {
             </SectionCard>
           ) : (
             <LayerCard>
-              <LayerCard.Body className="py-12">
-                <Empty title="选择左侧分类或账户" description="点击任一条形柱查看明细构成" />
-              </LayerCard.Body>
+              <LayerCard.Empty
+                title="选择左侧分类或账户"
+                description="点击任一条形柱查看明细构成"
+              />
             </LayerCard>
           )}
         </div>
@@ -574,10 +572,10 @@ export default function CashflowPage() {
             onChange={setTableQuery}
             placeholder="筛选分类、账户或备注..."
             ariaLabel={`筛选大额${word}`}
-            className="w-full sm:w-[240px]"
+            className="w-full sm:w-60"
           />
         }
-        bodyClassName="p-0"
+        attached
       >
         <FinanceDataTable
           aria-label={`单笔大额${word}表`}

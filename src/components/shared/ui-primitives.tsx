@@ -8,7 +8,6 @@ import {
   CommandPalette,
   CommandPaletteTrigger,
   CommandSeparator,
-  DialogClose,
   Field,
   Label,
   LayerCard,
@@ -31,7 +30,7 @@ import {
   SelectValue,
 } from "@nocoo/basalt/components/select";
 import { toast } from "@nocoo/basalt/components/toast";
-import { Check, ChevronsUpDown, XIcon } from "@nocoo/basalt/icons";
+import { Check, ChevronsUpDown } from "@nocoo/basalt/icons";
 import {
   type ComponentProps,
   type ComponentType,
@@ -138,16 +137,6 @@ export function IconBtn({
   );
 }
 
-export function ModalClose() {
-  return (
-    <DialogClose asChild>
-      <Button variant="ghost" size="icon" className="absolute right-2 top-2" aria-label="Close">
-        <XIcon aria-hidden="true" />
-      </Button>
-    </DialogClose>
-  );
-}
-
 export function FormDialog({
   open,
   onOpenChange,
@@ -239,7 +228,7 @@ export const chartTokenColor = (token?: string) =>
 
 export function SectionTitle({ icon, label }: { icon: ReactNode; label: string }) {
   return (
-    <div className="flex items-center gap-1.5 text-basalt-xs font-medium text-basalt-muted-foreground">
+    <div className="flex items-center gap-2 text-basalt-xs font-medium text-basalt-muted-foreground">
       <span className="opacity-70">{icon}</span>
       {label}
     </div>
@@ -256,16 +245,20 @@ export function SectionCard({
   className,
   headerClassName,
   bodyClassName,
+  attached = false,
+  empty,
 }: {
   icon?: ComponentType<{ className?: string }>;
   iconClassName?: string;
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
   className?: string;
   headerClassName?: string;
   bodyClassName?: string;
+  attached?: boolean;
+  empty?: ComponentProps<typeof LayerCard.Empty>;
 }) {
   return (
     <LayerCard {...(className ? { className } : {})}>
@@ -277,7 +270,7 @@ export function SectionCard({
           headerClassName,
         )}
       >
-        <div className="space-y-0.5">
+        <div className="space-y-1">
           <h3 className="flex items-center gap-2 text-basalt-lg font-semibold tracking-tight text-basalt-foreground">
             {Icon && <Icon className={cn("size-basalt-icon text-basalt-primary", iconClassName)} />}
             {title}
@@ -288,7 +281,13 @@ export function SectionCard({
         </div>
         {actions}
       </LayerCard.Header>
-      <LayerCard.Body className={cn("min-h-0 flex-1", bodyClassName)}>{children}</LayerCard.Body>
+      {empty ? (
+        <LayerCard.Empty {...empty} />
+      ) : attached ? (
+        children
+      ) : (
+        <LayerCard.Body className={cn("min-h-0 flex-1", bodyClassName)}>{children}</LayerCard.Body>
+      )}
     </LayerCard>
   );
 }
@@ -335,7 +334,7 @@ const wrapLabel = ({
   node: ReactNode;
   muted?: boolean;
 }) => (
-  <div className="space-y-1.5">
+  <div className="space-y-2">
     {label && (
       <Label
         id={labelId}
@@ -347,7 +346,7 @@ const wrapLabel = ({
     )}
     {node}
     {error && (
-      <p id={errorId} role="alert" className="text-basalt-sm text-basalt-danger-solid">
+      <p id={errorId} role="alert" className="text-basalt-sm text-basalt-danger">
         {error}
       </p>
     )}

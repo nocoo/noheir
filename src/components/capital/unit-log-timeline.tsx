@@ -134,7 +134,7 @@ export function UnitLogTimeline({
       </div>
 
       {pnlError && (
-        <p role="alert" className="text-basalt-xs text-basalt-danger-solid">
+        <p role="alert" className="text-basalt-xs text-basalt-danger">
           {pnlError}
         </p>
       )}
@@ -152,7 +152,7 @@ export function UnitLogTimeline({
             const logCtx = `${formatOperationDate(log.operationDate)} ${meta.label}`;
 
             return (
-              <li key={log.id} className={cn("space-y-1.5 py-3", log.isDeleted && "opacity-50")}>
+              <li key={log.id} className={cn("space-y-2 py-3", log.isDeleted && "opacity-50")}>
                 <div className="flex items-center gap-2">
                   <span className={cn("size-2 shrink-0 rounded-full", meta.dot)} />
                   <Icon className={cn("size-3.5 shrink-0", meta.text)} />
@@ -173,14 +173,14 @@ export function UnitLogTimeline({
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 pl-4">
+                <div className="flex flex-wrap items-center gap-2 pl-4">
                   {(log.productName ?? log.product?.name) && (
                     <ProductBadge
                       productName={log.productName ?? log.product?.name ?? ""}
                       category={log.product?.category}
                     />
                   )}
-                  <Badge variant="outline" className="shrink-0 text-basalt-sm font-normal">
+                  <Badge variant="outline" className="shrink-0 font-normal">
                     {LOG_SOURCES.find((s) => s[0] === log.source)?.[1] ?? log.source}
                   </Badge>
 

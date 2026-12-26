@@ -1,7 +1,6 @@
 import { Badge, Button, Checkbox, ConfirmDialog, Label, LayerCard } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { ClipboardText } from "@nocoo/basalt/components/clipboard-text";
-import { Empty } from "@nocoo/basalt/components/empty";
 import { Link as BasaltLink } from "@nocoo/basalt/components/link";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nocoo/basalt/components/tabs";
@@ -301,20 +300,20 @@ export default function ApiKeysPage() {
         <TabsList>
           <TabsTrigger value="keys">
             密钥管理
-            <Badge variant="soft" className="ml-1.5 tabular-nums">
+            <Badge variant="soft" className="ml-2 tabular-nums">
               {keys.length}
             </Badge>
           </TabsTrigger>
           <TabsTrigger value="create">签发新密钥</TabsTrigger>
           <TabsTrigger value="audit">
             审计日志与接入
-            <Badge variant="soft" className="ml-1.5 tabular-nums">
+            <Badge variant="soft" className="ml-2 tabular-nums">
               {audit.length}
             </Badge>
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="keys" className="space-y-basalt-layout pt-4">
+        <TabsContent value="keys" className="space-y-basalt-layout">
           <KpiStrip
             columns={3}
             items={[
@@ -346,10 +345,16 @@ export default function ApiKeysPage() {
             icon={Fingerprint}
             title={`已签发密钥与实时开关（${keys.length}）`}
             description="随时暂停单个密钥拦截所有外部调用，或在确认风险后永久撤销。"
+            {...(keys.length === 0
+              ? {
+                  empty: {
+                    title: "暂无密钥",
+                    description: "点击右上角「签发新密钥」创建最小权限凭证。",
+                  },
+                }
+              : {})}
           >
-            {keys.length === 0 ? (
-              <Empty title="暂无密钥" description="点击右上角「签发新密钥」创建最小权限凭证。" />
-            ) : (
+            {keys.length > 0 && (
               <ul className="space-y-3">
                 {keys.map((key) => {
                   const st = getKeyStatus(key);
@@ -371,7 +376,7 @@ export default function ApiKeysPage() {
                           </code>
                         </div>
                         {(st === "active" || st === "paused") && (
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-2">
                             <Button
                               type="button"
                               variant="outline"
@@ -423,7 +428,7 @@ export default function ApiKeysPage() {
           </SectionCard>
         </TabsContent>
 
-        <TabsContent value="create" className="space-y-basalt-layout pt-4">
+        <TabsContent value="create" className="space-y-basalt-layout">
           <SectionCard
             icon={KeyRound}
             title="签发新密钥"
@@ -482,18 +487,18 @@ export default function ApiKeysPage() {
               </div>
 
               <fieldset disabled={locked} className="space-y-3">
-                <legend className="mb-2 inline-flex items-center gap-1.5 text-basalt-sm font-medium">
+                <legend className="mb-2 inline-flex items-center gap-2 text-basalt-sm font-medium">
                   <ShieldCheck className="size-4 text-basalt-muted-foreground" />
                   明确授权（{scopes.length} 项）
                 </legend>
                 <div className="grid gap-4 xl:grid-cols-2">
                   {RESOURCE_GROUPS.map(([groupTitle, items]) => (
                     <LayerCard key={groupTitle} role="group" aria-label={groupTitle}>
-                      <LayerCard.Header className="items-center px-3">
+                      <LayerCard.Header>
                         <span className="font-medium">{groupTitle}</span>
                         <Badge variant="outline">{items.length} 类资源</Badge>
                       </LayerCard.Header>
-                      <LayerCard.Body className="px-3 py-1">
+                      <LayerCard.Body>
                         <div className="divide-y divide-basalt-border/60">
                           {items.map(([res, resLabel]) => (
                             <div
@@ -508,7 +513,7 @@ export default function ApiKeysPage() {
                                     <Label
                                       key={s}
                                       htmlFor={`key-scope-${s}`}
-                                      className={`flex min-h-9 cursor-pointer items-center gap-1.5 font-normal ${color}`}
+                                      className={`flex min-h-9 cursor-pointer items-center gap-2 font-normal ${color}`}
                                     >
                                       <Checkbox
                                         id={`key-scope-${s}`}
@@ -532,10 +537,10 @@ export default function ApiKeysPage() {
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                   {EXTRA_SCOPES.map(([s, title, Icon, isDangerous]) => (
-                    <LayerCard.Well key={s} className="px-3 py-0">
+                    <LayerCard.Well key={s}>
                       <Label
                         htmlFor={`key-scope-${s}`}
-                        className="flex min-h-10 cursor-pointer items-center gap-2 text-basalt-sm font-normal"
+                        className="flex cursor-pointer items-center gap-2 text-basalt-sm font-normal"
                       >
                         <Checkbox
                           id={`key-scope-${s}`}
@@ -568,13 +573,13 @@ export default function ApiKeysPage() {
           </SectionCard>
         </TabsContent>
 
-        <TabsContent value="audit" className="space-y-basalt-layout pt-4">
+        <TabsContent value="audit" className="space-y-basalt-layout">
           <SectionCard
             icon={PlugZap}
             title="连接与契约发现"
             bodyClassName="space-y-3 text-basalt-sm"
           >
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <p className="text-basalt-xs text-basalt-muted-foreground">API 基础地址</p>
               <ClipboardText
                 text={`${window.location.origin}/api/v1`}
@@ -586,7 +591,7 @@ export default function ApiKeysPage() {
               <code>Idempotency-Key</code>，更新/删除附带 <code>If-Match</code>）。
             </p>
             {env && (
-              <LayerCard.Well className="space-y-1.5 text-basalt-xs">
+              <LayerCard.Well className="space-y-2 text-basalt-xs">
                 <p>当前为本地 {env.mode} 环境，命令行需附带当前实例请求头：</p>
                 <ClipboardText
                   text={`x-noheir-instance: ${env.id}`}
@@ -606,7 +611,7 @@ export default function ApiKeysPage() {
                   href={href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5"
+                  className="inline-flex items-center gap-2"
                 >
                   <Icon className="size-4" />
                   {text}
@@ -629,7 +634,7 @@ export default function ApiKeysPage() {
                     { value: "apiKey", label: "API 密钥" },
                     { value: "human", label: "人工浏览器" },
                   ]}
-                  triggerClassName="w-[120px]"
+                  triggerClassName="w-30"
                   onChange={(actor) => onFilter({ actor })}
                 />
                 {keys.length > 0 && (
@@ -638,7 +643,7 @@ export default function ApiKeysPage() {
                     value={filter.keyId}
                     allOption={{ label: "全部密钥" }}
                     options={keys.map((k) => ({ value: k.id, label: k.label }))}
-                    triggerClassName="w-[140px]"
+                    triggerClassName="w-36"
                     onChange={(keyId) => onFilter({ keyId })}
                   />
                 )}
@@ -653,19 +658,22 @@ export default function ApiKeysPage() {
                 </Button>
               </div>
             }
+            {...(audit.length === 0
+              ? {
+                  empty: {
+                    title: "暂无审计记录",
+                    description: "密钥签发、暂停、撤销及所有数据变更都会自动记录于此。",
+                  },
+                }
+              : {})}
           >
-            {audit.length === 0 ? (
-              <Empty
-                title="暂无审计记录"
-                description="密钥签发、暂停、撤销及所有数据变更都会自动记录于此。"
-              />
-            ) : (
+            {audit.length > 0 && (
               <div className="space-y-3">
                 <ul className="divide-y divide-basalt-border">
                   {audit.map((ev: AuditEvent) => (
                     <li
                       key={ev.id}
-                      className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-basalt-sm"
+                      className="flex flex-wrap items-center justify-between gap-2 py-3 text-basalt-sm"
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge

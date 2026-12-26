@@ -292,7 +292,7 @@ export default function AnalysesPage() {
       )}
 
       <LayerCard>
-        <LayerCard.Header className="flex flex-wrap items-center justify-between gap-2">
+        <LayerCard.Header className="flex-wrap">
           <div className="flex items-center gap-2 text-basalt-sm font-medium text-basalt-foreground">
             <FileText className="size-basalt-icon text-basalt-primary" />
             <span>本页 {result.meta.returned ?? result.data.length} 份报告</span>
@@ -325,18 +325,16 @@ export default function AnalysesPage() {
             </div>
           )}
         </LayerCard.Header>
-        <LayerCard.Body className="p-0">
-          <FinanceDataTable
-            aria-label="分析报告列表"
-            data={result.data}
-            columns={COLUMNS}
-            getRowId={(row) => row.id}
-            loading={loading}
-            pageSize={50}
-            emptyTitle="暂无匹配报告"
-            emptyDescription="调整筛选条件或点击右上角“新建报告”创建第一份分析报告。"
-          />
-        </LayerCard.Body>
+        <FinanceDataTable
+          aria-label="分析报告列表"
+          data={result.data}
+          columns={COLUMNS}
+          getRowId={(row) => row.id}
+          loading={loading}
+          pageSize={50}
+          emptyTitle="暂无匹配报告"
+          emptyDescription="调整筛选条件或点击右上角“新建报告”创建第一份分析报告。"
+        />
       </LayerCard>
     </div>
   );

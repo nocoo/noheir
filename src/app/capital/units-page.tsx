@@ -1,5 +1,4 @@
 import { Badge, Button, ConfirmDialog, LayerCard } from "@nocoo/basalt";
-import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { SegmentControl } from "@nocoo/basalt/components/segment-control";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@nocoo/basalt/components/tooltip";
@@ -208,8 +207,8 @@ export default function CapitalUnitsPage() {
       sortValue: (u) => (u.decision ? URGENCY_META[u.decision.urgency].order : 99),
       accessor: (u) =>
         u.decision ? (
-          <div className="space-y-0.5">
-            <div className="flex items-center gap-1.5">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
               <Badge tone={URGENCY_META[u.decision.urgency].tone} variant="soft">
                 {URGENCY_META[u.decision.urgency].label}
               </Badge>
@@ -218,7 +217,7 @@ export default function CapitalUnitsPage() {
               </span>
             </div>
             {filters.preset === "attention" && (
-              <p className="max-w-[240px] truncate text-basalt-xs text-basalt-muted-foreground">
+              <p className="max-w-60 truncate text-basalt-xs text-basalt-muted-foreground">
                 {u.decision.details}
               </p>
             )}
@@ -274,7 +273,7 @@ export default function CapitalUnitsPage() {
         header: "产品 / 年化",
         sortValue: (u) => u.productName ?? "",
         accessor: (u) => (
-          <div className="space-y-0.5">
+          <div className="space-y-1">
             {u.productName ? (
               <ProductBadge productName={u.productName} category={u.productCategory} />
             ) : (
@@ -312,7 +311,7 @@ export default function CapitalUnitsPage() {
         header: "备注",
         sortable: false,
         accessor: (u) => (
-          <span className="block max-w-[180px] truncate text-basalt-xs text-basalt-muted-foreground">
+          <span className="block max-w-44 truncate text-basalt-xs text-basalt-muted-foreground">
             {u.note || "—"}
           </span>
         ),
@@ -491,7 +490,7 @@ export default function CapitalUnitsPage() {
             { value: "soon", label: "30天内" },
             { value: "locked", label: "锁定中" },
           ]}
-          triggerClassName="w-[128px] whitespace-nowrap"
+          triggerClassName="w-32 whitespace-nowrap"
           onChange={(v) => updateFilters({ availability: v as UnitAvailabilityFilter })}
         />
         <SelectField
@@ -499,7 +498,7 @@ export default function CapitalUnitsPage() {
           value={filters.status}
           allOption={{ label: "全部状态" }}
           options={UNIT_STATUSES}
-          triggerClassName="w-[104px]"
+          triggerClassName="w-26"
           onChange={(v) => updateFilters({ status: v })}
         />
         <SelectField
@@ -507,7 +506,7 @@ export default function CapitalUnitsPage() {
           value={filters.strategy}
           allOption={{ label: "全部策略" }}
           options={STRATEGIES}
-          triggerClassName="w-[128px] whitespace-nowrap"
+          triggerClassName="w-32 whitespace-nowrap"
           onChange={(v) => updateFilters({ strategy: v })}
         />
         <SelectField
@@ -515,7 +514,7 @@ export default function CapitalUnitsPage() {
           value={filters.tactics}
           allOption={{ label: "全部战术" }}
           options={TACTICS}
-          triggerClassName="w-[128px] whitespace-nowrap"
+          triggerClassName="w-32 whitespace-nowrap"
           onChange={(v) => updateFilters({ tactics: v })}
         />
         {channels.length > 0 && (
@@ -524,7 +523,7 @@ export default function CapitalUnitsPage() {
             value={filters.channel}
             allOption={{ label: "全部渠道" }}
             options={channels}
-            triggerClassName="w-[128px] whitespace-nowrap"
+            triggerClassName="w-32 whitespace-nowrap"
             onChange={(v) => updateFilters({ channel: v })}
           />
         )}
@@ -534,7 +533,7 @@ export default function CapitalUnitsPage() {
             value={filters.product}
             allOption={{ label: "全部产品" }}
             options={productNames}
-            triggerClassName="w-[128px]"
+            triggerClassName="w-32"
             onChange={(v) => updateFilters({ product: v })}
           />
         )}
@@ -544,7 +543,7 @@ export default function CapitalUnitsPage() {
         <SectionCard
           title={`资金单元列表 (${sortedForTable.length})`}
           description="点击编号打开右侧详情与投放时间线，点击行内操作直接编辑或删除"
-          bodyClassName="p-0"
+          attached
         >
           <FinanceDataTable
             aria-label="资金单元表格"
@@ -558,23 +557,21 @@ export default function CapitalUnitsPage() {
         </SectionCard>
       ) : groupedUnits.length === 0 ? (
         <LayerCard>
-          <LayerCard.Body className="py-12">
-            <Empty
-              title="未找到匹配的资金单元"
-              description="尝试重置筛选条件或点击右上角新增资金单元"
-            />
-          </LayerCard.Body>
+          <LayerCard.Empty
+            title="未找到匹配的资金单元"
+            description="尝试重置筛选条件或点击右上角新增资金单元"
+          />
         </LayerCard>
       ) : (
         <div className="space-y-5">
           {groupedUnits.map(([groupName, groupUnits]) => {
             const stats = buildUnitGroupStats(groupUnits);
             return (
-              <section key={groupName} className="space-y-2.5">
+              <section key={groupName} className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span
-                      className="size-2.5 rounded-sm"
+                      className="size-2.5 rounded-basalt-xs"
                       style={{
                         backgroundColor: withAlpha(getGroupToken(groupName, filters.groupBy), 1),
                       }}
@@ -664,7 +661,7 @@ export default function CapitalUnitsPage() {
                                 <Zap className="absolute top-1 right-1 size-2.5 fill-white/85 text-white/85" />
                               </div>
                             )}
-                            <div className="relative flex min-h-0 flex-1 flex-col gap-0.5 p-2.5 pl-3">
+                            <div className="relative flex min-h-0 flex-1 flex-col gap-1 p-3">
                               <div className="flex items-center justify-between gap-1">
                                 <span className="font-mono text-basalt-xs font-semibold text-basalt-muted-foreground">
                                   {getSeriesPrefix(unit.unitCode)}
