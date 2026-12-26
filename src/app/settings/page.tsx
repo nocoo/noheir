@@ -1,5 +1,6 @@
 import { Button, Checkbox, ConfirmDialog, Input, Label, LayerCard } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
+import { Banner } from "@nocoo/basalt/components/banner";
 import { Link as BasaltLink } from "@nocoo/basalt/components/link";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { ScrollArea } from "@nocoo/basalt/components/scroll-area";
@@ -578,22 +579,17 @@ function CategoryGroupCard({
       </div>
 
       {orphans.length > 0 && (
-        <LayerCard.Well className="flex flex-wrap items-center justify-between gap-2 border border-basalt-warning/40 bg-basalt-warning/10">
-          <div className="flex items-center gap-2 text-basalt-xs text-basalt-warning">
-            <AlertTriangle className="size-3.5 shrink-0" />
-            <span>
-              存在 {orphans.length} 个未出现在历史流水中的旧配置项：{orphans.join("、")}
-            </span>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => onPruneOrphans(new Set(orphans))}
-          >
-            清理失效项
-          </Button>
-        </LayerCard.Well>
+        <Banner
+          tone="warning"
+          size="sm"
+          icon={<AlertTriangle />}
+          description={`存在 ${orphans.length} 个未出现在历史流水中的旧配置项：${orphans.join("、")}`}
+          action={
+            <Banner.Action variant="ghost" onClick={() => onPruneOrphans(new Set(orphans))}>
+              清理失效项
+            </Banner.Action>
+          }
+        />
       )}
 
       {open && (

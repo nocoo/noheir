@@ -24,8 +24,8 @@ function ColorBadge({
 }) {
   return (
     <Badge
-      variant="outline"
-      className={cn("whitespace-nowrap border-transparent font-normal", className)}
+      variant="soft"
+      className={cn("whitespace-nowrap font-normal", className)}
       style={{ backgroundColor: withAlpha(token, 0.15), color: chartInk(token) }}
     >
       {label}

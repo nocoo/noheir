@@ -493,37 +493,39 @@ export default function ApiKeysPage() {
                         <span className="font-medium">{groupTitle}</span>
                         <Badge variant="outline">{items.length} 类资源</Badge>
                       </LayerCard.Header>
-                      <LayerCard.Body className="divide-y divide-basalt-border/60 px-3 py-1">
-                        {items.map(([res, resLabel]) => (
-                          <div
-                            key={res}
-                            className="flex flex-wrap items-center justify-between gap-2 py-1 text-basalt-sm"
-                          >
-                            <span>{resLabel}</span>
-                            <div className="flex gap-3">
-                              {ACTIONS.map(([act, title, color]) => {
-                                const s: ApiScope = `${res}:${act}`;
-                                return (
-                                  <Label
-                                    key={s}
-                                    htmlFor={`key-scope-${s}`}
-                                    className={`flex min-h-9 cursor-pointer items-center gap-1.5 font-normal ${color}`}
-                                  >
-                                    <Checkbox
-                                      id={`key-scope-${s}`}
-                                      checked={scopes.includes(s)}
-                                      onCheckedChange={() =>
-                                        setScopes((cur) => toggleScope(cur, s))
-                                      }
-                                      aria-label={`${resLabel}：${title}`}
-                                    />
-                                    {title}
-                                  </Label>
-                                );
-                              })}
+                      <LayerCard.Body className="px-3 py-1">
+                        <div className="divide-y divide-basalt-border/60">
+                          {items.map(([res, resLabel]) => (
+                            <div
+                              key={res}
+                              className="flex flex-wrap items-center justify-between gap-2 py-1 text-basalt-sm"
+                            >
+                              <span>{resLabel}</span>
+                              <div className="flex gap-3">
+                                {ACTIONS.map(([act, title, color]) => {
+                                  const s: ApiScope = `${res}:${act}`;
+                                  return (
+                                    <Label
+                                      key={s}
+                                      htmlFor={`key-scope-${s}`}
+                                      className={`flex min-h-9 cursor-pointer items-center gap-1.5 font-normal ${color}`}
+                                    >
+                                      <Checkbox
+                                        id={`key-scope-${s}`}
+                                        checked={scopes.includes(s)}
+                                        onCheckedChange={() =>
+                                          setScopes((cur) => toggleScope(cur, s))
+                                        }
+                                        aria-label={`${resLabel}：${title}`}
+                                      />
+                                      {title}
+                                    </Label>
+                                  );
+                                })}
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          ))}
+                        </div>
                       </LayerCard.Body>
                     </LayerCard>
                   ))}

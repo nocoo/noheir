@@ -168,7 +168,7 @@ export function FormDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {trigger}
-      <DialogContent size="lg" className={cn("grid gap-4", className)}>
+      <DialogContent size="lg" {...(className ? { className } : {})}>
         {title && (
           <DialogHeader>
             <DialogTitle className="pr-8">{title}</DialogTitle>
@@ -400,7 +400,7 @@ export function SelectField({
         <SelectTrigger
           id={controlId}
           {...(error ? { "aria-invalid": true, "aria-describedby": errorId } : {})}
-          className={cn(error && "border-basalt-danger-solid", triggerClassName)}
+          {...(triggerClassName ? { className: triggerClassName } : {})}
           {...(ariaLabel
             ? { "aria-label": ariaLabel }
             : label
