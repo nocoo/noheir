@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.0.9] - 2026-12-26
+
+### Refactoring
+
+- **ui** — migrate bare HTML controls to Basalt components
+
+### Chores
+
+- **deps** — bump @nocoo/basalt to ^3.9.0
+- **deps** — bump @nocoo/basalt to ^3.8.0
+- **deps** — bump vulnerable es-toolkit/hono for G2 OSV gate
+- **ci** — bump base-ci to v2026.29
+- **deps** — bump workers-types to 5.20261217.1
+- **deps** — bump cf to 1.2.0
+- **deps** — bump miniflare to 5.20261216.0
+- **deps** — bump @cloudflare/vite-plugin 2.2.0
+- **deps** — bump vite to 8.4.4
+- **deps** — bump @playwright/test to 1.66.1
+- **deps** — bump react-router to 8.5.5
+- **deps** — bump @types/react to 19.3.4
+- **deps** — bump inter font to 5.3.2
+
+### Style
+
+- **ui** — normalize basalt spacing, padding, radii, and semantic ink
+- **ui** — revert basalt card anti-clipping hacks and strip CSS overrides
+
 ## [4.0.8] - 2026-12-20
 
 ### Changed
