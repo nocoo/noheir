@@ -255,6 +255,8 @@ export function RecurringExpenseForm({
 
       <div className="space-y-3">
         <SegmentControl
+          appearance="surface"
+          fullWidth
           legend="频率"
           value={form.frequency}
           disabled={isPending}
@@ -351,6 +353,7 @@ export function RecurringExpenseForm({
             </span>
             <div id="rx-weekday">
               <SegmentControl
+                appearance="surface"
                 aria-labelledby="rx-weekday-label"
                 value={form.weekday != null ? String(form.weekday) : ""}
                 disabled={isPending}

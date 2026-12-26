@@ -1,3 +1,4 @@
+import { SegmentControl } from "@nocoo/basalt/components/segment-control";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { toast } from "@nocoo/basalt/components/toast";
 import { useRef, useState, useTransition } from "react";
@@ -10,7 +11,6 @@ import {
   FormDialog,
   InputField,
   SearchPicker,
-  SelectField,
 } from "@/components/shared/ui-primitives";
 import { FinanceDateField } from "@/components/shared/url-filter-bar";
 import type {
@@ -25,7 +25,7 @@ const OPERATION_TYPES = [
   { value: "invest", label: "投入" },
   { value: "withdraw", label: "取出" },
   { value: "adjust", label: "调整" },
-];
+] as const;
 
 export function ContributionLogForm({
   log,
@@ -189,13 +189,14 @@ function LogFormInner({
           }))}
           onChange={(v) => set("productId", v)}
         />
-        <SelectField
-          label="操作类型"
-          ariaLabel="操作类型"
-          required
+        <SegmentControl
+          appearance="surface"
+          fullWidth
+          legend="操作类型"
           value={form.operationType}
+          disabled={isPending}
           options={OPERATION_TYPES}
-          onChange={(v) => set("operationType", v as ContributionOperationType)}
+          onValueChange={(v) => set("operationType", v as ContributionOperationType)}
         />
         <InputField
           id="log-amount"
