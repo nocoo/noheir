@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.0.10] - 2026-12-26
+
+### Features
+
+- **ui** — adopt basalt 3.10 surface segment controls
+
+### Chores
+
+- **deps** — bump @nocoo/basalt to ^3.10.0
+
+### Style
+
+- **ui** — align interactive control borders and toolbar icons with basalt 3.10
+
 ## [4.0.9] - 2026-12-26
 
 ### Refactoring
