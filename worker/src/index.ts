@@ -11,7 +11,7 @@ import {
 } from "../db/validation";
 import type { ExistingUser } from "../lib/identity";
 import { parseTransactionImportRow, parseTransferImportRow } from "../lib/import-parse";
-import { liveHeaders, livePayload, liveStatus, resolveBuildSha } from "../lib/live";
+import { handleLiveRequest } from "../lib/live";
 import {
   buildSecurityHeaders,
   FETCH_METADATA_VARY_HEADERS,
@@ -174,17 +174,6 @@ app.use("*", async (c, next) => {
   return next();
 });
 
-app.get("/api/live", async (c) => {
-  const buildSha = resolveBuildSha(c.env.BUILD_SHA);
-  let connected = false;
-  try {
-    await c.env.DB.prepare("SELECT 1 AS probe").first();
-    connected = true;
-  } catch {
-    /* DB probe failure reports connected=false */
-  }
-  return c.json(livePayload({ connected, buildSha }), liveStatus(connected), liveHeaders());
-});
 app.get("/.well-known/api-catalog", (c) =>
   c.json({ api: "/api/v1", openapi: "/api/v1/openapi.json", instructions: "/api/v1/instructions" }),
 );
@@ -461,4 +450,34 @@ app.onError((err, c) => {
   return applySecurityHeaders(c, res);
 });
 
-export default app;
+const worker = {
+  fetch(request: Request, env: Env, ctx?: ExecutionContext): Response | Promise<Response> {
+    if (request.method === "GET") {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/api/live" || pathname === "/api/live/") {
+        return handleLiveRequest(request, env);
+      }
+    }
+    return app.fetch(request, env, ctx);
+  },
+  request(
+    input: RequestInfo | URL,
+    requestInit?: RequestInit,
+    env?: Env,
+    executionCtx?: ExecutionContext,
+  ): Response | Promise<Response> {
+    const req =
+      input instanceof Request
+        ? requestInit
+          ? new Request(input, requestInit)
+          : input
+        : new Request(
+            typeof input === "string" && input.startsWith("/") ? `http://localhost${input}` : input,
+            requestInit,
+          );
+    return this.fetch(req, env as Env, executionCtx);
+  },
+};
+
+export { app };
+export default worker;

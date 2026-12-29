@@ -15,7 +15,14 @@ import {
   normalizeEmail,
   resolveExistingUser,
 } from "../lib/identity";
-import { liveHeaders, livePayload, liveStatus, resolveBuildSha } from "../lib/live";
+import {
+  handleLiveRequest,
+  liveHeaders,
+  livePayload,
+  liveStatus,
+  resolveBuildSha,
+  withDeadline,
+} from "../lib/live";
 import {
   buildSecurityHeaders,
   extractAccessJwt,
@@ -347,9 +354,15 @@ describe("request-policy, identity & live", () => {
       timestamp: "2026-01-01T00:00:00.000Z",
     });
     expect([liveStatus(true), liveStatus(false)]).toEqual([200, 503]);
-    expect(liveHeaders()).toEqual({ "Cache-Control": "no-store" });
+    expect(liveHeaders()).toEqual({
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "X-Robots-Tag": "noindex",
+    });
     expect(Object.keys(ok).sort()).toEqual([
       "build_sha",
+      "checks",
       "component",
       "database",
       "status",
@@ -358,14 +371,106 @@ describe("request-policy, identity & live", () => {
     ]);
     expect(ok).toMatchObject({
       status: "ok",
+      checks: { db: "ok" },
       component: COMPONENT_NAME,
       database: { connected: true },
     });
     expect(livePayload({ connected: false, buildSha: "deadbeef" })).toMatchObject({
-      status: "error",
+      status: "down",
+      checks: { db: "error" },
       version: APP_VERSION,
       database: { connected: false },
     });
     expect([resolveBuildSha("fb"), resolveBuildSha()]).toEqual(["fb", ""]);
+  });
+
+  test("handleLiveRequest enforces B2 contract, missing DB, timeout, and no success logging", async () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const okDb = {
+        prepare: (sql: string) => ({
+          first: async () => (sql === "SELECT 1 AS ok" ? { ok: 1 } : null),
+        }),
+      } as unknown as D1Database;
+      const okRes = await handleLiveRequest(new Request("https://noheir.test/api/live"), {
+        DB: okDb,
+        BUILD_SHA: "sha1",
+      });
+      expect(okRes.status).toBe(200);
+      expect(okRes.headers.get("content-type")).toBe("application/json; charset=utf-8");
+      expect(okRes.headers.get("cache-control")).toBe("no-store");
+      expect(okRes.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(okRes.headers.get("x-robots-tag")).toBe("noindex");
+      expect(okRes.headers.get("strict-transport-security")).toContain("max-age=31536000");
+      expect(await okRes.json()).toMatchObject({
+        status: "ok",
+        checks: { db: "ok" },
+        build_sha: "sha1",
+        database: { connected: true },
+      });
+      expect(logSpy).not.toHaveBeenCalled();
+      expect(infoSpy).not.toHaveBeenCalled();
+      expect(errSpy).not.toHaveBeenCalled();
+
+      const missingRes = await handleLiveRequest(
+        new Request("http://127.0.0.1/api/live", {
+          headers: { "X-Forwarded-Proto": "https" },
+        }),
+        { BUILD_SHA: "sha1" },
+      );
+      expect(missingRes.status).toBe(503);
+      expect(missingRes.headers.get("strict-transport-security")).toContain("max-age=31536000");
+      expect(await missingRes.json()).toMatchObject({
+        status: "down",
+        checks: { db: "error" },
+        database: { connected: false },
+      });
+      expect(errSpy).toHaveBeenCalledWith("live_check_missing_binding", "DB");
+
+      const badRowDb = {
+        prepare: () => ({ first: async () => ({ ok: 0 }) }),
+      } as unknown as D1Database;
+      const badRowRes = await handleLiveRequest(new Request("http://127.0.0.1/api/live"), {
+        DB: badRowDb,
+      });
+      expect(badRowRes.status).toBe(503);
+      expect(errSpy).toHaveBeenCalledWith("live_check_db_failed", "unexpected_result");
+
+      const slowDb = {
+        prepare: () => ({ first: () => new Promise(() => {}) }),
+      } as unknown as D1Database;
+      const timeoutRes = await handleLiveRequest(
+        new Request("http://127.0.0.1/api/live"),
+        { DB: slowDb },
+        20,
+      );
+      expect(timeoutRes.status).toBe(503);
+      expect(await timeoutRes.json()).toMatchObject({
+        status: "down",
+        checks: { db: "error" },
+      });
+      expect(errSpy).toHaveBeenCalledWith("live_check_db_failed", "live_timeout");
+
+      const nonErrorDb = {
+        prepare: () => ({ first: () => Promise.reject("secret db string") }),
+      } as unknown as D1Database;
+      const nonErrorRes = await handleLiveRequest(new Request("http://127.0.0.1/api/live"), {
+        DB: nonErrorDb,
+      });
+      expect(nonErrorRes.status).toBe(503);
+      const rawBody = await nonErrorRes.text();
+      expect(rawBody).not.toContain("secret db string");
+      expect(errSpy).toHaveBeenCalledWith("live_check_db_failed", "secret db string");
+
+      await expect(withDeadline(Promise.resolve("late"), Date.now() - 1)).rejects.toThrow(
+        "live_timeout",
+      );
+    } finally {
+      logSpy.mockRestore();
+      infoSpy.mockRestore();
+      errSpy.mockRestore();
+    }
   });
 });

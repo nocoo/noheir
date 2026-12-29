@@ -69,11 +69,26 @@ afterEach(() => harness.close());
 describe("worker/src/index middleware, health, auth & fallback", () => {
   test("/api/live, api-catalog, CORS, auth failures, assets & error handling", async () => {
     const ok = await req("/api/live", "GET", undefined, { omitJwt: true });
+    const okBody = await ok.json();
     expect([
       ok.status,
-      ok.headers.get("cache-control")?.includes("no-store"),
-      (await ok.json()).database.connected,
-    ]).toEqual([200, true, true]);
+      ok.headers.get("content-type"),
+      ok.headers.get("cache-control"),
+      ok.headers.get("x-robots-tag"),
+      ok.headers.get("x-content-type-options"),
+      okBody.status,
+      okBody.checks.db,
+      okBody.database.connected,
+    ]).toEqual([
+      200,
+      "application/json; charset=utf-8",
+      "no-store",
+      "noindex",
+      "nosniff",
+      "ok",
+      "ok",
+      true,
+    ]);
 
     const brokenLive = {
       prepare: () => ({
@@ -82,10 +97,29 @@ describe("worker/src/index middleware, health, auth & fallback", () => {
         },
       }),
     } as unknown as D1Database;
-    await eq(503, "/api/live", "GET", undefined, {
-      omitJwt: true,
-      envOverride: { DB: brokenLive },
-    });
+    const liveErrSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const brokenRes = await req("/api/live", "GET", undefined, {
+        omitJwt: true,
+        envOverride: { DB: brokenLive },
+      });
+      expect(brokenRes.status).toBe(503);
+      const brokenText = await brokenRes.text();
+      expect(brokenText).not.toContain("db down");
+      expect(JSON.parse(brokenText)).toMatchObject({
+        status: "down",
+        checks: { db: "error" },
+        database: { connected: false },
+      });
+
+      const missingRes = await req("/api/live/", "GET", undefined, {
+        omitJwt: true,
+        envOverride: { DB: undefined as unknown as D1Database },
+      });
+      expect(missingRes.status).toBe(503);
+    } finally {
+      liveErrSpy.mockRestore();
+    }
     expect((await js("/.well-known/api-catalog", "GET", undefined, { omitJwt: true })).api).toBe(
       "/api/v1",
     );

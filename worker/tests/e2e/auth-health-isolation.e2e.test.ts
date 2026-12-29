@@ -19,7 +19,9 @@ describe("E2E: /api/live, Access auth & cross-user isolation", () => {
   test("GET /api/live returns 200 no-store surety payload without auth", async () => {
     const res = await rawFetch({ path: "/api/live", omitAuth: true });
     expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/json; charset=utf-8");
     expect(res.headers.get("cache-control")).toContain("no-store");
+    expect(res.headers.get("x-robots-tag")).toBe("noindex");
     expect(res.headers.get("x-frame-options")).toBe("DENY");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     expect(res.headers.get("cross-origin-opener-policy")).toBe("same-origin");
@@ -30,6 +32,7 @@ describe("E2E: /api/live, Access auth & cross-user isolation", () => {
     const body = await res.json();
     expect(body).toMatchObject({
       status: "ok",
+      checks: { db: "ok" },
       component: "noheir",
       build_sha: "test-build",
       database: { connected: true },

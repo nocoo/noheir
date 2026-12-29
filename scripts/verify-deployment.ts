@@ -15,6 +15,7 @@ if (response.status !== 200) throw new Error(`Health status: ${response.status}`
 const health = (await response.json()) as {
   status: string;
   version: string;
+  checks?: { db?: string };
   build_sha: string;
   component: string;
   database?: { connected: boolean };
@@ -22,10 +23,14 @@ const health = (await response.json()) as {
 if (
   health.status !== "ok" ||
   health.version !== version ||
+  health.checks?.db !== "ok" ||
   health.build_sha !== sha ||
   health.component !== "noheir" ||
   health.database?.connected !== true ||
-  !response.headers.get("cache-control")?.includes("no-store")
+  response.headers.get("content-type")?.toLowerCase() !== "application/json; charset=utf-8" ||
+  !response.headers.get("cache-control")?.includes("no-store") ||
+  !response.headers.get("x-robots-tag")?.includes("noindex") ||
+  response.headers.get("x-content-type-options") !== "nosniff"
 ) {
   throw new Error("Production revision, version, health or cache policy does not match");
 }

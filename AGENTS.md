@@ -21,7 +21,7 @@ Docs: [README](README.md) · [Runbook](docs/04-run.md) · [API](docs/api.md) · 
 - Money: integer cents; parameterize SQLite; Asia/Shanghai dates (writes/fixtures), UTC recurring ends; `CNY`/`USD`/`HKD`, no implicit FX.
 - Unknown invest history/anchors stay null (not 0); availability uses latest invest log/override (not `start_date`); planned units write no log.
 - Exclude Workers globals from browser `tsc`/`bun check` (`src/worker-types.d.ts`) and keep `bun` globals isolated in `tsconfig.test.json`; root `package.json` owns version; MVVM + `@nocoo/basalt`.
-- `/api/live`: `SELECT 1`, `no-store`, 200/503, no diagnostics. Keep `noheir-db`/Caddy/mTLS/`edge`; releases need approval.
+- For `/api/live` and monitoring setup, use `system1-live` (`B2` required D1; `worker/src/index.ts` short-circuits `GET /api/live` before Hono). Keep `noheir-db`/Caddy/mTLS/`edge`; releases need approval.
 
 ## Quality Exceptions
 
