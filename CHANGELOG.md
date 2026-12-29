@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.0.11] - 2026-12-29
+
+### Performance
+
+- **live** — short-circuit `GET /api/live` in `worker.fetch` before Hono global middlewares while preserving security headers and Fetch Metadata `Vary`
+
+### Changed
+
+- **live** — align `/api/live` with `system1-live` B2: enforce a shared 2,000 ms deadline (`SELECT 1 AS ok`), explicit missing-`DB` `503` with `status: "down"` and `checks.db`, `Content-Type: application/json; charset=utf-8`, `X-Robots-Tag: noindex`, `X-Content-Type-Options: nosniff`, and structured `console.error` only on failure
+
 ## [4.0.10] - 2026-12-26
 
 ### Features
