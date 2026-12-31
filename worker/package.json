@@ -18,7 +18,7 @@
     "hono": "4.13.26",
     "postcss": "8.5.31",
     "sharp": "0.35.5",
-    "vite": "8.4.4",
+    "vite": "8.4.6",
     "source-map-js": "1.2.2"
   },
   "trustedDependencies": [

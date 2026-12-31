@@ -48,7 +48,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.2.0",
+    "@cloudflare/vite-plugin": "2.2.3",
     "@cloudflare/workers-types": "5.20261217.1",
     "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "4.3.5",
@@ -56,11 +56,11 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.3.1",
-    "cf": "1.2.0",
-    "miniflare": "5.20261216.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "cf": "1.4.0",
+    "miniflare": "5.20261217.1",
     "tailwindcss": "4.3.5",
-    "vite": "8.4.4"
+    "vite": "8.4.6"
   },
   "trustedDependencies": [
     "esbuild",
@@ -75,7 +75,7 @@
     "sharp": "0.35.5",
     "tailwind-merge": "3.7.3",
     "undici": "^8.12.2",
-    "ws": "^8.23.0",
+    "ws": "^8.23.4",
     "zod": "4.6.7",
     "source-map-js": "1.2.2"
   },
