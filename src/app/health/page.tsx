@@ -150,7 +150,7 @@ export default function HealthPage() {
 
   if (!hasData) {
     return (
-      <div className="space-y-basalt-layout">
+      <div className="space-y-basalt-layout md:space-y-basalt-layout-lg">
         <PageHeader
           title="财务健康"
           description={`${selectedYear} 年五维反脆弱评估、被动收入覆盖率与财务自由模拟`}
@@ -353,7 +353,7 @@ export default function HealthPage() {
   ];
 
   return (
-    <div className="space-y-basalt-layout">
+    <div className="space-y-basalt-layout md:space-y-basalt-layout-lg">
       <PageHeader
         title="财务健康"
         description={`${selectedYear} 年五维反脆弱评估、被动收入覆盖率与财务自由模拟`}
@@ -367,7 +367,7 @@ export default function HealthPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <p
                   className={cn(
-                    "font-display text-basalt-3xl leading-none font-semibold tabular-nums",
+                    "font-basalt-display text-basalt-3xl leading-none font-semibold tabular-nums",
                     style.text,
                   )}
                 >
@@ -398,7 +398,7 @@ export default function HealthPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-5 gap-3 lg:w-112">
+          <div className="grid grid-cols-5 gap-3 lg:max-w-md lg:flex-1">
             {radarData.map((item) => {
               const tone = item.pct >= 80 ? "success" : item.pct >= 50 ? "warning" : "danger";
               return (
@@ -534,7 +534,7 @@ export default function HealthPage() {
           </ChartFrame>
         </SectionCard>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-7">
+        <div className="grid grid-cols-1 gap-basalt-layout sm:grid-cols-2 lg:col-span-7">
           {dimensionCards.map((dim, idx) => {
             const pct = Math.round((dim.result.score / dim.result.maxScore) * 100);
             const level = pct >= 80 ? 2 : pct >= 50 ? 1 : 0;

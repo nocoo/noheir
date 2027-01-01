@@ -1,4 +1,4 @@
-import { Button, ConfirmDialog } from "@nocoo/basalt";
+import { Button, ConfirmDialog, LayerCard } from "@nocoo/basalt";
 import { Badge } from "@nocoo/basalt/components/badge";
 import {
   Dialog,
@@ -105,79 +105,81 @@ function CategoryEditorForm({
   };
 
   return (
-    <form
-      ref={formRef}
-      onSubmit={handleSubmit}
-      noValidate
-      className="space-y-4 rounded-basalt-md border border-basalt-border bg-basalt-secondary/40 p-4"
-      aria-label={isEdit ? "编辑分类" : "新建分类"}
-    >
-      <InputField
-        id="plan-category-name"
-        label="分类名"
-        name="name"
-        error={error}
-        maxLength={50}
-        value={name}
-        disabled={isPending}
-        onChange={setName}
-        placeholder="例如：房贷、订阅服务"
-        autoFocus
-      />
-      <div className="space-y-2">
-        <span id="plan-category-color-label" className="text-basalt-sm font-medium">
-          高对比色标
-        </span>
-        <div
-          role="radiogroup"
-          aria-labelledby="plan-category-color-label"
-          aria-disabled={isPending || undefined}
-          className={cn("grid grid-cols-5 gap-2", isPending && "pointer-events-none opacity-50")}
-        >
-          {tokens.map((token, idx) => {
-            const selected = token === colorToken;
-            return (
-              <button
-                key={token}
-                ref={(el) => {
-                  refs.current[idx] = el;
-                }}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                aria-label={token}
-                data-token={token}
-                tabIndex={isPending ? -1 : idx === selectedIdx ? 0 : -1}
-                disabled={isPending}
-                onClick={() => setColorToken(token)}
-                onKeyDown={(e) => {
-                  const next = isPending ? null : swatchNav(idx, e.key, tokens.length);
-                  if (next === null) return;
-                  e.preventDefault();
-                  refs.current[next]?.focus();
-                  const target = tokens[next];
-                  if (target) setColorToken(target);
-                }}
-                style={{ backgroundColor: chartVar(token) }}
-                className={cn(
-                  "basalt-focus h-8 w-full rounded-basalt-md transition-transform hover:scale-[1.03]",
-                  selected &&
-                    "ring-2 ring-basalt-foreground ring-offset-2 ring-offset-basalt-background",
-                )}
-              >
-                {selected && <Check aria-hidden="true" className="mx-auto size-4 text-white" />}
-              </button>
-            );
-          })}
+    <LayerCard.Well outlined>
+      <form
+        ref={formRef}
+        onSubmit={handleSubmit}
+        noValidate
+        className="space-y-4"
+        aria-label={isEdit ? "编辑分类" : "新建分类"}
+      >
+        <InputField
+          id="plan-category-name"
+          label="分类名"
+          name="name"
+          error={error}
+          maxLength={50}
+          value={name}
+          disabled={isPending}
+          onChange={setName}
+          placeholder="例如：房贷、订阅服务"
+          autoFocus
+        />
+        <div className="space-y-2">
+          <span id="plan-category-color-label" className="text-basalt-sm font-medium">
+            高对比色标
+          </span>
+          <div
+            role="radiogroup"
+            aria-labelledby="plan-category-color-label"
+            aria-disabled={isPending || undefined}
+            className={cn("grid grid-cols-5 gap-2", isPending && "pointer-events-none opacity-50")}
+          >
+            {tokens.map((token, idx) => {
+              const selected = token === colorToken;
+              return (
+                <button
+                  key={token}
+                  ref={(el) => {
+                    refs.current[idx] = el;
+                  }}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  aria-label={token}
+                  data-token={token}
+                  tabIndex={isPending ? -1 : idx === selectedIdx ? 0 : -1}
+                  disabled={isPending}
+                  onClick={() => setColorToken(token)}
+                  onKeyDown={(e) => {
+                    const next = isPending ? null : swatchNav(idx, e.key, tokens.length);
+                    if (next === null) return;
+                    e.preventDefault();
+                    refs.current[next]?.focus();
+                    const target = tokens[next];
+                    if (target) setColorToken(target);
+                  }}
+                  style={{ backgroundColor: chartVar(token) }}
+                  className={cn(
+                    "basalt-focus h-8 w-full rounded-basalt-md transition-transform hover:scale-[1.03]",
+                    selected &&
+                      "ring-2 ring-basalt-foreground ring-offset-2 ring-offset-basalt-background",
+                  )}
+                >
+                  {selected && <Check aria-hidden="true" className="mx-auto size-4 text-white" />}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
-      <FormActions
-        align="start"
-        onCancel={onCancel}
-        pending={isPending}
-        submitLabel={isEdit ? "保存分类" : "创建分类"}
-      />
-    </form>
+        <FormActions
+          align="start"
+          onCancel={onCancel}
+          pending={isPending}
+          submitLabel={isEdit ? "保存分类" : "创建分类"}
+        />
+      </form>
+    </LayerCard.Well>
   );
 }
 
@@ -276,7 +278,7 @@ export function CategoryManagerDialog({
             ) : (
               <div className="flex justify-end">
                 <Button size="sm" onClick={() => setEditing({ mode: "create" })}>
-                  <Plus className="mr-1 size-4" />
+                  <Plus />
                   新建分类
                 </Button>
               </div>

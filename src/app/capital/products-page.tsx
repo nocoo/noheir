@@ -29,7 +29,6 @@ import {
   FormDialog,
   IconBtn,
   InputField,
-  PageTitle,
   SectionCard,
   SelectField,
   useRunAction,
@@ -413,9 +412,9 @@ export default function CapitalProductsPage() {
   }, [filters, updateFilter]);
 
   return (
-    <div className="space-y-basalt-layout">
+    <div className="space-y-basalt-layout md:space-y-basalt-layout-lg">
       <PageHeader
-        title={<PageTitle icon={Package}>产品目录</PageTitle>}
+        title="产品目录"
         description={`金融产品库 · 当前展示 ${filtered.length} 款（在售 ${summary.activeProductCount} 款）`}
         actions={
           <Button
@@ -425,7 +424,7 @@ export default function CapitalProductsPage() {
               setDialogOpen(true);
             }}
           >
-            <Plus className="mr-1 size-4" />
+            <Plus />
             新增
           </Button>
         }
@@ -533,7 +532,7 @@ export default function CapitalProductsPage() {
           size="sm"
           onClick={() => updateFilter({ archived: filters.archived === "1" ? "" : "1" })}
         >
-          <Archive className="mr-1 size-4" />
+          <Archive />
           {filters.archived === "1" ? "隐藏已存档" : "显示已存档"}
         </Button>
       </UrlFilterBar>

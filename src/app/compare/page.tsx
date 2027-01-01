@@ -76,7 +76,7 @@ export default function ComparePage() {
 
   if (!availableYears.length) {
     return (
-      <div className="space-y-basalt-layout">
+      <div className="space-y-basalt-layout md:space-y-basalt-layout-lg">
         <PageHeader title="时段对比" description="跨年累计走势、月度结余差值与全历史年度演变" />
         <LayerCard>
           <LayerCard.Empty
@@ -313,7 +313,7 @@ export default function ComparePage() {
   ];
 
   return (
-    <div className="space-y-basalt-layout">
+    <div className="space-y-basalt-layout md:space-y-basalt-layout-lg">
       <PageHeader
         title="时段对比"
         description="跨年累计走势、月度结余差值与全历史年度演变"

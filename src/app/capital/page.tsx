@@ -270,11 +270,8 @@ export default function CapitalOverviewPage() {
     },
   ];
 
-  const hhiTone = (level: "分散" | "适中" | "集中") =>
-    level === "分散" ? "success" : level === "适中" ? "warning" : "danger";
-
   return (
-    <div className="space-y-basalt-layout">
+    <div className="space-y-basalt-layout md:space-y-basalt-layout-lg">
       <PageHeader
         title="资金总览"
         description="已成立存量资金的策略结构、24 个月到期阶梯与集中度诊断（CNY 口径，外币独立列示）"
@@ -283,13 +280,13 @@ export default function CapitalOverviewPage() {
             <Button variant="outline" size="sm" asChild>
               <Link to="/capital/units">
                 资金单元
-                <ArrowRight className="ml-1 size-3.5" />
+                <ArrowRight />
               </Link>
             </Button>
             <Button variant="outline" size="sm" asChild>
               <Link to="/capital/products">
                 产品目录
-                <ArrowRight className="ml-1 size-3.5" />
+                <ArrowRight />
               </Link>
             </Button>
           </div>
@@ -299,7 +296,7 @@ export default function CapitalOverviewPage() {
       <KpiStrip items={kpis} columns={4} />
 
       {foreignCurrencies.length > 0 && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-basalt-layout sm:grid-cols-2 lg:grid-cols-3">
           {foreignCurrencies.map((cur) => (
             <LayerCard key={cur}>
               <LayerCard.Body className="flex items-center justify-between">
@@ -309,7 +306,7 @@ export default function CapitalOverviewPage() {
                     独立外币存量（不折算入 CNY）
                   </span>
                 </div>
-                <span className="font-display text-basalt-base font-semibold tabular-nums">
+                <span className="text-basalt-base font-semibold tabular-nums">
                   {formatMoney(totalsByCurrency[cur], cur)}
                 </span>
               </LayerCard.Body>
@@ -318,7 +315,7 @@ export default function CapitalOverviewPage() {
         </div>
       )}
 
-      <Tabs value={activeTab} onValueChange={setTab} className="space-y-basalt-layout">
+      <Tabs value={activeTab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="structure">配置与结构</TabsTrigger>
           <TabsTrigger value="ladder">到期阶梯</TabsTrigger>
@@ -368,7 +365,7 @@ export default function CapitalOverviewPage() {
               <Button variant="ghost" size="sm" asChild>
                 <Link to="/capital/units?preset=idle">
                   全部待配置
-                  <ArrowRight className="ml-1 size-3.5" />
+                  <ArrowRight />
                 </Link>
               </Button>
             }
@@ -378,28 +375,29 @@ export default function CapitalOverviewPage() {
                 当前所有已成立 CNY 资金单元均已配置至目标产品。
               </p>
             ) : (
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {idleCnyUnits.slice(0, 9).map((u) => (
-                  <Link
-                    key={u.id}
-                    to={`/capital/units?q=${encodeURIComponent(u.unitCode)}`}
-                    className="flex items-center justify-between gap-2 rounded-basalt-md border border-basalt-border p-3 transition-colors hover:bg-basalt-secondary/50"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2">
-                        <UnitCodeBadge unitCode={u.unitCode} />
-                        <Badge tone="warning" variant="soft">
-                          {u.product ? "待再配置" : "待投放"}
-                        </Badge>
+                  <LayerCard.Well key={u.id} outlined>
+                    <Link
+                      to={`/capital/units?q=${encodeURIComponent(u.unitCode)}`}
+                      className="basalt-focus flex items-center justify-between gap-2 transition-colors hover:text-basalt-link"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2">
+                          <UnitCodeBadge unitCode={u.unitCode} />
+                          <Badge tone="warning" variant="soft">
+                            {u.product ? "待再配置" : "待投放"}
+                          </Badge>
+                        </div>
+                        <p className="truncate text-basalt-xs text-basalt-muted-foreground">
+                          {u.strategy} · {u.product?.name ?? "未投放产品"}
+                        </p>
                       </div>
-                      <p className="truncate text-basalt-xs text-basalt-muted-foreground">
-                        {u.strategy} · {u.product?.name ?? "未投放产品"}
-                      </p>
-                    </div>
-                    <span className="shrink-0 font-semibold tabular-nums text-basalt-foreground">
-                      {formatMoney(u.amount, u.currency)}
-                    </span>
-                  </Link>
+                      <span className="shrink-0 font-semibold tabular-nums text-basalt-foreground">
+                        {formatMoney(u.amount, u.currency)}
+                      </span>
+                    </Link>
+                  </LayerCard.Well>
                 ))}
               </div>
             )}
@@ -521,43 +519,51 @@ export default function CapitalOverviewPage() {
         </TabsContent>
 
         <TabsContent value="concentration" className="space-y-basalt-layout">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <LayerCard>
-              <LayerCard.Body className="flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-basalt-sm text-basalt-muted-foreground">渠道集中度 (HHI)</p>
-                  <p className="mt-1 font-display text-basalt-3xl font-semibold tabular-nums">
-                    {concentration.channelHhi.hhi.toFixed(2)}
-                  </p>
-                  <p className="mt-1 text-basalt-xs tabular-nums text-basalt-muted-foreground">
-                    Top1 占 {concentration.channelHhi.top1Share.toFixed(1)}% · Top3 占{" "}
-                    {concentration.channelHhi.top3Share.toFixed(1)}%
-                  </p>
-                </div>
-                <Badge tone={hhiTone(concentration.channelHhi.level)} variant="soft">
-                  {concentration.channelHhi.level}
-                </Badge>
-              </LayerCard.Body>
-            </LayerCard>
-
-            <LayerCard>
-              <LayerCard.Body className="flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-basalt-sm text-basalt-muted-foreground">产品集中度 (HHI)</p>
-                  <p className="mt-1 font-display text-basalt-3xl font-semibold tabular-nums">
-                    {concentration.productHhi.hhi.toFixed(2)}
-                  </p>
-                  <p className="mt-1 text-basalt-xs tabular-nums text-basalt-muted-foreground">
-                    Top1 占 {concentration.productHhi.top1Share.toFixed(1)}% · Top3 占{" "}
-                    {concentration.productHhi.top3Share.toFixed(1)}%
-                  </p>
-                </div>
-                <Badge tone={hhiTone(concentration.productHhi.level)} variant="soft">
-                  {concentration.productHhi.level}
-                </Badge>
-              </LayerCard.Body>
-            </LayerCard>
-          </div>
+          <KpiStrip
+            columns={2}
+            items={[
+              {
+                title: "渠道集中度 (HHI)",
+                value: concentration.channelHhi.hhi.toFixed(2),
+                subtitle: `Top1 占 ${concentration.channelHhi.top1Share.toFixed(1)}% · Top3 占 ${concentration.channelHhi.top3Share.toFixed(1)}%`,
+                variant:
+                  concentration.channelHhi.level === "分散"
+                    ? "income"
+                    : concentration.channelHhi.level === "适中"
+                      ? "warning"
+                      : "expense",
+                delta: {
+                  value: concentration.channelHhi.level,
+                  tone:
+                    concentration.channelHhi.level === "分散"
+                      ? "positive"
+                      : concentration.channelHhi.level === "适中"
+                        ? "neutral"
+                        : "negative",
+                },
+              },
+              {
+                title: "产品集中度 (HHI)",
+                value: concentration.productHhi.hhi.toFixed(2),
+                subtitle: `Top1 占 ${concentration.productHhi.top1Share.toFixed(1)}% · Top3 占 ${concentration.productHhi.top3Share.toFixed(1)}%`,
+                variant:
+                  concentration.productHhi.level === "分散"
+                    ? "income"
+                    : concentration.productHhi.level === "适中"
+                      ? "warning"
+                      : "expense",
+                delta: {
+                  value: concentration.productHhi.level,
+                  tone:
+                    concentration.productHhi.level === "分散"
+                      ? "positive"
+                      : concentration.productHhi.level === "适中"
+                        ? "neutral"
+                        : "negative",
+                },
+              },
+            ]}
+          />
 
           <div className="grid grid-cols-1 gap-basalt-layout lg:grid-cols-2">
             <SectionCard title="渠道规模排行" description="已成立 CNY 资金按托管渠道聚合">

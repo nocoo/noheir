@@ -328,7 +328,7 @@ export default function CashflowPage() {
 
   if (filtered.length === 0) {
     return (
-      <div className="space-y-basalt-layout">
+      <div className="space-y-basalt-layout md:space-y-basalt-layout-lg">
         <PageHeader
           title="收支分析"
           description={`${selectedYear} 年${word}结构、资金流向与大额流水`}
@@ -345,7 +345,7 @@ export default function CashflowPage() {
   }
 
   return (
-    <div className="space-y-basalt-layout">
+    <div className="space-y-basalt-layout md:space-y-basalt-layout-lg">
       <PageHeader
         title="收支分析"
         description={`${selectedYear} 年${word}趋势、分类堆叠、资金流向与大额流水`}
@@ -405,7 +405,7 @@ export default function CashflowPage() {
 
       <SectionRule title="分类与账户明细" />
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 items-start gap-basalt-layout lg:grid-cols-12">
         <SectionCard
           className="min-w-0 lg:col-span-5"
           title={dimension === "category" ? `${word}分类排行` : `${word}账户排行`}

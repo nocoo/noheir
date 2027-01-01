@@ -1,4 +1,4 @@
-import { Button, Field, Label, LayerCard } from "@nocoo/basalt";
+import { Button, Field, LayerCard } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { Combobox, type ComboboxOption } from "@nocoo/basalt/components/combobox";
 import {
@@ -147,7 +147,7 @@ export function FormDialog({
       <DialogContent size="lg" {...(className ? { className } : {})}>
         {title && (
           <DialogHeader>
-            <DialogTitle className="pr-8">{title}</DialogTitle>
+            <DialogTitle>{title}</DialogTitle>
             {description && <DialogDescription>{description}</DialogDescription>}
           </DialogHeader>
         )}
@@ -195,21 +195,6 @@ export function FormActions({
   );
 }
 
-export function PageTitle({
-  icon: Icon,
-  children,
-}: {
-  icon: ComponentType<{ className?: string }>;
-  children: ReactNode;
-}) {
-  return (
-    <span className="flex items-center gap-2">
-      <Icon className="size-5 text-basalt-primary" />
-      {children}
-    </span>
-  );
-}
-
 export const chartTokenColor = (token?: string) =>
   token && CHART_TOKENS.includes(token) ? chartVar(token) : "hsl(var(--basalt-muted-foreground))";
 
@@ -253,18 +238,23 @@ export function SectionCard({
         className={cn(
           actions
             ? "flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between"
-            : "flex-col items-stretch gap-1",
+            : "flex-col items-start gap-1",
           headerClassName,
         )}
       >
-        <div className="space-y-1">
-          <h3 className="flex items-center gap-2 text-basalt-lg font-semibold tracking-tight text-basalt-foreground">
-            {Icon && <Icon className={cn("size-basalt-icon text-basalt-primary", iconClassName)} />}
-            {title}
-          </h3>
-          {description && (
-            <p className="text-basalt-sm text-basalt-muted-foreground">{description}</p>
-          )}
+        <div className="min-w-0 space-y-1">
+          <LayerCard.Title className="flex items-center gap-2">
+            {Icon && (
+              <Icon
+                className={cn(
+                  "size-basalt-icon shrink-0 text-basalt-muted-foreground",
+                  iconClassName,
+                )}
+              />
+            )}
+            <span>{title}</span>
+          </LayerCard.Title>
+          {description && <LayerCard.Description>{description}</LayerCard.Description>}
         </div>
         {actions}
       </LayerCard.Header>
@@ -273,7 +263,9 @@ export function SectionCard({
       ) : attached ? (
         children
       ) : (
-        <LayerCard.Body className={cn("min-h-0 flex-1", bodyClassName)}>{children}</LayerCard.Body>
+        <LayerCard.Body {...(bodyClassName ? { className: bodyClassName } : {})}>
+          {children}
+        </LayerCard.Body>
       )}
     </LayerCard>
   );
@@ -301,44 +293,6 @@ export function focusFirstInvalid(form: HTMLFormElement | null, fieldIds: readon
     }
   });
 }
-
-const wrapLabel = ({
-  label,
-  labelId,
-  controlId,
-  required,
-  error,
-  errorId,
-  node,
-  muted,
-}: {
-  label: ReactNode | undefined;
-  labelId: string;
-  controlId: string;
-  required: boolean | undefined;
-  error?: string | null | undefined;
-  errorId: string;
-  node: ReactNode;
-  muted?: boolean;
-}) => (
-  <div className="space-y-2">
-    {label && (
-      <Label
-        id={labelId}
-        htmlFor={controlId}
-        className={cn("text-basalt-xs", muted && "text-basalt-muted-foreground")}
-      >
-        {label} {required && <span className="text-basalt-danger">*</span>}
-      </Label>
-    )}
-    {node}
-    {error && (
-      <p id={errorId} role="alert" className="text-basalt-sm text-basalt-danger">
-        {error}
-      </p>
-    )}
-  </div>
-);
 
 type SelectOption = string | { value: string; label: string };
 
@@ -371,44 +325,44 @@ export function SelectField({
 }) {
   const autoId = useId();
   const controlId = id ?? autoId;
-  const labelId = `${controlId}-label`;
-  const errorId = `${controlId}-error`;
-  return wrapLabel({
-    label,
-    labelId,
-    controlId,
-    required,
-    error,
-    errorId,
-    muted: true,
-    node: (
-      <Select value={value} onValueChange={onChange} {...(disabled ? { disabled } : {})}>
-        <SelectTrigger
-          id={controlId}
-          {...(error ? { "aria-invalid": true, "aria-describedby": errorId } : {})}
-          {...(triggerClassName ? { className: triggerClassName } : {})}
-          {...(ariaLabel
-            ? { "aria-label": ariaLabel }
-            : label
-              ? { "aria-labelledby": labelId }
-              : {})}
+  const trigger = (
+    <SelectTrigger
+      id={controlId}
+      {...(triggerClassName ? { className: triggerClassName } : {})}
+      {...(ariaLabel ? { "aria-label": ariaLabel } : {})}
+      {...(!label && error ? { "aria-invalid": true } : {})}
+    >
+      <SelectValue {...(placeholder ? { placeholder } : {})} />
+    </SelectTrigger>
+  );
+
+  return (
+    <Select value={value} onValueChange={onChange} {...(disabled ? { disabled } : {})}>
+      {label ? (
+        <Field
+          label={label}
+          htmlFor={controlId}
+          {...(error !== undefined ? { error: error ?? null } : {})}
+          {...(required ? { required: true } : {})}
         >
-          <SelectValue {...(placeholder ? { placeholder } : {})} />
-        </SelectTrigger>
-        <SelectContent>
-          {allOption && <SelectItem value={allOption.value ?? "all"}>{allOption.label}</SelectItem>}
-          {options.map((opt) => {
-            const [v, l] = typeof opt === "string" ? [opt, opt] : [opt.value, opt.label];
-            return (
-              <SelectItem key={v} value={v}>
-                {l}
-              </SelectItem>
-            );
-          })}
-        </SelectContent>
-      </Select>
-    ),
-  });
+          {trigger}
+        </Field>
+      ) : (
+        trigger
+      )}
+      <SelectContent>
+        {allOption && <SelectItem value={allOption.value ?? "all"}>{allOption.label}</SelectItem>}
+        {options.map((opt) => {
+          const [v, l] = typeof opt === "string" ? [opt, opt] : [opt.value, opt.label];
+          return (
+            <SelectItem key={v} value={v}>
+              {l}
+            </SelectItem>
+          );
+        })}
+      </SelectContent>
+    </Select>
+  );
 }
 
 interface SearchPickerItem {
@@ -449,8 +403,6 @@ export function SearchPicker({
 }) {
   const autoId = useId();
   const controlId = id ?? autoId;
-  const labelId = `${controlId}-label`;
-  const errorId = `${controlId}-error`;
   const options = useMemo<ComboboxOption[]>(
     () =>
       items.map((item) => ({
@@ -462,30 +414,32 @@ export function SearchPicker({
     [items],
   );
   const accessibleLabel = ariaLabel ?? (typeof label === "string" ? label : undefined);
-  return wrapLabel({
-    label,
-    labelId,
-    controlId,
-    required,
-    error,
-    errorId,
-    muted: true,
-    node: (
-      <Combobox
-        id={controlId}
-        options={options}
-        value={value}
-        onValueChange={(next) => onChange(typeof next === "string" ? next : (next[0] ?? ""))}
-        placeholder={placeholder}
-        searchPlaceholder={searchPlaceholder}
-        emptyLabel={emptyText}
-        {...(clearLabel ? { clearable: true, clearLabel } : {})}
-        {...(accessibleLabel ? { label: accessibleLabel } : {})}
-        {...(disabled ? { disabled } : {})}
-        {...(error ? { "aria-invalid": true, "aria-describedby": errorId } : {})}
-      />
-    ),
-  });
+  const control = (
+    <Combobox
+      id={controlId}
+      options={options}
+      value={value}
+      onValueChange={(next) => onChange(typeof next === "string" ? next : (next[0] ?? ""))}
+      placeholder={placeholder}
+      searchPlaceholder={searchPlaceholder}
+      emptyLabel={emptyText}
+      {...(clearLabel ? { clearable: true, clearLabel } : {})}
+      {...(accessibleLabel ? { label: accessibleLabel } : {})}
+      {...(disabled ? { disabled } : {})}
+    />
+  );
+
+  if (!label) return control;
+  return (
+    <Field
+      label={label}
+      htmlFor={controlId}
+      {...(error !== undefined ? { error: error ?? null } : {})}
+      {...(required ? { required: true } : {})}
+    >
+      {control}
+    </Field>
+  );
 }
 
 export function FinancialSnapshotNotice({

@@ -30,13 +30,7 @@ import {
 } from "@/components/shared/composed-finance-chart";
 import { type DataTableColumn, FinanceDataTable } from "@/components/shared/finance-table";
 import { KpiStrip } from "@/components/shared/kpi-strip";
-import {
-  IconBtn,
-  PageTitle,
-  SectionCard,
-  SelectField,
-  useRunAction,
-} from "@/components/shared/ui-primitives";
+import { IconBtn, SectionCard, SelectField, useRunAction } from "@/components/shared/ui-primitives";
 import { FilterChip, UrlFilterBar } from "@/components/shared/url-filter-bar";
 import type { DomainContributionLog } from "@/domain/types";
 import { toDomainContributionLog, toDomainProduct, toDomainUnit } from "@/lib/capital-mappers";
@@ -480,9 +474,9 @@ export default function CapitalLogsPage() {
   }, [filters, unitNameMap, productNameMap, updateFilter]);
 
   return (
-    <div className="space-y-basalt-layout">
+    <div className="space-y-basalt-layout md:space-y-basalt-layout-lg">
       <PageHeader
-        title={<PageTitle icon={History}>投放流水</PageTitle>}
+        title="投放流水"
         description={`资金投入与取出全量流水 · 共 ${total} 条匹配记录`}
         actions={
           <Button
@@ -492,7 +486,7 @@ export default function CapitalLogsPage() {
               setFormOpen(true);
             }}
           >
-            <Plus className="mr-1 size-4" />
+            <Plus />
             新增记录
           </Button>
         }

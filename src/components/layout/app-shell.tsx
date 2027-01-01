@@ -16,7 +16,6 @@ import {
   AppShell as BasaltAppShell,
   AppSkipLink,
 } from "@nocoo/basalt/components/app-shell";
-import { Badge } from "@nocoo/basalt/components/badge";
 import { SidebarDrawer, SidebarProvider } from "@nocoo/basalt/components/sidebar";
 import { Skeleton } from "@nocoo/basalt/components/skeleton";
 import { Toaster } from "@nocoo/basalt/components/toast";
@@ -196,7 +195,7 @@ export function RouteErrorBoundary() {
         : "加载财务数据失败，请重试。";
   return (
     <div className="flex min-h-100 flex-col items-center justify-center p-6 text-center">
-      <div className="mb-4 rounded-full bg-basalt-danger/10 p-4 text-basalt-danger">
+      <div className="mb-4 rounded-basalt-full bg-basalt-danger/10 p-4 text-basalt-danger">
         <AlertCircle className="size-8" />
       </div>
       <h2 className="mb-2 text-basalt-xl font-semibold">
@@ -273,9 +272,11 @@ export function ShellHydrateFallback() {
             <Skeleton variant="circle" width={28} height={28} />
           </div>
         </header>
-        <ContentIsland className="mx-basalt-space-lg mb-basalt-space-lg md:mx-basalt-layout-sm md:mb-basalt-layout-sm">
-          <DashboardSkeleton />
-        </ContentIsland>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col px-basalt-space-lg pb-basalt-space-lg md:px-basalt-layout-sm md:pb-basalt-layout-sm">
+          <ContentIsland>
+            <DashboardSkeleton />
+          </ContentIsland>
+        </div>
       </div>
     </div>
   );
@@ -305,7 +306,7 @@ function AppShellInner() {
 
   return (
     <TooltipProvider delayDuration={150}>
-      <BasaltAppShell layout="workspace">
+      <BasaltAppShell layout="responsive">
         <AppSkipLink>跳到主要内容</AppSkipLink>
         {isMobile ? (
           <SidebarDrawer
@@ -357,15 +358,15 @@ function AppShellInner() {
                 {CNY_SUMMARY_ROUTES.has(pathname) && !isMobile && (
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="sm"
                         aria-label="币种汇总口径：仅统计 CNY"
-                        className="basalt-focus inline-flex cursor-help rounded-basalt-full"
+                        className="font-mono text-basalt-xs text-basalt-muted-foreground"
                       >
-                        <Badge tone="neutral" className="font-mono">
-                          CNY
-                        </Badge>
-                      </button>
+                        CNY
+                      </Button>
                     </TooltipTrigger>
                     <TooltipContent>
                       金额汇总仅统计 CNY（人民币），不做跨币种汇率折算；多币种记录仍完整保留。
@@ -387,19 +388,21 @@ function AppShellInner() {
               </>
             }
           />
-          <ContentIsland className="mx-basalt-space-lg mb-basalt-space-lg md:mx-basalt-layout-sm md:mb-basalt-layout-sm">
-            <div
-              aria-busy={isBusy}
-              className={cn(
-                "animate-route-enter transition-opacity duration-150",
-                isBusy && "opacity-70",
-              )}
-            >
-              <Suspense fallback={<DashboardSkeleton />}>
-                <Outlet />
-              </Suspense>
-            </div>
-          </ContentIsland>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col px-basalt-space-lg pb-basalt-space-lg md:px-basalt-layout-sm md:pb-basalt-layout-sm">
+            <ContentIsland>
+              <div
+                aria-busy={isBusy}
+                className={cn(
+                  "animate-route-enter transition-opacity duration-150",
+                  isBusy && "opacity-70",
+                )}
+              >
+                <Suspense fallback={<DashboardSkeleton />}>
+                  <Outlet />
+                </Suspense>
+              </div>
+            </ContentIsland>
+          </div>
         </AppMain>
       </BasaltAppShell>
     </TooltipProvider>

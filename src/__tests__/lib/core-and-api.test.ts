@@ -51,6 +51,7 @@ import {
   toDomainTransaction,
   toDomainTransfer,
 } from "@/lib/transaction-mappers";
+import { cn } from "@/lib/utils";
 import { WorkerDbClient } from "@/lib/worker-db-client";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -220,6 +221,11 @@ describe("core utilities, theme bootstrap & WorkerDbClient", () => {
       "隐私政策 - noheir",
       "noheir - 个人财务管理",
     ]);
+
+    expect(
+      cn("font-basalt-display text-basalt-3xl leading-basalt-tight font-semibold", "text-income"),
+    ).toBe("font-basalt-display text-basalt-3xl leading-basalt-tight font-semibold text-income");
+    expect(cn("text-basalt-xs", "text-basalt-3xl")).toBe("text-basalt-3xl");
 
     const html = readFileSync("index.html", "utf8");
     expect(html).toContain('<script src="/theme-init.js"></script>');

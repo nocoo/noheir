@@ -118,6 +118,9 @@ export function KpiStrip({
             </div>
           ) : undefined;
 
+        const hasSemanticValueColor =
+          variant === "income" || variant === "expense" || variant === "warning";
+
         return (
           <StatCard
             key={item.title}
@@ -127,17 +130,21 @@ export function KpiStrip({
             {...(item.loading ? { loading: true } : {})}
             {...(trendContent ? { trendContent } : {})}
             ariaLabel={`${item.title} ${item.value}`}
-            status={
-              <p
-                data-slot="stat-card-value"
-                className={cn(
-                  "truncate font-display text-basalt-3xl leading-tight font-semibold tabular-nums",
-                  KPI_VALUE_CLASSES[variant],
-                )}
-              >
-                {item.value}
-              </p>
-            }
+            {...(hasSemanticValueColor
+              ? {
+                  status: (
+                    <p
+                      data-slot="stat-card-value"
+                      className={cn(
+                        "font-basalt-display text-basalt-3xl leading-basalt-tight font-semibold tabular-nums",
+                        KPI_VALUE_CLASSES[variant],
+                      )}
+                    >
+                      {item.value}
+                    </p>
+                  ),
+                }
+              : { value: item.value })}
           >
             {item.footer}
           </StatCard>

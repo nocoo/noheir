@@ -5,7 +5,6 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@nocoo/basalt/components/collapsible";
-import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { SegmentControl } from "@nocoo/basalt/components/segment-control";
 import {
@@ -399,7 +398,7 @@ export default function AccountsPage() {
   ];
 
   return (
-    <div className="space-y-basalt-layout">
+    <div className="space-y-basalt-layout md:space-y-basalt-layout-lg">
       <PageHeader
         title="账户管理"
         description={`${selectedYear} 年分币种资产负债、账户余额走势与流水明细（截至 ${asOf}）`}
@@ -420,7 +419,7 @@ export default function AccountsPage() {
             )}
             <Button variant="outline" size="sm" asChild>
               <Link to="/accounts/settings">
-                <Settings className="mr-1.5 size-4" />
+                <Settings />
                 账户配置
               </Link>
             </Button>
@@ -429,7 +428,7 @@ export default function AccountsPage() {
       />
 
       {balanceSheet.length > 0 && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-basalt-layout lg:grid-cols-3">
           {balanceSheet.map((sheet) => {
             const typeRows = (
               Object.entries(sheet.byType) as Array<[string, typeof sheet.byType.debit]>
@@ -460,7 +459,7 @@ export default function AccountsPage() {
                 <LayerCard.Body className="space-y-3 text-basalt-sm">
                   <div className="flex items-baseline justify-between">
                     <span className="text-basalt-muted-foreground">净资产</span>
-                    <span className="font-display text-basalt-2xl font-semibold tabular-nums">
+                    <span className="font-basalt-display text-basalt-3xl leading-basalt-tight font-semibold tabular-nums">
                       {formatCents(sheet.netWorthCents, sheet.currency)}
                     </span>
                   </div>
@@ -547,20 +546,18 @@ export default function AccountsPage() {
 
       <SectionRule title="账户列表与余额走势" />
 
-      <div className="grid min-w-0 grid-cols-1 overflow-x-clip rounded-basalt-lg border border-basalt-border bg-basalt-card md:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
-        <section
+      <div className="grid min-w-0 grid-cols-1 items-start gap-basalt-layout md:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
+        <LayerCard
+          role="region"
           aria-label="账户列表"
-          className={cn(
-            "min-w-0 bg-basalt-card md:border-r md:border-basalt-border",
-            detailOpen && "hidden md:block",
-          )}
+          className={cn("min-w-0", detailOpen && "hidden md:flex")}
         >
-          <div className="space-y-3 border-b border-basalt-border p-4">
+          <LayerCard.Header divided className="flex-col items-stretch gap-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-basalt-base font-semibold text-basalt-foreground">
-                <Wallet className="size-basalt-icon text-basalt-primary" />
+              <LayerCard.Title className="flex items-center gap-2">
+                <Wallet className="size-basalt-icon text-basalt-muted-foreground" />
                 <span>{selectedCurrency} 账户</span>
-              </div>
+              </LayerCard.Title>
               <Badge variant="soft" className="tabular-nums">
                 {filteredAccountRows.length}
               </Badge>
@@ -571,12 +568,10 @@ export default function AccountsPage() {
               placeholder="搜索账户名或类型..."
               ariaLabel="筛选账户"
             />
-          </div>
+          </LayerCard.Header>
 
           {filteredAccountRows.length === 0 ? (
-            <div className="flex min-h-60 items-center justify-center">
-              <Empty size="sm" title="暂无匹配账户" description="尝试更换关键词或切换币种" />
-            </div>
+            <LayerCard.Empty title="暂无匹配账户" description="尝试更换关键词或切换币种" />
           ) : (
             <ul className="divide-y divide-basalt-border/60">
               {filteredAccountRows.map((r) => {
@@ -591,10 +586,10 @@ export default function AccountsPage() {
                       onClick={() => selectAccount(r.name)}
                       aria-current={isSel ? "true" : undefined}
                       className={cn(
-                        "basalt-focus basalt-focus-inset w-full border-l-2 px-4 py-3 text-left transition-colors",
+                        "basalt-focus basalt-focus-inset w-full px-4 py-3 text-left transition-colors",
                         isSel
-                          ? "border-l-basalt-primary bg-basalt-primary/10"
-                          : "border-l-transparent hover:bg-basalt-secondary/60",
+                          ? "bg-basalt-selected text-basalt-selected-foreground"
+                          : "hover:bg-basalt-hover",
                       )}
                     >
                       <div className="flex items-baseline justify-between gap-2">
@@ -602,7 +597,7 @@ export default function AccountsPage() {
                           className={cn(
                             "truncate text-basalt-sm",
                             isSel
-                              ? "font-semibold text-basalt-primary"
+                              ? "font-semibold text-basalt-selected-foreground"
                               : "font-medium text-basalt-foreground",
                           )}
                         >
@@ -641,109 +636,108 @@ export default function AccountsPage() {
               })}
             </ul>
           )}
-        </section>
+        </LayerCard>
 
         <section
           aria-label="账户余额与流水明细"
-          className={cn("min-w-0 bg-basalt-background", !detailOpen && "hidden md:block")}
+          className={cn("min-w-0 space-y-basalt-layout", !detailOpen && "hidden md:block")}
         >
           {selectedAccount ? (
             <>
-              <div className="border-b border-basalt-border p-3 md:hidden">
+              <div className="md:hidden">
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   onClick={() => setDetailOpen(false)}
                 >
-                  <ArrowLeft className="size-4" />
+                  <ArrowLeft />
                   返回账户列表
                 </Button>
               </div>
-              <div className="min-w-0 space-y-4 p-4 md:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-basalt-xl font-semibold text-basalt-foreground">
-                      {selectedAccount}
-                    </h2>
-                    <Badge tone="neutral" variant="soft" className="whitespace-nowrap">
-                      {selectedCurrency}
-                    </Badge>
-                    <Badge
-                      tone={summary.hasAnchor ? "success" : "warning"}
-                      variant="soft"
-                      className="whitespace-nowrap"
-                    >
-                      {summary.hasAnchor ? "已设期初锚点" : "未设期初锚点"}
-                    </Badge>
-                  </div>
-                  <Button variant="outline" size="sm" asChild>
-                    <Link to="/accounts/settings?tab=anchors">校准锚点</Link>
-                  </Button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-basalt-xl font-semibold text-basalt-foreground">
+                    {selectedAccount}
+                  </h2>
+                  <Badge tone="neutral" variant="soft" className="whitespace-nowrap">
+                    {selectedCurrency}
+                  </Badge>
+                  <Badge
+                    tone={summary.hasAnchor ? "success" : "warning"}
+                    variant="soft"
+                    className="whitespace-nowrap"
+                  >
+                    {summary.hasAnchor ? "已设期初锚点" : "未设期初锚点"}
+                  </Badge>
                 </div>
-
-                <KpiStrip items={detailKpis} columns={4} />
-
-                <SectionCard
-                  title="交易日余额走势与日收支"
-                  description={
-                    displayAnchors.length > 0
-                      ? `左轴为日终余额，右轴为日收入/支出；年内含 ${displayAnchors.length} 个校准锚点 (${displayAnchors.map((a) => a.date).join("、")})`
-                      : "左轴为交易日余额曲线，右轴叠加每日收入/支出柱"
-                  }
-                >
-                  <ComposedFinanceChart<AccountDailyChartPoint>
-                    ariaLabel={`${selectedAccount} 交易日余额走势与日收支组合图`}
-                    summary={`${selectedAccount} 期初余额 ${formatMoney(summary.initialBalance, selectedCurrency)}，期末余额 ${formatMoney(summary.finalBalance, selectedCurrency)}。`}
-                    data={dailyChartData}
-                    xKey="date"
-                    currency={selectedCurrency}
-                    series={chartSeries}
-                    leftFormat="money"
-                    rightFormat="money"
-                    height="secondary"
-                    emptyTitle="该年度暂无交易日余额数据"
-                    tooltipFooter={(row) =>
-                      row.isAnchorDate ? (
-                        <span className="font-medium text-basalt-primary">
-                          当日包含余额校准锚点
-                        </span>
-                      ) : null
-                    }
-                  />
-                </SectionCard>
-
-                <SectionCard
-                  icon={List}
-                  title="账户流水明细"
-                  description={`共 ${displayEntries.length} 条记录（含转账与锚点）`}
-                  actions={
-                    <CompactSearchInput
-                      value={entryQuery}
-                      onChange={setEntryQuery}
-                      placeholder="搜索分类或备注..."
-                      ariaLabel="筛选账户流水"
-                      className="w-full sm:w-56"
-                    />
-                  }
-                  attached
-                >
-                  <FinanceDataTable
-                    aria-label={`${selectedAccount} 流水明细表`}
-                    data={displayEntries}
-                    columns={entryColumns}
-                    filter={entryQuery}
-                    getRowId={(e) => e.id}
-                    pageSize={20}
-                    emptyTitle="暂无账户流水"
-                  />
-                </SectionCard>
+                <Button variant="outline" size="sm" asChild>
+                  <Link to="/accounts/settings?tab=anchors">校准锚点</Link>
+                </Button>
               </div>
+
+              <KpiStrip items={detailKpis} columns={2} />
+
+              <SectionCard
+                title="交易日余额走势与日收支"
+                description={
+                  displayAnchors.length > 0
+                    ? `左轴为日终余额，右轴为日收入/支出；年内含 ${displayAnchors.length} 个校准锚点 (${displayAnchors.map((a) => a.date).join("、")})`
+                    : "左轴为交易日余额曲线，右轴叠加每日收入/支出柱"
+                }
+              >
+                <ComposedFinanceChart<AccountDailyChartPoint>
+                  ariaLabel={`${selectedAccount} 交易日余额走势与日收支组合图`}
+                  summary={`${selectedAccount} 期初余额 ${formatMoney(summary.initialBalance, selectedCurrency)}，期末余额 ${formatMoney(summary.finalBalance, selectedCurrency)}。`}
+                  data={dailyChartData}
+                  xKey="date"
+                  currency={selectedCurrency}
+                  series={chartSeries}
+                  leftFormat="money"
+                  rightFormat="money"
+                  height="secondary"
+                  emptyTitle="该年度暂无交易日余额数据"
+                  tooltipFooter={(row) =>
+                    row.isAnchorDate ? (
+                      <span className="font-medium text-basalt-primary">当日包含余额校准锚点</span>
+                    ) : null
+                  }
+                />
+              </SectionCard>
+
+              <SectionCard
+                icon={List}
+                title="账户流水明细"
+                description={`共 ${displayEntries.length} 条记录（含转账与锚点）`}
+                actions={
+                  <CompactSearchInput
+                    value={entryQuery}
+                    onChange={setEntryQuery}
+                    placeholder="搜索分类或备注..."
+                    ariaLabel="筛选账户流水"
+                    className="w-full sm:w-56"
+                  />
+                }
+                attached
+              >
+                <FinanceDataTable
+                  aria-label={`${selectedAccount} 流水明细表`}
+                  data={displayEntries}
+                  columns={entryColumns}
+                  filter={entryQuery}
+                  getRowId={(e) => e.id}
+                  pageSize={20}
+                  emptyTitle="暂无账户流水"
+                />
+              </SectionCard>
             </>
           ) : (
-            <div className="flex min-h-90 items-center justify-center">
-              <Empty title="请选择左侧账户" description="点击账户查看交易日余额走势与流水明细" />
-            </div>
+            <LayerCard>
+              <LayerCard.Empty
+                title="请选择左侧账户"
+                description="点击账户查看交易日余额走势与流水明细"
+              />
+            </LayerCard>
           )}
         </section>
       </div>

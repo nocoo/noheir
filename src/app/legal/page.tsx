@@ -1,30 +1,28 @@
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { FileText, ShieldCheck } from "@nocoo/basalt/icons";
-import type { ComponentType } from "react";
 
-import { PageTitle, SectionCard } from "@/components/shared/ui-primitives";
+import { SectionCard } from "@/components/shared/ui-primitives";
 
 function LegalPage({
-  icon,
   title,
   description,
   cardTitle,
   sections,
 }: {
-  icon: ComponentType<{ className?: string }>;
   title: string;
   description: string;
   cardTitle: string;
   sections: ReadonlyArray<readonly [string, string]>;
 }) {
   return (
-    <div className="space-y-basalt-layout">
-      <PageHeader title={<PageTitle icon={icon}>{title}</PageTitle>} description={description} />
+    <div className="space-y-basalt-layout md:space-y-basalt-layout-lg">
+      <PageHeader title={title} description={description} />
       <SectionCard title={cardTitle} description="最后更新：2026年12月" bodyClassName="space-y-4">
         {sections.map(([heading, body]) => (
-          <section key={heading} className="space-y-1">
+          <section key={heading} className="max-w-prose space-y-1">
             <h2 className="text-basalt-base font-semibold">{heading}</h2>
-            <p className="text-basalt-sm text-basalt-muted-foreground">{body}</p>
+            <p className="text-basalt-sm leading-basalt-relaxed text-basalt-muted-foreground">
+              {body}
+            </p>
           </section>
         ))}
       </SectionCard>
@@ -75,7 +73,6 @@ const TERMS_SECTIONS = [
 export function PrivacyPage() {
   return (
     <LegalPage
-      icon={ShieldCheck}
       title="隐私政策"
       description="我们重视并保护您的隐私"
       cardTitle="隐私说明"
@@ -87,7 +84,6 @@ export function PrivacyPage() {
 export function TermsPage() {
   return (
     <LegalPage
-      icon={FileText}
       title="服务条款"
       description="使用本应用即表示您同意以下条款"
       cardTitle="条款详情"

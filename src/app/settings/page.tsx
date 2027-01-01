@@ -13,7 +13,6 @@ import {
   RotateCcw,
   Save,
   Search,
-  Settings,
   Shield,
   Target,
   TrendingUp,
@@ -24,7 +23,6 @@ import { useLoaderData, useRevalidator, useSearchParams } from "react-router";
 import { saveFinancialPreferences } from "@/app/actions";
 import {
   FinancialSnapshotNotice,
-  PageTitle,
   SectionCard,
   useRunAction,
 } from "@/components/shared/ui-primitives";
@@ -152,7 +150,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="space-y-basalt-layout">
+    <div className="space-y-basalt-layout md:space-y-basalt-layout-lg">
       <FinancialSnapshotNotice
         changed={baseVersion !== preferences.version}
         onReset={() => {
@@ -161,7 +159,7 @@ export default function SettingsPage() {
         }}
       />
       <PageHeader
-        title={<PageTitle icon={Settings}>财务设置</PageTitle>}
+        title="财务设置"
         description="统一管理储蓄目标、收益率区间与收支分类口径，共用同一偏好配置版本。"
         actions={
           <div className="flex items-center gap-2">
@@ -177,7 +175,7 @@ export default function SettingsPage() {
                   disabled={isPending}
                   onClick={() => setResetOpen(true)}
                 >
-                  <RotateCcw className="mr-1.5 size-3.5" />
+                  <RotateCcw />
                   放弃更改
                 </Button>
               </>
@@ -189,7 +187,7 @@ export default function SettingsPage() {
               disabled={!isDirty || isPending}
               onClick={handleSave}
             >
-              <Save className="mr-1.5 size-4" />
+              <Save />
               保存设置
             </Button>
           </div>
@@ -221,7 +219,7 @@ export default function SettingsPage() {
                   目标储蓄率
                 </span>
                 <div className="flex items-center gap-2">
-                  <span className="font-display text-basalt-3xl font-bold text-basalt-primary tabular-nums">
+                  <span className="font-basalt-display text-basalt-3xl leading-basalt-tight font-semibold text-basalt-primary tabular-nums">
                     {form.savingsRateTarget}%
                   </span>
                 </div>
@@ -364,10 +362,9 @@ export default function SettingsPage() {
         </TabsContent>
 
         <TabsContent value="categories" className="space-y-basalt-layout">
-          <LayerCard.Well className="text-basalt-xs text-basalt-muted-foreground">
-            已汇总全历史 {yearsCovered.length} 个年份（{yearsCovered[yearsCovered.length - 1]}–
-            {yearsCovered[0]}）的全部二级/三级分类。分析计算时按精确名称匹配交易的二级或三级分类。
-          </LayerCard.Well>
+          <Banner
+            description={`已汇总全历史 ${yearsCovered.length} 个年份（${yearsCovered[yearsCovered.length - 1]}–${yearsCovered[0]}）的全部二级/三级分类。分析计算时按精确名称匹配交易的二级或三级分类。`}
+          />
 
           <CategoryGroupCard
             idPrefix={`${selectionId}-income`}

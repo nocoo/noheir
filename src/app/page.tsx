@@ -354,7 +354,7 @@ export default function OverviewPage() {
   ];
 
   return (
-    <div className="space-y-basalt-layout">
+    <div className="space-y-basalt-layout md:space-y-basalt-layout-lg">
       <PageHeader
         title="财务概览"
         description={`${selectedYear} 年度收支趋势、储蓄率达成、净资产与近期资金待办`}
@@ -363,13 +363,13 @@ export default function OverviewPage() {
             <Button asChild variant="outline" size="sm">
               <Link to={`/health?year=${selectedYear}`}>
                 健康诊断
-                <ArrowRight className="ml-1 size-3.5" />
+                <ArrowRight />
               </Link>
             </Button>
             <Button asChild variant="outline" size="sm">
               <Link to={`/cashflow?type=expense&year=${selectedYear}`}>
                 收支分析
-                <ArrowRight className="ml-1 size-3.5" />
+                <ArrowRight />
               </Link>
             </Button>
           </div>
@@ -420,7 +420,7 @@ export default function OverviewPage() {
             <Button asChild variant="ghost" size="sm">
               <Link to={`/cashflow?type=expense&year=${selectedYear}`}>
                 查看全部
-                <ArrowRight className="ml-1 size-3.5" />
+                <ArrowRight />
               </Link>
             </Button>
           }
@@ -453,52 +453,54 @@ export default function OverviewPage() {
                   )}
                   <Link
                     to="/capital/units?preset=attention"
-                    className="text-basalt-xs font-medium text-basalt-primary hover:underline"
+                    className="text-basalt-xs font-medium text-basalt-link hover:underline"
                   >
-                    资金决策 →
+                    资金决策
                   </Link>
                 </div>
               </div>
               {upcomingCapital.maturing.length === 0 && upcomingCapital.idle.length === 0 ? (
-                <p className="rounded-basalt-md bg-basalt-muted/40 px-3 py-3 text-basalt-sm text-basalt-muted-foreground">
+                <LayerCard.Well className="text-basalt-sm text-basalt-muted-foreground">
                   未来 30 天内无到期解锁或待投放资金单元
-                </p>
+                </LayerCard.Well>
               ) : (
-                <ul className="divide-y divide-basalt-border/60 rounded-basalt-md border border-basalt-border/60">
-                  {[...upcomingCapital.maturing, ...upcomingCapital.idle]
-                    .slice(0, 4)
-                    .map((item) => (
-                      <li
-                        key={item.id}
-                        className="flex items-center justify-between gap-2 px-3 py-2 text-basalt-sm"
-                      >
-                        <div className="min-w-0">
-                          <span className="font-mono text-basalt-xs text-basalt-muted-foreground">
-                            {item.unitCode}
-                          </span>
-                          <span className="ml-2 truncate font-medium text-basalt-foreground">
-                            {item.productName ?? "未投放产品"}
-                          </span>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <Badge
-                            tone={item.reason === "即将解锁" ? "info" : "warning"}
-                            variant="soft"
-                            className="tabular-nums"
-                          >
-                            {item.reason === "即将解锁" && item.daysUntilAvailable != null
-                              ? item.daysUntilAvailable === 0
-                                ? "今日解锁"
-                                : `${item.daysUntilAvailable}天后`
-                              : item.reason}
-                          </Badge>
-                          <span className="font-medium tabular-nums text-basalt-foreground">
-                            {formatMoney(item.amount, item.currency)}
-                          </span>
-                        </div>
-                      </li>
-                    ))}
-                </ul>
+                <LayerCard.Well outlined>
+                  <ul className="divide-y divide-basalt-border/60">
+                    {[...upcomingCapital.maturing, ...upcomingCapital.idle]
+                      .slice(0, 4)
+                      .map((item) => (
+                        <li
+                          key={item.id}
+                          className="flex items-center justify-between gap-2 py-2 text-basalt-sm first:pt-0 last:pb-0"
+                        >
+                          <div className="min-w-0">
+                            <span className="font-mono text-basalt-xs text-basalt-muted-foreground">
+                              {item.unitCode}
+                            </span>
+                            <span className="ml-2 truncate font-medium text-basalt-foreground">
+                              {item.productName ?? "未投放产品"}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <Badge
+                              tone={item.reason === "即将解锁" ? "info" : "warning"}
+                              variant="soft"
+                              className="tabular-nums"
+                            >
+                              {item.reason === "即将解锁" && item.daysUntilAvailable != null
+                                ? item.daysUntilAvailable === 0
+                                  ? "今日解锁"
+                                  : `${item.daysUntilAvailable}天后`
+                                : item.reason}
+                            </Badge>
+                            <span className="font-medium tabular-nums text-basalt-foreground">
+                              {formatMoney(item.amount, item.currency)}
+                            </span>
+                          </div>
+                        </li>
+                      ))}
+                  </ul>
+                </LayerCard.Well>
               )}
             </div>
 
@@ -516,40 +518,44 @@ export default function OverviewPage() {
                   )}
                   <Link
                     to="/plan"
-                    className="text-basalt-xs font-medium text-basalt-primary hover:underline"
+                    className="text-basalt-xs font-medium text-basalt-link hover:underline"
                   >
-                    资金计划 →
+                    资金计划
                   </Link>
                 </div>
               </div>
               {upcomingPlan.items.length === 0 ? (
-                <p className="rounded-basalt-md bg-basalt-muted/40 px-3 py-3 text-basalt-sm text-basalt-muted-foreground">
+                <LayerCard.Well className="text-basalt-sm text-basalt-muted-foreground">
                   未来 30 天内无周期性计划支出
-                </p>
+                </LayerCard.Well>
               ) : (
-                <ul className="divide-y divide-basalt-border/60 rounded-basalt-md border border-basalt-border/60">
-                  {upcomingPlan.items.slice(0, 4).map((item) => (
-                    <li
-                      key={item.id}
-                      className="flex items-center justify-between gap-2 px-3 py-2 text-basalt-sm"
-                    >
-                      <div className="min-w-0 truncate">
-                        <span className="font-mono text-basalt-xs tabular-nums text-basalt-muted-foreground">
-                          {item.date.slice(5)}
-                        </span>
-                        <span className="ml-2 font-medium text-basalt-foreground">{item.name}</span>
-                        {item.categoryName && (
-                          <span className="ml-2 text-basalt-xs text-basalt-muted-foreground">
-                            · {item.categoryName}
+                <LayerCard.Well outlined>
+                  <ul className="divide-y divide-basalt-border/60">
+                    {upcomingPlan.items.slice(0, 4).map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex items-center justify-between gap-2 py-2 text-basalt-sm first:pt-0 last:pb-0"
+                      >
+                        <div className="min-w-0 truncate">
+                          <span className="font-mono text-basalt-xs tabular-nums text-basalt-muted-foreground">
+                            {item.date.slice(5)}
                           </span>
-                        )}
-                      </div>
-                      <span className="shrink-0 font-medium tabular-nums text-expense">
-                        {formatMoney(item.amountYuan, item.currency)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                          <span className="ml-2 font-medium text-basalt-foreground">
+                            {item.name}
+                          </span>
+                          {item.categoryName && (
+                            <span className="ml-2 text-basalt-xs text-basalt-muted-foreground">
+                              · {item.categoryName}
+                            </span>
+                          )}
+                        </div>
+                        <span className="shrink-0 font-medium tabular-nums text-expense">
+                          {formatMoney(item.amountYuan, item.currency)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </LayerCard.Well>
               )}
             </div>
           </div>
@@ -569,7 +575,7 @@ export default function OverviewPage() {
             <Button asChild variant="ghost" size="sm">
               <Link to={`/cashflow?type=expense&year=${selectedYear}`}>
                 完整收支
-                <ArrowRight className="ml-1 size-3.5" />
+                <ArrowRight />
               </Link>
             </Button>
           }

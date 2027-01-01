@@ -167,13 +167,13 @@ export default function AnalysesPage() {
   ].filter(Boolean).length;
 
   return (
-    <div className="space-y-basalt-layout" aria-busy={loading}>
+    <div className="space-y-basalt-layout md:space-y-basalt-layout-lg" aria-busy={loading}>
       <PageHeader
         title="分析报告"
         description="保存、检索与核对财务报告及其来源证据。"
         actions={
           <Button onClick={() => setCreating(true)} disabled={creating}>
-            <Plus className="mr-1.5 size-4" />
+            <Plus />
             新建报告
           </Button>
         }
@@ -294,7 +294,7 @@ export default function AnalysesPage() {
       <LayerCard>
         <LayerCard.Header className="flex-wrap">
           <div className="flex items-center gap-2 text-basalt-sm font-medium text-basalt-foreground">
-            <FileText className="size-basalt-icon text-basalt-primary" />
+            <FileText className="size-basalt-icon text-basalt-muted-foreground" />
             <span>本页 {result.meta.returned ?? result.data.length} 份报告</span>
             <Badge tone="neutral" variant="soft" className="tabular-nums">
               当前财务修订 {currentRevision}
@@ -309,7 +309,7 @@ export default function AnalysesPage() {
                 disabled={!currentCursor || loading}
                 onClick={goPrevPage}
               >
-                <ChevronLeft className="mr-1 size-3.5" />
+                <ChevronLeft />
                 上一页
               </Button>
               <Button
@@ -320,7 +320,7 @@ export default function AnalysesPage() {
                 onClick={goNextPage}
               >
                 下一页
-                <ChevronRight className="ml-1 size-3.5" />
+                <ChevronRight />
               </Button>
             </div>
           )}

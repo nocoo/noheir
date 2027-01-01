@@ -45,10 +45,6 @@
     monospace;
 }
 
-@utility font-display {
-  font-family: var(--basalt-font-display);
-}
-
 @keyframes route-enter {
   from {
     opacity: 0;

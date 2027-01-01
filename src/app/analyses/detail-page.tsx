@@ -57,7 +57,10 @@ export default function AnalysisPage() {
   const uniqueEvidence = [...new Map(report.evidence.map((e) => [JSON.stringify(e), e])).entries()];
 
   return (
-    <div key={`${report.id}-${report.version}`} className="space-y-basalt-layout">
+    <div
+      key={`${report.id}-${report.version}`}
+      className="space-y-basalt-layout md:space-y-basalt-layout-lg"
+    >
       <PageHeader
         title={report.title}
         description={`${report.periodStart} – ${report.periodEnd} · ${report.currencies.join(" / ")}`}
@@ -66,7 +69,11 @@ export default function AnalysisPage() {
             <Button variant="outline" asChild>
               <Link to="/analyses">返回报告</Link>
             </Button>
-            <Button variant="outline" onClick={() => setDeleteSnapshot(report)}>
+            <Button
+              variant="outline"
+              className="text-basalt-danger hover:text-basalt-danger"
+              onClick={() => setDeleteSnapshot(report)}
+            >
               删除报告
             </Button>
             <Button onClick={() => setEditing((v) => !v)} disabled={editing}>
@@ -134,13 +141,15 @@ export default function AnalysisPage() {
         {uniqueEvidence.length ? (
           <ul className="space-y-2">
             {uniqueEvidence.map(([key, ev]) => (
-              <li key={key} className="rounded-basalt-md bg-basalt-secondary p-3 text-basalt-sm">
-                <p className="font-medium text-basalt-foreground">
-                  {ev.resource} · 数据修订 {ev.dataRevision}
-                </p>
-                <p className="mt-1 break-all font-mono text-basalt-xs text-basalt-muted-foreground">
-                  {ev.ids.length ? ev.ids.join(", ") : "未提供记录标识"}
-                </p>
+              <li key={key}>
+                <LayerCard.Well outlined className="text-basalt-sm">
+                  <p className="font-medium text-basalt-foreground">
+                    {ev.resource} · 数据修订 {ev.dataRevision}
+                  </p>
+                  <p className="mt-1 break-all font-mono text-basalt-xs text-basalt-muted-foreground">
+                    {ev.ids.length ? ev.ids.join(", ") : "未提供记录标识"}
+                  </p>
+                </LayerCard.Well>
               </li>
             ))}
           </ul>

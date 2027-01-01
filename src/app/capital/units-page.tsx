@@ -357,7 +357,7 @@ export default function CapitalUnitsPage() {
   }, [filtered, filters.preset]);
 
   return (
-    <div className="space-y-basalt-layout">
+    <div className="space-y-basalt-layout md:space-y-basalt-layout-lg">
       <PageHeader
         title="资金单元"
         description="按网格或表格检索存量资金单元、聚焦待处理决策并查看投放时间线"
@@ -373,7 +373,7 @@ export default function CapitalUnitsPage() {
               ]}
             />
             <Button onClick={() => openEditor(null)}>
-              <Plus className="mr-1.5 size-4" />
+              <Plus />
               新增单元
             </Button>
           </div>
@@ -563,7 +563,7 @@ export default function CapitalUnitsPage() {
           />
         </LayerCard>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-basalt-layout-lg">
           {groupedUnits.map(([groupName, groupUnits]) => {
             const stats = buildUnitGroupStats(groupUnits);
             return (
@@ -645,10 +645,6 @@ export default function CapitalUnitsPage() {
                             }}
                             onClick={() => setDetailUnit(unit)}
                           >
-                            <div
-                              className="absolute top-0 left-0 h-full w-1"
-                              style={{ backgroundColor: withAlpha(strategyToken, 1) }}
-                            />
                             {isFlagged && (
                               <div
                                 className="pointer-events-none absolute top-0 right-0 size-5"
@@ -663,12 +659,17 @@ export default function CapitalUnitsPage() {
                             )}
                             <div className="relative flex min-h-0 flex-1 flex-col gap-1 p-3">
                               <div className="flex items-center justify-between gap-1">
-                                <span className="font-mono text-basalt-xs font-semibold text-basalt-muted-foreground">
+                                <span className="flex items-center gap-2 font-mono text-basalt-xs font-semibold text-basalt-muted-foreground">
+                                  <span
+                                    className="size-2 shrink-0 rounded-basalt-full"
+                                    style={{ backgroundColor: withAlpha(strategyToken, 1) }}
+                                    aria-hidden="true"
+                                  />
                                   {getSeriesPrefix(unit.unitCode)}
                                 </span>
                                 {isUrgent && (
                                   <span
-                                    className="size-2 rounded-full bg-basalt-danger"
+                                    className="size-2 rounded-basalt-full bg-basalt-danger"
                                     title={unit.decision?.reason}
                                     aria-hidden="true"
                                   />

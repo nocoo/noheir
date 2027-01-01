@@ -515,7 +515,7 @@ export default function AccountsSettingsPage() {
     baseTypesRevision !== typesRevision || baseAnchorsRevision !== anchorsRevision;
 
   return (
-    <div className="space-y-basalt-layout">
+    <div className="space-y-basalt-layout md:space-y-basalt-layout-lg">
       <FinancialSnapshotNotice
         changed={revisionChanged}
         onReset={() => {
@@ -532,14 +532,14 @@ export default function AccountsSettingsPage() {
         actions={
           <Button variant="outline" size="sm" asChild>
             <Link to="/accounts">
-              <ArrowLeft className="mr-1.5 size-4" />
+              <ArrowLeft />
               返回账户管理
             </Link>
           </Button>
         }
       />
 
-      <Tabs value={activeTab} onValueChange={setTab} className="space-y-basalt-layout">
+      <Tabs value={activeTab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="types">
             账户属性
@@ -560,7 +560,7 @@ export default function AccountsSettingsPage() {
         </TabsList>
 
         <TabsContent value="types" className="space-y-basalt-layout">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-basalt-layout md:grid-cols-3 lg:grid-cols-5">
             {TYPE_ENTRIES.map(([key, meta]) => {
               const items = activeGrouped[key] ?? [];
               return (
@@ -573,7 +573,7 @@ export default function AccountsSettingsPage() {
                       {items.length} 活跃
                     </span>
                   </LayerCard.Header>
-                  <LayerCard.Body className="min-h-0 flex-1">
+                  <LayerCard.Body>
                     {items.length > 0 ? (
                       <div className="flex flex-wrap gap-1">
                         {items.slice(0, 6).map((name) => (
@@ -601,6 +601,13 @@ export default function AccountsSettingsPage() {
             description="「计入净资产」唯一决定是否计入资产负债表；「资金单元镜像」仅作来源边界标识"
             actions={
               <div className="flex flex-wrap items-center gap-2">
+                <CompactSearchInput
+                  value={typeSearch}
+                  onChange={setTypeSearch}
+                  placeholder="搜索账户名或备注..."
+                  ariaLabel="筛选账户属性"
+                  className="w-full sm:w-48"
+                />
                 <SegmentControl
                   value={statusFilter}
                   aria-label="筛选账户状态"
@@ -621,20 +628,13 @@ export default function AccountsSettingsPage() {
                   loading={isPending}
                   disabled={!typesDirty}
                 >
-                  <Save className="mr-1.5 size-4" />
+                  <Save />
                   保存属性
                 </Button>
               </div>
             }
-            bodyClassName="space-y-3"
+            attached
           >
-            <CompactSearchInput
-              value={typeSearch}
-              onChange={setTypeSearch}
-              placeholder="搜索账户名或备注..."
-              ariaLabel="筛选账户属性"
-              className="max-w-xs"
-            />
             <FinanceDataTable
               aria-label="账户属性配置表"
               data={typeRows}
@@ -723,7 +723,7 @@ export default function AccountsSettingsPage() {
                   disabled={!draft.account || !draft.date || draft.balance === ""}
                   className="w-full"
                 >
-                  <Plus className="size-4" />
+                  <Plus />
                   加入草稿
                 </Button>
               </div>
@@ -745,7 +745,7 @@ export default function AccountsSettingsPage() {
                 loading={isPending}
                 disabled={!anchorsDirty}
               >
-                <Save className="size-4" />
+                <Save />
                 保存锚点草稿
               </Button>
             }

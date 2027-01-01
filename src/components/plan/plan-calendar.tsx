@@ -183,10 +183,14 @@ export function PlanCalendar({
 
   return (
     <div className="w-full select-none" data-view-month={viewMonth}>
-      <div role="grid" aria-label={heading} className="border-l border-basalt-border">
+      <div
+        role="grid"
+        aria-label={heading}
+        className="overflow-hidden rounded-basalt-md border border-basalt-border"
+      >
         <div
           role="row"
-          className="grid grid-cols-7 border-b border-basalt-border pb-2 text-center text-basalt-xs font-medium text-basalt-muted-foreground"
+          className="grid grid-cols-7 border-b border-basalt-border bg-basalt-card py-2 text-center text-basalt-xs font-medium text-basalt-muted-foreground"
         >
           {WEEKDAY_HEADERS.map((label) => (
             <div key={label} role="columnheader" aria-label={`星期${label}`}>
@@ -195,7 +199,11 @@ export function PlanCalendar({
           ))}
         </div>
         {weeks.map(({ weekIdx, items }) => (
-          <div key={items[0]?.iso ?? weekIdx} role="row" className="grid grid-cols-7">
+          <div
+            key={items[0]?.iso ?? weekIdx}
+            role="row"
+            className="grid grid-cols-7 border-b border-basalt-border last:border-b-0"
+          >
             {items.map((cell, colIdx) => {
               const idx = weekIdx * 7 + colIdx;
               const occs = occurrenceMap.get(cell.iso) ?? [];
@@ -210,11 +218,11 @@ export function PlanCalendar({
                   data-in-month={cell.inMonth ? "true" : "false"}
                   aria-selected={isSelected || undefined}
                   className={cn(
-                    "relative flex min-h-26 flex-col gap-1 border-r border-b border-basalt-border p-2 text-left transition-colors focus-within:z-10",
+                    "relative flex min-h-26 flex-col gap-1 border-r border-basalt-border p-2 text-left transition-colors last:border-r-0 focus-within:z-10",
                     cell.inMonth
-                      ? "bg-basalt-background hover:bg-basalt-accent/30"
-                      : "bg-basalt-muted/30 text-basalt-muted-foreground hover:bg-basalt-muted/50",
-                    isSelected && "ring-2 ring-basalt-foreground ring-inset",
+                      ? "bg-basalt-secondary hover:bg-basalt-hover"
+                      : "bg-basalt-card text-basalt-muted-foreground hover:bg-basalt-hover",
+                    isSelected && "ring-2 ring-basalt-ring ring-inset",
                   )}
                 >
                   <button
@@ -287,13 +295,19 @@ export function PlanCalendar({
                             }}
                             title={`${rule.name} · ${formatMoney(rule.amountCents / 100, rule.currency)}`}
                             aria-label={`${rule.name} ${compactAmt}`}
-                            style={{ borderLeftColor: chartTokenColor(colorToken) }}
                             className={cn(
-                              "basalt-focus flex w-full items-center justify-between gap-1 rounded-basalt-sm border-l-[3px] bg-basalt-muted/70 px-2 py-1 text-basalt-xs leading-tight font-medium text-basalt-foreground transition-colors hover:bg-basalt-muted",
+                              "basalt-focus flex w-full items-center justify-between gap-1 rounded-basalt-sm bg-basalt-card px-2 py-1 text-basalt-xs leading-tight font-medium text-basalt-foreground transition-colors hover:bg-basalt-hover",
                               !cell.inMonth && "opacity-60",
                             )}
                           >
-                            <span className="min-w-0 flex-1 truncate text-left">{rule.name}</span>
+                            <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                              <span
+                                aria-hidden="true"
+                                className="size-1.5 shrink-0 rounded-basalt-full"
+                                style={{ backgroundColor: chartTokenColor(colorToken) }}
+                              />
+                              <span className="min-w-0 truncate">{rule.name}</span>
+                            </span>
                             <span className="shrink-0 whitespace-nowrap tabular-nums">
                               {compactAmt}
                             </span>

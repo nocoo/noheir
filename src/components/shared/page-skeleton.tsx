@@ -1,10 +1,11 @@
 import { LayerCard } from "@nocoo/basalt";
 import { Skeleton } from "@nocoo/basalt/components/skeleton";
+import { StatCard, StatGrid } from "@nocoo/basalt/components/stat-card";
 
 export function DashboardSkeleton() {
   return (
-    <div className="space-y-basalt-layout" aria-busy="true">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="space-y-basalt-layout md:space-y-basalt-layout-lg" aria-busy="true">
+      <div className="flex flex-wrap items-start justify-between gap-basalt-layout">
         <div className="space-y-2">
           <Skeleton variant="block" width={156} height={28} />
           <Skeleton variant="line" width={260} height={14} />
@@ -15,20 +16,11 @@ export function DashboardSkeleton() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <StatGrid columns={4}>
         {[0, 1, 2, 3].map((i) => (
-          <LayerCard key={i}>
-            <LayerCard.Body className="space-y-3">
-              <div className="flex items-center gap-2">
-                <Skeleton variant="circle" width={16} height={16} />
-                <Skeleton variant="line" width={72} height={12} />
-              </div>
-              <Skeleton variant="block" width={132} height={28} />
-              <Skeleton variant="line" width={96} height={12} />
-            </LayerCard.Body>
-          </LayerCard>
+          <StatCard key={i} title="加载中" loading />
         ))}
-      </div>
+      </StatGrid>
 
       <LayerCard>
         <LayerCard.Header className="flex-col items-start gap-2">
@@ -40,7 +32,7 @@ export function DashboardSkeleton() {
         </LayerCard.Body>
       </LayerCard>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-basalt-layout lg:grid-cols-2">
         {[0, 1].map((card) => (
           <LayerCard key={card}>
             <LayerCard.Header className="flex-col items-start gap-2">

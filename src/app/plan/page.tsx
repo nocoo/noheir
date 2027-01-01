@@ -153,21 +153,21 @@ export default function PlanPage() {
   const { year: viewYear, month: viewMonthNum } = parseIso(viewMonth);
 
   return (
-    <div className="space-y-basalt-layout">
+    <div className="space-y-basalt-layout md:space-y-basalt-layout-lg">
       <PageHeader
         title="资金计划"
         description="管理家庭周期支出，预测未来 12 个月现金流承诺与日历排期"
         actions={
           <div className="flex items-center gap-2">
             <Button variant="outline" onClick={() => setCategoryDialogOpen(true)}>
-              <Tags className="mr-1.5 size-4" />
+              <Tags />
               管理分类
             </Button>
             <Button
               onClick={() => setDialogMode({ type: "create" })}
               data-testid="open-create-rule"
             >
-              <Plus className="mr-1.5 size-4" />
+              <Plus />
               新建周期支出
             </Button>
           </div>

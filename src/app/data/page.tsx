@@ -39,7 +39,7 @@ import {
 } from "@/app/actions";
 import { type DataTableColumn, FinanceDataTable } from "@/components/shared/finance-table";
 import { KpiStrip } from "@/components/shared/kpi-strip";
-import { PageTitle, SectionCard, useRunAction } from "@/components/shared/ui-primitives";
+import { SectionCard, useRunAction } from "@/components/shared/ui-primitives";
 import { formatCurrency, getHealthLabel, getHealthScore } from "@/domain/data-management";
 import { parseChineseCSV, parseChineseTransferCSV } from "@/domain/import/chinese-csv";
 import { getLocalDateString } from "@/lib/local-date";
@@ -140,9 +140,9 @@ export default function DataManagementPage() {
   };
 
   return (
-    <div className="space-y-basalt-layout">
+    <div className="space-y-basalt-layout md:space-y-basalt-layout-lg">
       <PageHeader
-        title={<PageTitle icon={Database}>数据管理</PageTitle>}
+        title="数据管理"
         description="按单年原子导入 CSV 流水、导出/恢复 JSON 备份并监控全库数据健康度。"
       />
 
@@ -363,14 +363,15 @@ function CsvImportPanel({ onImported }: { onImported: () => void }) {
           }}
         />
       ) : (
-        <div
+        <LayerCard.Well
+          outlined
           className={cn(
-            "relative rounded-basalt-lg border-2 border-dashed border-basalt-border p-8 text-center transition-colors",
+            "text-center transition-opacity",
             (step === "parsing" || step === "validating" || step === "uploading") &&
               "pointer-events-none opacity-60",
           )}
         >
-          <div className="space-y-3">
+          <div className="space-y-3 py-4">
             <div className="flex justify-center">
               {(step === "parsing" || step === "validating" || step === "uploading") && (
                 <Loader2 className="size-8 animate-spin text-basalt-primary" />
@@ -387,7 +388,7 @@ function CsvImportPanel({ onImported }: { onImported: () => void }) {
               </p>
             </div>
           </div>
-        </div>
+        </LayerCard.Well>
       )}
 
       {step === "confirming" && (
@@ -755,7 +756,7 @@ function BackupAndYearlyPanel({
               disabled={busy !== "idle"}
               onClick={() => void handleExport()}
             >
-              <Download className="mr-2 size-4" />
+              <Download />
               导出 JSON 备份
             </Button>
             <Button
@@ -765,7 +766,7 @@ function BackupAndYearlyPanel({
               disabled={busy !== "idle"}
               onClick={() => fileRef.current?.click()}
             >
-              <Upload className="mr-2 size-4" />
+              <Upload />
               导入备份文件
             </Button>
             <input
@@ -782,7 +783,7 @@ function BackupAndYearlyPanel({
             disabled={isPending}
             onClick={() => setClearOpen(true)}
           >
-            <Trash2 className="mr-2 size-4" />
+            <Trash2 />
             清除所有数据
           </Button>
         </div>
@@ -889,32 +890,32 @@ function DataHealthPanel({
       >
         <div className="flex flex-wrap gap-2">
           {health.missingDates > 0 && (
-            <Badge tone="danger" className="gap-1 whitespace-nowrap">
-              <XCircle className="size-3" />
+            <Badge tone="danger" className="whitespace-nowrap">
+              <XCircle />
               {health.missingDates} 无效日期
             </Badge>
           )}
           {health.futureDates > 0 && (
-            <Badge tone="warning" className="gap-1 whitespace-nowrap">
-              <AlertTriangle className="size-3" />
+            <Badge tone="warning" className="whitespace-nowrap">
+              <AlertTriangle />
               {health.futureDates} 未来日期
             </Badge>
           )}
           {health.zeroAmounts > 0 && (
-            <Badge tone="warning" className="gap-1 whitespace-nowrap">
-              <AlertTriangle className="size-3" />
+            <Badge tone="warning" className="whitespace-nowrap">
+              <AlertTriangle />
               {health.zeroAmounts} 零金额
             </Badge>
           )}
           {health.negativeAmounts > 0 && (
-            <Badge tone="danger" className="gap-1 whitespace-nowrap">
-              <XCircle className="size-3" />
+            <Badge tone="danger" className="whitespace-nowrap">
+              <XCircle />
               {health.negativeAmounts} 负金额
             </Badge>
           )}
           {issueCount === 0 && (
-            <Badge tone="success" className="gap-1 whitespace-nowrap">
-              <CheckCircle className="size-3" />
+            <Badge tone="success" className="whitespace-nowrap">
+              <CheckCircle />
               全库无日期或金额异常
             </Badge>
           )}

@@ -140,7 +140,7 @@ export function UnitDetailSheet({
             </div>
             <CurrencyBadge currency={unit.currency} />
           </div>
-          <SheetTitle className="font-display text-basalt-3xl font-semibold tabular-nums">
+          <SheetTitle className="font-basalt-display text-basalt-3xl leading-basalt-tight font-semibold tabular-nums">
             {formatMoney(unit.amount, unit.currency)}
           </SheetTitle>
           <SheetDescription className="flex flex-wrap items-center gap-2">

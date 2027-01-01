@@ -37,11 +37,7 @@ export default function LoginPage() {
         <LoginBadge
           brandName="noheir"
           brandLogo={
-            <Shield
-              className="size-4 text-basalt-primary-foreground"
-              strokeWidth={1.5}
-              aria-hidden="true"
-            />
+            <Shield className="size-4 text-basalt-primary-foreground" aria-hidden="true" />
           }
           roleLabel="财务"
           badgeId={`ID ${stamp}`}

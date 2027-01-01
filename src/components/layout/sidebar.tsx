@@ -145,13 +145,7 @@ function NoheirSidebarBody({
                 <SidebarItem
                   key={item.href}
                   href={buildHrefWithYear(item.href, year)}
-                  icon={
-                    <Icon
-                      className="size-basalt-icon shrink-0"
-                      strokeWidth={1.5}
-                      aria-hidden="true"
-                    />
-                  }
+                  icon={<Icon className="size-basalt-icon-lg shrink-0" aria-hidden="true" />}
                   label={item.label}
                   active={active}
                   onClick={onNavigate}

@@ -17,7 +17,7 @@ import { getLocalDateString } from "@/lib/local-date";
 
 export function ReportMarkdown({ markdown }: { markdown: string }) {
   return (
-    <div className="space-y-3 break-words text-basalt-md leading-basalt-relaxed text-basalt-foreground [&_h1]:text-basalt-xl [&_h1]:font-semibold [&_h2]:text-basalt-lg [&_h2]:font-semibold [&_h3]:text-basalt-md [&_h3]:font-semibold [&_p]:whitespace-pre-wrap [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-basalt-md [&_pre]:bg-basalt-secondary [&_pre]:p-3 [&_code]:font-mono [&_code]:text-basalt-sm [&_blockquote]:border-l-2 [&_blockquote]:border-basalt-border [&_blockquote]:pl-3 [&_blockquote]:text-basalt-muted-foreground [&_a]:text-basalt-primary [&_a]:underline">
+    <div className="space-y-3 break-words text-basalt-md leading-basalt-relaxed text-basalt-foreground [&_h1]:text-basalt-xl [&_h1]:font-semibold [&_h2]:text-basalt-lg [&_h2]:font-semibold [&_h3]:text-basalt-md [&_h3]:font-semibold [&_p]:whitespace-pre-wrap [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-basalt-md [&_pre]:bg-basalt-card [&_pre]:p-3 [&_code]:font-mono [&_code]:text-basalt-sm [&_blockquote]:border-l-2 [&_blockquote]:border-basalt-border [&_blockquote]:pl-3 [&_blockquote]:text-basalt-muted-foreground [&_a]:text-basalt-link [&_a]:underline">
       <Markdown
         skipHtml
         disallowedElements={["img"]}
@@ -87,7 +87,7 @@ export function AnalysisEditor({
   return (
     <LayerCard>
       <LayerCard.Header>
-        <h3 className="text-basalt-lg font-semibold">{report ? "编辑报告" : "新建报告"}</h3>
+        <LayerCard.Title>{report ? "编辑报告" : "新建报告"}</LayerCard.Title>
       </LayerCard.Header>
       <LayerCard.Body>
         <form onSubmit={save} className="space-y-4">
