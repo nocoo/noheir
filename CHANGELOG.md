@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.0.12] - 2027-01-01
+
+### Features
+
+- allow api key scope editing and deletion
+
+### Refactoring
+
+- align pages and primitives with basalt
+
+### Chores
+
+- **deps** — bump ws override to ^8.23.4
+- **deps** — bump @vitejs/plugin-react to 6.4.0
+- **deps** — bump cf to 1.4.0
+- **deps** — bump vite to 8.4.6
+- **deps** — bump miniflare to 5.20261217.1
+- **deps** — bump @cloudflare/vite-plugin to 2.2.3
+
 ## [4.0.11] - 2026-12-29
 
 ### Performance
