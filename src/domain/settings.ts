@@ -2,6 +2,7 @@ import {
   API_RESOURCES,
   apiKeyCreateSchema,
   type ApiKeyInfo,
+  apiKeyUpdateSchema,
   type ApiScope,
 } from "@/domain/api-contract";
 
@@ -138,6 +139,7 @@ export const KEY_PRESETS = {
 
 export const buildKeyInput = (label: string, scopes: ApiScope[], days: string) =>
   apiKeyCreateSchema.parse({ label, scopes, expiresInDays: Number(days) });
+export const buildKeyScopesUpdate = (scopes: ApiScope[]) => apiKeyUpdateSchema.parse({ scopes });
 export const toggleScope = (scopes: ApiScope[], scope: ApiScope): ApiScope[] =>
   scopes.includes(scope) ? scopes.filter((v) => v !== scope) : [...scopes, scope];
 export const getKeyStatus = (

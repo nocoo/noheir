@@ -131,10 +131,20 @@ test("a scoped key writes an external report, safe UI edits it, and revocation t
     await page.getByRole("button", { name: `恢复 ${keyName}`, exact: true }).click();
     await expect(page.getByRole("button", { name: `暂停 ${keyName}`, exact: true })).toBeVisible();
     expect((await machine.get("/api/v1/me")).status()).toBe(200);
+    await page.getByRole("button", { name: `编辑权限 ${keyName}`, exact: true }).click();
+    const editDialog = page.getByRole("dialog");
+    await expect(editDialog).toBeVisible();
+    await editDialog.getByRole("button", { name: "财务只读", exact: true }).click();
+    await editDialog.getByRole("button", { name: "保存权限", exact: true }).click();
+    await expect(editDialog).toHaveCount(0);
+    expect((await machine.get("/api/v1/analyses")).status()).toBe(403);
     await page.getByRole("button", { name: `撤销 ${keyName}`, exact: true }).click();
     await page.getByRole("button", { name: "确认撤销", exact: true }).click();
     await expect(page.getByRole("button", { name: `撤销 ${keyName}`, exact: true })).toHaveCount(0);
     expect((await machine.get("/api/v1/me")).status()).toBe(401);
+    await page.getByRole("button", { name: `删除 ${keyName}`, exact: true }).click();
+    await page.getByRole("button", { name: "确认删除", exact: true }).click();
+    await expect(page.getByText(keyName, { exact: true })).toHaveCount(0);
   } finally {
     await machine.dispose();
   }

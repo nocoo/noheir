@@ -100,6 +100,8 @@ describe("E2E: Scoped /api/v1 boundary over live Worker", () => {
     for (const path of ["/api/api-keys", "/api/settings"])
       await eq(rawFetch({ path, headers: { Authorization: `Bearer ${key.token}` } }), 401);
 
+    await postA(`/api/api-keys/${key.id}/revoke`, {});
+    await eq(v1(key.token, "/me"), 401);
     await delA(`/api/api-keys/${key.id}`);
     await eq(v1(key.token, "/me"), 401);
   });

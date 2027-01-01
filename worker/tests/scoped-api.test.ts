@@ -152,8 +152,58 @@ describe("scoped API key boundary", () => {
       issued.id,
     );
     await eq(g("/me", issued.token), 401);
-    await h(`/api-keys/${issued.id}`, "DELETE");
+    await eq(h(`/api-keys/${issued.id}`, "DELETE"), 409);
+    await eq(h(`/api-keys/${issued.id}/revoke`, "POST"), 200);
     await eq(g("/me", issued.token), 401);
+    await eq(h(`/api-keys/${issued.id}`, "PATCH", { scopes: ["transactions:read"] }), 409);
+    await eq(h(`/api-keys/${issued.id}`, "DELETE"), 200);
+    await eq(g("/me", issued.token), 401);
+    expect((await jd(h("/api-keys"))).some((k: { id: string }) => k.id === issued.id)).toBe(false);
+  });
+
+  test("edits scopes on existing keys immediately and restricts deletion to revoked keys", async () => {
+    const issued = await key(["transactions:read"]);
+    await eq(g("/products", issued.token), 403);
+    await eq(h(`/api-keys/${issued.id}`, "PATCH", { scopes: [] }), 400);
+    await eq(
+      h(`/api-keys/${issued.id}`, "PATCH", { scopes: ["transactions:read", "transactions:read"] }),
+      400,
+    );
+    await eq(h("/api-keys/missing", "PATCH", { scopes: ["products:read"] }), 404);
+
+    const updated = await jd(
+      h(`/api-keys/${issued.id}`, "PATCH", { scopes: ["transactions:read", "products:read"] }),
+    );
+    expect(updated.scopes).toEqual(["transactions:read", "products:read"]);
+    await eq(g("/products", issued.token), 200);
+    expect((await jd(h("/audit-events?limit=1")))[0]).toMatchObject({
+      operation: "api-keys.update",
+      resourceId: issued.id,
+    });
+
+    await eq(h(`/api-keys/${issued.id}/pause`, "POST"), 200);
+    const narrowed = await jd(h(`/api-keys/${issued.id}`, "PATCH", { scopes: ["products:read"] }));
+    expect(narrowed.scopes).toEqual(["products:read"]);
+    await eq(h(`/api-keys/${issued.id}/resume`, "POST"), 200);
+    await eq(g("/transactions", issued.token), 403);
+    await eq(g("/products", issued.token), 200);
+
+    ex("UPDATE api_keys SET expires_at = 0 WHERE id = ?", issued.id);
+    await eq(h(`/api-keys/${issued.id}`, "PATCH", { scopes: ["transactions:read"] }), 409);
+
+    const unrevokedDelete = await h(`/api-keys/${issued.id}`, "DELETE");
+    expect([unrevokedDelete.status, (await unrevokedDelete.json()).code]).toEqual([
+      409,
+      "key_not_revoked",
+    ]);
+
+    await eq(h(`/api-keys/${issued.id}/revoke`, "POST"), 200);
+    await eq(h(`/api-keys/${issued.id}`, "DELETE"), 200);
+    await eq(h(`/api-keys/${issued.id}`, "DELETE"), 404);
+    expect((await jd(h("/audit-events?limit=1")))[0]).toMatchObject({
+      operation: "api-keys.delete",
+      resourceId: issued.id,
+    });
   });
 });
 
@@ -1101,7 +1151,7 @@ describe("account management, bidirectional balances, reconcile & balance sheet"
       (await jd(h(`/audit-events?actorKind=apiKey&keyId=${k.id}&resource=products`))).length,
     ).toBeGreaterThan(0);
     await eq(h("/audit-events", "GET", undefined, k.token), 401);
-    await h(`/api-keys/${k.id}`, "DELETE");
+    await h(`/api-keys/${k.id}/revoke`, "POST");
     await eq(h(`/api-keys/${k.id}/pause`, "POST"), 409);
     const latestAudit = await jd(h("/audit-events?limit=1"));
     expect(latestAudit[0]).toMatchObject({ operation: "api-keys.revoke", resourceId: k.id });

@@ -15,6 +15,7 @@ import {
   KeyRound,
   Layers3,
   Pause,
+  Pencil,
   Play,
   PlugZap,
   Plus,
@@ -24,6 +25,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  XCircle,
   Zap,
 } from "@nocoo/basalt/icons";
 import { useEffect, useMemo, useState } from "react";
@@ -31,13 +33,26 @@ import { useLoaderData, useSearchParams } from "react-router";
 
 import { currentEnvironment } from "@/components/environment-runtime";
 import { KpiStrip } from "@/components/shared/kpi-strip";
-import { InputField, PageTitle, SectionCard, SelectField } from "@/components/shared/ui-primitives";
+import {
+  FormActions,
+  FormDialog,
+  InputField,
+  SectionCard,
+  SelectField,
+} from "@/components/shared/ui-primitives";
 import type { ApiKeyInfo, ApiResource, ApiScope, AuditEvent } from "@/domain/api-contract";
-import { buildKeyInput, getKeyStatus, KEY_PRESETS, toggleScope } from "@/domain/settings";
+import {
+  buildKeyInput,
+  buildKeyScopesUpdate,
+  getKeyStatus,
+  KEY_PRESETS,
+  toggleScope,
+} from "@/domain/settings";
 import { financeApi } from "@/lib/finance-api";
 import { formatLocalDateTime } from "@/lib/local-date";
 
 const AUDIT_PAGE_SIZE = 30;
+const VISIBLE_SCOPE_CHIPS = 6;
 
 export async function apiKeysLoader() {
   const [keysRes, auditRes] = await Promise.all([
@@ -102,6 +117,140 @@ const ACTIONS = [
   ["delete", "删除", "text-basalt-danger"],
 ] as const;
 
+const sameScopes = (a: readonly ApiScope[], b: readonly ApiScope[]) =>
+  a.length === b.length && a.every((s) => b.includes(s));
+
+function ScopeMatrixEditor({
+  idPrefix,
+  scopes,
+  onChange,
+  disabled,
+}: {
+  idPrefix: string;
+  scopes: ApiScope[];
+  onChange: (next: ApiScope[]) => void;
+  disabled?: boolean;
+}) {
+  const destructive = scopes.some((s) => s.endsWith(":delete") || s === "data:replace");
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-basalt-sm text-basalt-muted-foreground">角色预设</span>
+        {PRESETS.map(([preset, title, Icon]) => (
+          <Button
+            key={preset}
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={disabled}
+            onClick={() => onChange([...KEY_PRESETS[preset]])}
+          >
+            <Icon className="text-basalt-muted-foreground" />
+            {title}
+          </Button>
+        ))}
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={disabled}
+          onClick={() => onChange([])}
+        >
+          清空选择
+        </Button>
+      </div>
+
+      <fieldset disabled={disabled} className="space-y-3">
+        <legend className="mb-2 inline-flex items-center gap-2 text-basalt-sm font-medium">
+          <ShieldCheck className="size-basalt-icon text-basalt-muted-foreground" />
+          明确授权（{scopes.length} 项）
+        </legend>
+        <div className="grid gap-basalt-layout xl:grid-cols-2">
+          {RESOURCE_GROUPS.map(([groupTitle, items]) => (
+            <LayerCard.Well
+              key={groupTitle}
+              outlined
+              role="group"
+              aria-label={groupTitle}
+              className="space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2 pb-1">
+                <span className="text-basalt-sm font-semibold text-basalt-foreground">
+                  {groupTitle}
+                </span>
+                <Badge variant="outline">{items.length} 类资源</Badge>
+              </div>
+              <div className="divide-y divide-basalt-border/60">
+                {items.map(([res, resLabel]) => (
+                  <div
+                    key={res}
+                    className="flex flex-wrap items-center justify-between gap-2 py-1 text-basalt-sm"
+                  >
+                    <span>{resLabel}</span>
+                    <div className="flex gap-3">
+                      {ACTIONS.map(([act, title, color]) => {
+                        const s: ApiScope = `${res}:${act}`;
+                        const inputId = `${idPrefix}-${s}`;
+                        return (
+                          <Label
+                            key={s}
+                            htmlFor={inputId}
+                            className={`flex min-h-9 cursor-pointer items-center gap-2 font-normal ${color}`}
+                          >
+                            <Checkbox
+                              id={inputId}
+                              checked={scopes.includes(s)}
+                              onCheckedChange={() => onChange(toggleScope(scopes, s))}
+                              aria-label={`${resLabel}：${title}`}
+                            />
+                            {title}
+                          </Label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </LayerCard.Well>
+          ))}
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {EXTRA_SCOPES.map(([s, title, Icon, isDangerous]) => {
+            const inputId = `${idPrefix}-${s}`;
+            return (
+              <LayerCard.Well key={s} outlined>
+                <Label
+                  htmlFor={inputId}
+                  className="flex cursor-pointer items-center gap-2 text-basalt-sm font-normal"
+                >
+                  <Checkbox
+                    id={inputId}
+                    checked={scopes.includes(s)}
+                    onCheckedChange={() => onChange(toggleScope(scopes, s))}
+                  />
+                  <Icon
+                    className={`size-basalt-icon shrink-0 ${isDangerous ? "text-basalt-danger" : "text-basalt-muted-foreground"}`}
+                  />
+                  <span>{title}</span>
+                </Label>
+              </LayerCard.Well>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      {destructive && (
+        <Banner
+          tone="danger"
+          icon={<ShieldAlert />}
+          description="已选择破坏性权限。删除和账本替换不可撤回，请仅向可信工具授予。"
+        />
+      )}
+    </div>
+  );
+}
+
 export default function ApiKeysPage() {
   const {
     keys: initKeys,
@@ -124,7 +273,13 @@ export default function ApiKeysPage() {
   const [secret, setSecret] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  const [editing, setEditing] = useState<ApiKeyInfo | null>(null);
+  const [editScopes, setEditScopes] = useState<ApiScope[]>([]);
+  const [editError, setEditError] = useState("");
   const [revoke, setRevoke] = useState<ApiKeyInfo | null>(null);
+  const [deleting, setDeleting] = useState<ApiKeyInfo | null>(null);
+  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
   const [filter, setFilter] = useState({ actor: "all", keyId: "all" });
 
   useEffect(() => setKeys(initKeys), [initKeys]);
@@ -154,6 +309,14 @@ export default function ApiKeysPage() {
     else next.set("tab", nextTab);
     setSearchParams(next, { replace: true, preventScrollReset: true });
   };
+
+  const toggleExpanded = (id: string) =>
+    setExpandedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   const refreshAudit = async (next = filter) => {
     try {
@@ -211,6 +374,30 @@ export default function ApiKeysPage() {
     }
   }
 
+  async function onSaveScopes(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    setEditError("");
+    let payload: ReturnType<typeof buildKeyScopesUpdate>;
+    try {
+      payload = buildKeyScopesUpdate(editScopes);
+    } catch {
+      return setEditError("请至少保留一项权限。");
+    }
+    setBusy(true);
+    try {
+      const { data } = await financeApi.updateKeyScopes(editing.id, payload);
+      setKeys((cur) => cur.map((k) => (k.id === editing.id ? data : k)));
+      toast.success(`已更新 ${editing.label} 的权限`);
+      setEditing(null);
+      void refreshAudit();
+    } catch (c) {
+      setEditError(c instanceof Error ? c.message : "更新权限失败，请重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function togglePause(k: ApiKeyInfo, pause: boolean) {
     setBusy(true);
     try {
@@ -230,14 +417,34 @@ export default function ApiKeysPage() {
     setError("");
     setBusy(true);
     try {
-      await financeApi.revokeKey(revoke.id);
+      const { data } = await financeApi.revokeKey(revoke.id);
       setKeys((cur) =>
-        cur.map((k) => (k.id === revoke.id ? { ...k, revokedAt: new Date().toISOString() } : k)),
+        cur.map((k) => (k.id === revoke.id ? { ...k, revokedAt: data.revokedAt } : k)),
       );
+      toast.success(`已撤销 ${revoke.label}`);
       setRevoke(null);
       void refreshAudit();
     } catch (c) {
       setError(c instanceof Error ? c.message : "撤销失败，请重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmDelete() {
+    if (!deleting) return;
+    setError("");
+    setBusy(true);
+    try {
+      await financeApi.deleteKey(deleting.id);
+      setKeys((cur) => cur.filter((k) => k.id !== deleting.id));
+      const nextFilter = filter.keyId === deleting.id ? { ...filter, keyId: "all" } : filter;
+      if (nextFilter !== filter) setFilter(nextFilter);
+      toast.success(`已删除 ${deleting.label}`);
+      setDeleting(null);
+      void refreshAudit(nextFilter);
+    } catch (c) {
+      setError(c instanceof Error ? c.message : "删除失败，请重试。");
     } finally {
       setBusy(false);
     }
@@ -251,33 +458,30 @@ export default function ApiKeysPage() {
 
   const env = currentEnvironment();
   const locked = busy || !!secret;
-  const destructive = scopes.some((s) => s.endsWith(":delete") || s === "data:replace");
+  const editDirty = editing !== null && !sameScopes(editScopes, editing.scopes);
 
   return (
-    <div className="space-y-basalt-layout">
+    <div className="space-y-basalt-layout md:space-y-basalt-layout-lg">
       <PageHeader
-        title={<PageTitle icon={KeyRound}>API 密钥</PageTitle>}
-        description="仅当前用户通过 Access 控制。外部工具可按显式权限访问 /api/v1，并随时一键暂停、恢复或撤销。"
+        title="API 密钥"
+        description="仅当前用户通过 Access 控制。外部工具可按显式权限访问 /api/v1，随时调整权限、暂停或撤销。"
         actions={
           activeTab !== "create" && (
             <Button type="button" size="sm" onClick={() => setTab("create")}>
-              <Plus className="mr-1.5 size-4" />
+              <Plus />
               签发新密钥
             </Button>
           )
         }
       />
 
-      {error && !revoke && <Banner tone="danger" role="alert" description={error} />}
+      {error && !revoke && !deleting && <Banner tone="danger" role="alert" description={error} />}
 
       {secret && (
         <SectionCard
-          title={
-            <span className="flex items-center gap-2 text-basalt-warning">
-              <ShieldAlert className="size-4" />
-              请立即保存密钥：只显示一次
-            </span>
-          }
+          icon={ShieldAlert}
+          iconClassName="text-basalt-warning"
+          title="请立即保存密钥：只显示一次"
           description="关闭或离开页面后无法再次查看。请勿将密钥放入网址、日志或共享报告。"
           bodyClassName="space-y-3"
         >
@@ -334,7 +538,7 @@ export default function ApiKeysPage() {
               {
                 title: "已撤销 / 过期",
                 value: `${keyCounts.inactive} 个`,
-                subtitle: "历史失效凭证留档",
+                subtitle: "已撤销密钥可随时清理删除",
                 icon: Fingerprint,
                 variant: "neutral",
               },
@@ -343,8 +547,8 @@ export default function ApiKeysPage() {
 
           <SectionCard
             icon={Fingerprint}
-            title={`已签发密钥与实时开关（${keys.length}）`}
-            description="随时暂停单个密钥拦截所有外部调用，或在确认风险后永久撤销。"
+            title={`已签发密钥（${keys.length}）`}
+            description="有效或暂停中的密钥可随时调整权限；撤销后即可彻底删除，历史审计记录保持留痕。"
             {...(keys.length === 0
               ? {
                   empty: {
@@ -355,46 +559,68 @@ export default function ApiKeysPage() {
               : {})}
           >
             {keys.length > 0 && (
-              <ul className="space-y-3">
+              <ul className="divide-y divide-basalt-border">
                 {keys.map((key) => {
                   const st = getKeyStatus(key);
                   const [stLabel, tone] = STATUS_META[st];
+                  const isExpanded = expandedKeys.has(key.id);
+                  const visibleScopes = isExpanded
+                    ? key.scopes
+                    : key.scopes.slice(0, VISIBLE_SCOPE_CHIPS);
+                  const hiddenCount = key.scopes.length - visibleScopes.length;
+
                   return (
-                    <li
-                      key={key.id}
-                      className="space-y-2 rounded-basalt-lg border border-basalt-border p-3 transition-colors hover:bg-basalt-secondary/40"
-                    >
+                    <li key={key.id} className="space-y-2 py-4 first:pt-0 last:pb-0">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <KeyRound className="size-4 text-basalt-muted-foreground" />
-                          <span className="font-medium">{key.label}</span>
+                          <KeyRound className="size-basalt-icon shrink-0 text-basalt-muted-foreground" />
+                          <span className="font-medium text-basalt-foreground">{key.label}</span>
                           <Badge dot tone={tone} className="whitespace-nowrap">
                             {stLabel}
                           </Badge>
-                          <code className="text-basalt-xs text-basalt-muted-foreground">
+                          <code className="font-mono text-basalt-xs text-basalt-muted-foreground">
                             {key.prefix}
                           </code>
+                          <Badge variant="outline" className="tabular-nums">
+                            {key.scopes.length} 项权限
+                          </Badge>
                         </div>
-                        {(st === "active" || st === "paused") && (
-                          <div className="flex items-center gap-2">
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {(st === "active" || st === "paused") && (
+                            <>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={busy}
+                                aria-label={`编辑权限 ${key.label}`}
+                                onClick={() => {
+                                  setEditError("");
+                                  setEditing(key);
+                                  setEditScopes([...key.scopes]);
+                                }}
+                              >
+                                <Pencil />
+                                编辑权限
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={busy}
+                                aria-label={`${st === "active" ? "暂停" : "恢复"} ${key.label}`}
+                                onClick={() => void togglePause(key, st === "active")}
+                              >
+                                {st === "active" ? <Pause /> : <Play />}
+                                {st === "active" ? "暂停" : "恢复"}
+                              </Button>
+                            </>
+                          )}
+                          {st !== "revoked" ? (
                             <Button
                               type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={busy}
-                              aria-label={`${st === "active" ? "暂停" : "恢复"} ${key.label}`}
-                              onClick={() => void togglePause(key, st === "active")}
-                            >
-                              {st === "active" ? (
-                                <Pause className="size-3.5" />
-                              ) : (
-                                <Play className="size-3.5" />
-                              )}
-                              {st === "active" ? "暂停" : "恢复"}
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
+                              variant="ghost"
                               size="sm"
                               disabled={busy}
                               aria-label={`撤销 ${key.label}`}
@@ -404,12 +630,29 @@ export default function ApiKeysPage() {
                               }}
                               className="text-basalt-danger hover:text-basalt-danger"
                             >
-                              <Trash2 className="size-3.5" />
+                              <XCircle />
                               撤销
                             </Button>
-                          </div>
-                        )}
+                          ) : (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={busy}
+                              aria-label={`删除 ${key.label}`}
+                              onClick={() => {
+                                setError("");
+                                setDeleting(key);
+                              }}
+                              className="text-basalt-danger hover:text-basalt-danger"
+                            >
+                              <Trash2 />
+                              删除
+                            </Button>
+                          )}
+                        </div>
                       </div>
+
                       <p className="text-basalt-xs text-basalt-muted-foreground tabular-nums">
                         签发 {formatLocalDateTime(key.createdAt)} · 到期{" "}
                         {key.expiresAt.slice(0, 10)} · 最近使用{" "}
@@ -417,9 +660,43 @@ export default function ApiKeysPage() {
                         {key.pausedAt && ` · 暂停 ${formatLocalDateTime(key.pausedAt)}`}
                         {key.revokedAt && ` · 撤销 ${formatLocalDateTime(key.revokedAt)}`}
                       </p>
-                      <p className="break-words text-basalt-xs text-basalt-muted-foreground">
-                        {key.scopes.join(", ")}
-                      </p>
+
+                      <div className="flex flex-wrap items-center gap-1">
+                        {visibleScopes.map((scope) => (
+                          <Badge
+                            key={scope}
+                            variant="soft"
+                            tone={
+                              scope.endsWith(":delete") || scope === "data:replace"
+                                ? "danger"
+                                : "neutral"
+                            }
+                            className="font-mono"
+                          >
+                            {scope}
+                          </Badge>
+                        ))}
+                        {hiddenCount > 0 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => toggleExpanded(key.id)}
+                          >
+                            +{hiddenCount} 项
+                          </Button>
+                        )}
+                        {isExpanded && key.scopes.length > VISIBLE_SCOPE_CHIPS && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => toggleExpanded(key.id)}
+                          >
+                            收起
+                          </Button>
+                        )}
+                      </div>
                     </li>
                   );
                 })}
@@ -435,7 +712,7 @@ export default function ApiKeysPage() {
             description="仅授予当前任务所需的最小权限，明文 Token 仅在创建后展示一次。"
           >
             <form onSubmit={onCreate} className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-basalt-layout sm:grid-cols-2">
                 <InputField
                   id="key-label"
                   label="密钥名称"
@@ -460,113 +737,15 @@ export default function ApiKeysPage() {
                 />
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-basalt-sm text-basalt-muted-foreground">角色预设</span>
-                {PRESETS.map(([preset, title, Icon]) => (
-                  <Button
-                    key={preset}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={locked}
-                    onClick={() => setScopes([...KEY_PRESETS[preset]])}
-                  >
-                    <Icon className="size-3.5 text-basalt-muted-foreground" />
-                    {title}
-                  </Button>
-                ))}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={locked}
-                  onClick={() => setScopes([])}
-                >
-                  清空选择
-                </Button>
-              </div>
-
-              <fieldset disabled={locked} className="space-y-3">
-                <legend className="mb-2 inline-flex items-center gap-2 text-basalt-sm font-medium">
-                  <ShieldCheck className="size-4 text-basalt-muted-foreground" />
-                  明确授权（{scopes.length} 项）
-                </legend>
-                <div className="grid gap-4 xl:grid-cols-2">
-                  {RESOURCE_GROUPS.map(([groupTitle, items]) => (
-                    <LayerCard key={groupTitle} role="group" aria-label={groupTitle}>
-                      <LayerCard.Header>
-                        <span className="font-medium">{groupTitle}</span>
-                        <Badge variant="outline">{items.length} 类资源</Badge>
-                      </LayerCard.Header>
-                      <LayerCard.Body>
-                        <div className="divide-y divide-basalt-border/60">
-                          {items.map(([res, resLabel]) => (
-                            <div
-                              key={res}
-                              className="flex flex-wrap items-center justify-between gap-2 py-1 text-basalt-sm"
-                            >
-                              <span>{resLabel}</span>
-                              <div className="flex gap-3">
-                                {ACTIONS.map(([act, title, color]) => {
-                                  const s: ApiScope = `${res}:${act}`;
-                                  return (
-                                    <Label
-                                      key={s}
-                                      htmlFor={`key-scope-${s}`}
-                                      className={`flex min-h-9 cursor-pointer items-center gap-2 font-normal ${color}`}
-                                    >
-                                      <Checkbox
-                                        id={`key-scope-${s}`}
-                                        checked={scopes.includes(s)}
-                                        onCheckedChange={() =>
-                                          setScopes((cur) => toggleScope(cur, s))
-                                        }
-                                        aria-label={`${resLabel}：${title}`}
-                                      />
-                                      {title}
-                                    </Label>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </LayerCard.Body>
-                    </LayerCard>
-                  ))}
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                  {EXTRA_SCOPES.map(([s, title, Icon, isDangerous]) => (
-                    <LayerCard.Well key={s}>
-                      <Label
-                        htmlFor={`key-scope-${s}`}
-                        className="flex cursor-pointer items-center gap-2 text-basalt-sm font-normal"
-                      >
-                        <Checkbox
-                          id={`key-scope-${s}`}
-                          checked={scopes.includes(s)}
-                          onCheckedChange={() => setScopes((cur) => toggleScope(cur, s))}
-                        />
-                        <Icon
-                          className={`size-4 shrink-0 ${isDangerous ? "text-basalt-danger" : "text-basalt-muted-foreground"}`}
-                        />
-                        <span>{title}</span>
-                      </Label>
-                    </LayerCard.Well>
-                  ))}
-                </div>
-              </fieldset>
-
-              {destructive && (
-                <Banner
-                  tone="danger"
-                  icon={<ShieldAlert className="size-4" />}
-                  description="已选择破坏性权限。删除和账本替换不可撤回，请仅向可信工具授予。"
-                />
-              )}
+              <ScopeMatrixEditor
+                idPrefix="key-scope"
+                scopes={scopes}
+                onChange={setScopes}
+                disabled={locked}
+              />
 
               <Button type="submit" loading={busy} disabled={locked}>
-                <Plus className="size-4" />
+                <Plus />
                 创建密钥
               </Button>
             </form>
@@ -591,7 +770,7 @@ export default function ApiKeysPage() {
               <code>Idempotency-Key</code>，更新/删除附带 <code>If-Match</code>）。
             </p>
             {env && (
-              <LayerCard.Well className="space-y-2 text-basalt-xs">
+              <LayerCard.Well outlined className="space-y-2 text-basalt-xs">
                 <p>当前为本地 {env.mode} 环境，命令行需附带当前实例请求头：</p>
                 <ClipboardText
                   text={`x-noheir-instance: ${env.id}`}
@@ -613,7 +792,7 @@ export default function ApiKeysPage() {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2"
                 >
-                  <Icon className="size-4" />
+                  <Icon className="size-basalt-icon" />
                   {text}
                 </BasaltLink>
               ))}
@@ -648,7 +827,7 @@ export default function ApiKeysPage() {
                   />
                 )}
                 <Button type="button" variant="ghost" size="sm" onClick={() => void refreshAudit()}>
-                  <RefreshCw className="size-3.5" />
+                  <RefreshCw />
                   刷新
                 </Button>
               </div>
@@ -657,7 +836,7 @@ export default function ApiKeysPage() {
               ? {
                   empty: {
                     title: "暂无审计记录",
-                    description: "密钥签发、暂停、撤销及所有数据变更都会自动记录于此。",
+                    description: "密钥签发、权限变更、暂停、撤销、删除及所有数据变更都会记录于此。",
                   },
                 }
               : {})}
@@ -668,7 +847,7 @@ export default function ApiKeysPage() {
                   {audit.map((ev: AuditEvent) => (
                     <li
                       key={ev.id}
-                      className="flex flex-wrap items-center justify-between gap-2 py-3 text-basalt-sm"
+                      className="flex flex-wrap items-center justify-between gap-2 py-3 text-basalt-sm first:pt-0 last:pb-0"
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge
@@ -713,13 +892,51 @@ export default function ApiKeysPage() {
         </TabsContent>
       </Tabs>
 
+      <FormDialog
+        open={editing !== null}
+        onOpenChange={(open) => {
+          if (!open && !busy) {
+            setEditing(null);
+            setEditError("");
+          }
+        }}
+        title={editing ? `编辑权限：${editing.label}` : "编辑权限"}
+        description={
+          editing
+            ? `前缀 ${editing.prefix} · 保存后即时生效，后续 /api/v1 请求将按新权限校验。`
+            : undefined
+        }
+        className="sm:w-full sm:max-w-4xl"
+      >
+        {editing && (
+          <form onSubmit={onSaveScopes} className="space-y-4">
+            {editError && <Banner tone="danger" role="alert" description={editError} />}
+            <ScopeMatrixEditor
+              idPrefix="edit-scope"
+              scopes={editScopes}
+              onChange={setEditScopes}
+              disabled={busy}
+            />
+            <FormActions
+              onCancel={() => {
+                setEditing(null);
+                setEditError("");
+              }}
+              pending={busy}
+              disabled={!editDirty || editScopes.length === 0}
+              submitLabel="保存权限"
+            />
+          </form>
+        )}
+      </FormDialog>
+
       <ConfirmDialog
-        open={!!revoke}
-        onOpenChange={(open) => !open && setRevoke(null)}
+        open={revoke !== null}
+        onOpenChange={(open) => !open && !busy && setRevoke(null)}
         title="撤销密钥？"
         description={
           <>
-            {revoke?.label} 将立即失效，已有外部请求不会被撤回。
+            {revoke?.label} 将立即失效且不可恢复；撤销后可将其从列表中删除。
             {error && (
               <span role="alert" className="block text-basalt-danger">
                 {error}
@@ -732,6 +949,27 @@ export default function ApiKeysPage() {
         variant="destructive"
         loading={busy}
         onConfirm={confirmRevoke}
+      />
+
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => !open && !busy && setDeleting(null)}
+        title="删除已撤销密钥？"
+        description={
+          <>
+            确定永久删除「{deleting?.label}」吗？该操作不可撤销；历史审计记录仍会保留。
+            {error && (
+              <span role="alert" className="block text-basalt-danger">
+                {error}
+              </span>
+            )}
+          </>
+        }
+        confirmLabel="确认删除"
+        cancelLabel="取消"
+        variant="destructive"
+        loading={busy}
+        onConfirm={confirmDelete}
       />
     </div>
   );

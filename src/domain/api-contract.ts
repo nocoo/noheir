@@ -25,16 +25,21 @@ export const API_SCOPES = [
 ] as const;
 export type ApiScope = (typeof API_SCOPES)[number];
 export const apiScopeSchema = z.enum(API_SCOPES);
+export const apiKeyScopesSchema = z
+  .array(apiScopeSchema)
+  .min(1)
+  .max(API_SCOPES.length)
+  .refine((values) => new Set(values).size === values.length, "Duplicate scopes");
 export const apiKeyCreateSchema = z.strictObject({
   label: z.string().trim().min(1).max(100),
-  scopes: z
-    .array(apiScopeSchema)
-    .min(1)
-    .max(API_SCOPES.length)
-    .refine((values) => new Set(values).size === values.length, "Duplicate scopes"),
+  scopes: apiKeyScopesSchema,
   expiresInDays: z.number().int().min(1).max(365).default(90),
 });
 export type ApiKeyCreate = z.input<typeof apiKeyCreateSchema>;
+export const apiKeyUpdateSchema = z.strictObject({
+  scopes: apiKeyScopesSchema,
+});
+export type ApiKeyUpdate = z.input<typeof apiKeyUpdateSchema>;
 export interface ApiKeyInfo {
   id: string;
   label: string;

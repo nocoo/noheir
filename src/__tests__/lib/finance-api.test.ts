@@ -16,22 +16,26 @@ describe("human finance API transport", () => {
     const client = new FinanceApiClient();
     await client.listKeys();
     await client.createKey({ label: "Reports", scopes: ["analyses:write"], expiresInDays: 90 });
+    await client.updateKeyScopes("key /1", { scopes: ["analyses:read", "analyses:write"] });
     await client.pauseKey("key /1");
     await client.resumeKey("key /1");
     await client.revokeKey("key /1");
+    await client.deleteKey("key /1");
     await client.listAuditEvents({
       limit: 20,
       actorKind: "apiKey",
       keyId: "k1",
       resource: "units",
     });
-    expect(fetch.mock.calls.map(([p]) => p)).toEqual([
-      "/api/api-keys",
-      "/api/api-keys",
-      "/api/api-keys/key%20%2F1/pause",
-      "/api/api-keys/key%20%2F1/resume",
-      "/api/api-keys/key%20%2F1",
-      "/api/audit-events?limit=20&keyId=k1&resource=units&actorKind=apiKey",
+    expect(fetch.mock.calls.map(([p, init]) => [p, init.method])).toEqual([
+      ["/api/api-keys", "GET"],
+      ["/api/api-keys", "POST"],
+      ["/api/api-keys/key%20%2F1", "PATCH"],
+      ["/api/api-keys/key%20%2F1/pause", "POST"],
+      ["/api/api-keys/key%20%2F1/resume", "POST"],
+      ["/api/api-keys/key%20%2F1/revoke", "POST"],
+      ["/api/api-keys/key%20%2F1", "DELETE"],
+      ["/api/audit-events?limit=20&keyId=k1&resource=units&actorKind=apiKey", "GET"],
     ]);
     expect(fetch.mock.calls[0]?.[1]).toMatchObject({ method: "GET", cache: "no-store" });
     expect(new Headers(fetch.mock.calls[1]?.[1].headers).has("authorization")).toBe(false);
@@ -39,6 +43,9 @@ describe("human finance API transport", () => {
       label: "Reports",
       scopes: ["analyses:write"],
       expiresInDays: 90,
+    });
+    expect(JSON.parse(fetch.mock.calls[2]?.[1].body)).toEqual({
+      scopes: ["analyses:read", "analyses:write"],
     });
   });
 

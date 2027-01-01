@@ -8,6 +8,7 @@ import type {
   ApiEnvelope,
   ApiKeyCreate,
   ApiKeyInfo,
+  ApiKeyUpdate,
   ApiMutation,
   AuditEvent,
   BalanceAnchorInput,
@@ -88,6 +89,8 @@ export class FinanceApiClient {
   listKeys = () => this.request<ApiKeyInfo[]>("GET", "/api/api-keys");
   createKey = (input: ApiKeyCreate) =>
     this.request<ApiKeyInfo & { token: string }>("POST", "/api/api-keys", input);
+  updateKeyScopes = (id: string, input: ApiKeyUpdate) =>
+    this.request<ApiKeyInfo>("PATCH", `/api/api-keys/${encodeURIComponent(id)}`, input);
   pauseKey = (id: string) =>
     this.request<{ id: string; paused: boolean; pausedAt: string | null }>(
       "POST",
@@ -101,7 +104,16 @@ export class FinanceApiClient {
       {},
     );
   revokeKey = (id: string) =>
-    this.request<ApiMutation>("DELETE", `/api/api-keys/${encodeURIComponent(id)}`);
+    this.request<{ id: string; revoked: boolean; revokedAt: string }>(
+      "POST",
+      `/api/api-keys/${encodeURIComponent(id)}/revoke`,
+      {},
+    );
+  deleteKey = (id: string) =>
+    this.request<{ id: string; deleted: boolean }>(
+      "DELETE",
+      `/api/api-keys/${encodeURIComponent(id)}`,
+    );
   listAuditEvents = (
     opts: {
       limit?: number;

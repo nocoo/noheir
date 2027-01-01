@@ -4,6 +4,7 @@ import { API_SCOPES, type ApiKeyInfo } from "@/domain/api-contract";
 import {
   buildAccountTypesUpdate,
   buildKeyInput,
+  buildKeyScopesUpdate,
   clampMaxReturnRate,
   clampMinReturnRate,
   clampSavingsRate,
@@ -86,6 +87,10 @@ describe("settings domain", () => {
       expect(() => buildKeyInput("R", ["analyses:read"], d)).toThrow();
     expect(() => buildKeyInput("", ["analyses:read"], "90")).toThrow();
     expect(() => buildKeyInput("R", [], "90")).toThrow();
+    expect(buildKeyScopesUpdate(["analyses:read", "transactions:read"])).toEqual({
+      scopes: ["analyses:read", "transactions:read"],
+    });
+    expect(() => buildKeyScopesUpdate([])).toThrow();
     expect([
       toggleScope(["analyses:read"], "analyses:write"),
       toggleScope(["analyses:read"], "analyses:read"),

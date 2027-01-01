@@ -51,7 +51,7 @@ Local development may additionally require the `x-noheir-instance` header shown 
 | Access JWT | Never substitutes for a Bearer key on `/api/v1`; invalid Bearer never falls back to human identity |
 | Storage | Only SHA-256 digest, label, prefix, scopes, timestamps; plaintext shown once at creation |
 
-### Creating and revoking keys (human-only)
+### Managing keys (human-only)
 
 Use the **API Keys** page (`/api-keys`) while logged in through Cloudflare Access.
 
@@ -59,9 +59,11 @@ Use the **API Keys** page (`/api-keys`) while logged in through Cloudflare Acces
 | --- | --- | --- |
 | `/api/api-keys` | `GET` | List keys (metadata only, no secrets) |
 | `/api/api-keys` | `POST` | Create key; response includes one-time `token` |
+| `/api/api-keys/{id}` | `PATCH` | Update scopes on an active or paused key (takes effect immediately; rejected with `409 key_revoked` / `409 key_expired`) |
 | `/api/api-keys/{id}/pause` | `POST` | Temporarily suspend key (`pausedAt` set; Bearer calls get `403 key_paused`) |
 | `/api/api-keys/{id}/resume` | `POST` | Re-enable a paused key (`pausedAt` cleared; rejected with `409 key_revoked` if revoked) |
-| `/api/api-keys/{id}` | `DELETE` | Revoke key permanently (`revokedAt` set; digest unusable) |
+| `/api/api-keys/{id}/revoke` | `POST` | Revoke key permanently (`revokedAt` set; digest unusable) |
+| `/api/api-keys/{id}` | `DELETE` | Permanently delete a revoked key (rejected with `409 key_not_revoked` if not yet revoked; audit history is retained) |
 | `/api/audit-events` | `GET` | Human-accessible paginated API & mutation audit log (supports `keyId`, `resource`, `actorKind`, `limit`, `cursor`) |
 
 Create body (`apiKeyCreateSchema`):
@@ -72,7 +74,13 @@ Create body (`apiKeyCreateSchema`):
 | `scopes` | string[] | yes | 1–`API_SCOPES.length` unique entries from scope catalog |
 | `expiresInDays` | integer | no (default 90) | 1–365 |
 
-Keys are immutable after creation (scopes and expiry fixed). Rotation = issue a new key and revoke the old one. Revocation is enforced on every request (no positive auth cache).
+Update body (`apiKeyUpdateSchema`):
+
+| Field | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `scopes` | string[] | yes | 1–`API_SCOPES.length` unique entries from scope catalog |
+
+Scopes of active or paused keys can be edited in place and are enforced on every subsequent request (no positive auth cache). Expiry is fixed at creation—rotation means issuing a new key and revoking the old one. Revoked keys may be permanently deleted from the key list while preserving historical `api_audit` entries.
 
 ### Scope catalog
 

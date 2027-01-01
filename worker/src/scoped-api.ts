@@ -8,6 +8,7 @@ import {
   API_SCOPES,
   apiCurrencySchema,
   apiKeyCreateSchema,
+  apiKeyUpdateSchema,
   type ApiResource,
   type ApiScope,
   balanceAnchorSchema,
@@ -1194,13 +1195,25 @@ export function createHumanApi() {
     const [id, owner] = [c.req.param("id") as string, principal(c).owner];
     const row = await q1(
       c,
-      "SELECT id,paused_at,revoked_at FROM api_keys WHERE owner_id=? AND id=?",
+      "SELECT * FROM api_keys WHERE owner_id=? AND id=?",
       owner,
       id,
     ).first<Row>();
     if (!row) throw new ApiError(404, "not_found");
     return { id, owner, row };
   };
+  app.patch("/api-keys/:id", async (c) => {
+    const data = parseOr400(apiKeyUpdateSchema, await json(c), "invalid_key_input");
+    const { id, owner, row } = await ownKey(c);
+    if (row.revoked_at != null) throw new ApiError(409, "key_revoked");
+    if (Number(row.expires_at) <= Date.now()) throw new ApiError(409, "key_expired");
+    const serialized = JSON.stringify(data.scopes);
+    await db(c).batch([
+      q1(c, "UPDATE api_keys SET scopes=? WHERE owner_id=? AND id=?", serialized, owner, id),
+      auditKey(c, id, "api-keys.update"),
+    ]);
+    return result(c, keyInfo({ ...row, scopes: serialized }));
+  });
   for (const action of ["pause", "resume"] as const)
     app.post(`/api-keys/:id/${action}`, async (c) => {
       if (c.req.raw.body) await c.req.arrayBuffer();
@@ -1217,19 +1230,32 @@ export function createHumanApi() {
         pausedAt: ts === null ? null : new Date(ts).toISOString(),
       });
     });
-  app.delete("/api-keys/:id", async (c) => {
-    const { id, owner } = await ownKey(c);
+  app.post("/api-keys/:id/revoke", async (c) => {
+    if (c.req.raw.body) await c.req.arrayBuffer();
+    const { id, owner, row } = await ownKey(c);
+    const ts = Number(row.revoked_at ?? Date.now());
     await db(c).batch([
       q1(
         c,
         "UPDATE api_keys SET revoked_at=coalesce(revoked_at,?) WHERE owner_id=? AND id=?",
-        Date.now(),
+        ts,
         owner,
         id,
       ),
       auditKey(c, id, "api-keys.revoke"),
     ]);
-    return result(c, { id, revoked: true });
+    return result(c, { id, revoked: true, revokedAt: new Date(ts).toISOString() });
+  });
+  app.delete("/api-keys/:id", async (c) => {
+    const { id, owner, row } = await ownKey(c);
+    if (row.revoked_at == null) throw new ApiError(409, "key_not_revoked");
+    await db(c).batch([
+      q1(c, "DELETE FROM api_keys WHERE owner_id=? AND id=? AND revoked_at IS NOT NULL", owner, id),
+      q1(c, "DELETE FROM api_idempotency WHERE owner_id=? AND key_id=?", owner, id),
+      q1(c, "DELETE FROM api_rate_limits WHERE subject=?", `key:${id}`),
+      auditKey(c, id, "api-keys.delete"),
+    ]);
+    return result(c, { id, deleted: true });
   });
   app.get("/audit-events", auditEventsHandler);
   for (const resource of ["account-classifications", "balance-anchors"] as const)
