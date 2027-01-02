@@ -12,7 +12,7 @@ import {
   Trash2,
   Zap,
 } from "@nocoo/basalt/icons";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useLoaderData, useRevalidator, useSearchParams } from "react-router";
 
 import { deleteUnit } from "@/app/actions";
@@ -95,9 +95,15 @@ export default function CapitalUnitsPage() {
   };
 
   const [detailUnit, setDetailUnit] = useState<EnrichedUnitRow | null>(null);
+  const detailTriggerRef = useRef<HTMLElement | null>(null);
   const [editorUnit, setEditorUnit] = useState<SerializedUnit | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SerializedUnit | null>(null);
+
+  const openDetail = (unit: EnrichedUnitRow, trigger: HTMLElement | null) => {
+    detailTriggerRef.current = trigger;
+    setDetailUnit(unit);
+  };
 
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const enriched = useMemo(() => enrichUnitsWithDecisions(units, products), [units, products]);
@@ -235,7 +241,7 @@ export default function CapitalUnitsPage() {
         accessor: (u) => (
           <button
             type="button"
-            onClick={() => setDetailUnit(u)}
+            onClick={(e) => openDetail(u, e.currentTarget)}
             className="basalt-focus rounded-basalt-xs text-left focus-visible:underline"
           >
             <UnitCodeBadge unitCode={u.unitCode} />
@@ -609,7 +615,7 @@ export default function CapitalUnitsPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 xs:grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-8">
+                <div className="grid min-w-0 grid-cols-2 gap-2 xs:grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-8">
                   {groupUnits.map((unit) => {
                     const strategyToken = getStrategyToken(unit.strategy);
                     const availToken = getAvailabilityToken(unit.daysUntilAvailable, unit.status);
@@ -643,7 +649,7 @@ export default function CapitalUnitsPage() {
                               backgroundColor: withAlpha(availToken, 0.1),
                               borderColor: withAlpha(availToken, 0.24),
                             }}
-                            onClick={() => setDetailUnit(unit)}
+                            onClick={(e) => openDetail(unit, e.currentTarget)}
                           >
                             {isFlagged && (
                               <div
@@ -718,6 +724,7 @@ export default function CapitalUnitsPage() {
         onOpenChange={(open) => {
           if (!open) setDetailUnit(null);
         }}
+        returnFocusRef={detailTriggerRef}
         onEdit={(u) => openEditor(u)}
         onDelete={(u) => setDeleteTarget(u)}
         onMutated={() => revalidator.revalidate()}

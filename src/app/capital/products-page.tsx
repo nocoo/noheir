@@ -675,7 +675,7 @@ function ProductForm({
         onChange={(v) => set("name", v)}
         required
       />
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
         <InputField id="code" label="代码" value={form.code} onChange={(v) => set("code", v)} />
         {(
           [
@@ -711,8 +711,8 @@ function ProductForm({
         />
       </div>
       {Number(form.lockDays) > 0 && (
-        <LayerCard.Well className="grid grid-cols-2 gap-4">
-          <div className="col-span-2 text-basalt-xs text-basalt-muted-foreground">
+        <LayerCard.Well className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="text-basalt-xs text-basalt-muted-foreground sm:col-span-2">
             周期性锁定（可选）：初始锁定到期后，循环开放/锁定
           </div>
           {(

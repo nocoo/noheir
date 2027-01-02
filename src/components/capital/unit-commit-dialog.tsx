@@ -305,7 +305,7 @@ export function UnitCommitDialog({
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="pr-8">编辑资本单位 · {unit.unitCode}</DialogTitle>
+        <DialogTitle>编辑资本单位 · {unit.unitCode}</DialogTitle>
         <DialogDescription>
           修改基础信息、执行操作，并为本次变更留下一条备注。保存时一并生效。
         </DialogDescription>
@@ -313,10 +313,10 @@ export function UnitCommitDialog({
 
       <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-4">
         <fieldset disabled={loading} className="space-y-4 disabled:opacity-60">
-          <div className="grid items-stretch gap-6 lg:grid-cols-3">
-            <div className="space-y-3">
+          <div className="grid min-w-0 grid-cols-1 items-stretch gap-6 lg:grid-cols-3">
+            <div className="min-w-0 space-y-3">
               <SectionTitle icon={<Info className="size-3" />} label="基础信息" />
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
                 <InputField
                   id="unitCode"
                   label="编号"
@@ -387,7 +387,7 @@ export function UnitCommitDialog({
               </Field>
             </div>
 
-            <div className="space-y-4">
+            <div className="min-w-0 space-y-4">
               <UnitOperationsPanel
                 unitId={unit.id}
                 currentProductId={snapshot.expected?.productId ?? null}
@@ -415,7 +415,7 @@ export function UnitCommitDialog({
                 )}
             </div>
 
-            <div className="relative">
+            <div className="relative min-w-0">
               <div className="lg:absolute lg:inset-0">
                 <UnitLogTimeline logs={logs} loading={loading} onRefresh={refreshLogs} />
               </div>

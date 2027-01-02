@@ -560,7 +560,7 @@ export default function AccountsSettingsPage() {
         </TabsList>
 
         <TabsContent value="types" className="space-y-basalt-layout">
-          <div className="grid grid-cols-2 gap-basalt-layout md:grid-cols-3 lg:grid-cols-5">
+          <div className="grid min-w-0 grid-cols-2 gap-basalt-layout md:grid-cols-3 lg:grid-cols-5">
             {TYPE_ENTRIES.map(([key, meta]) => {
               const items = activeGrouped[key] ?? [];
               return (
@@ -687,7 +687,7 @@ export default function AccountsSettingsPage() {
           <SectionRule title="历史余额锚点草稿" />
 
           <SectionCard title="手动添加锚点" description="添加到下方列表草稿中，统一点击保存生效">
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
+            <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-5">
               <SelectField
                 label="账户"
                 value={draft.account}
@@ -794,7 +794,7 @@ export default function AccountsSettingsPage() {
             onSubmit={handleConfirmReconcile}
             className="space-y-4"
           >
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
               <FinanceDateField
                 id="reconcile-date"
                 label="校准日期"

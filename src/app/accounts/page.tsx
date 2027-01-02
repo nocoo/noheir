@@ -428,7 +428,7 @@ export default function AccountsPage() {
       />
 
       {balanceSheet.length > 0 && (
-        <div className="grid grid-cols-1 gap-basalt-layout lg:grid-cols-3">
+        <div className="grid min-w-0 grid-cols-1 gap-basalt-layout lg:grid-cols-3">
           {balanceSheet.map((sheet) => {
             const typeRows = (
               Object.entries(sheet.byType) as Array<[string, typeof sheet.byType.debit]>
@@ -613,11 +613,7 @@ export default function AccountsPage() {
                         <div className="flex min-w-0 items-center gap-2 text-basalt-muted-foreground">
                           <span className="truncate">{typeLabel}</span>
                           {r.hasAnchor && (
-                            <Badge
-                              tone="info"
-                              variant="soft"
-                              className="shrink-0 whitespace-nowrap"
-                            >
+                            <Badge tone="info" variant="soft">
                               已校准
                             </Badge>
                           )}

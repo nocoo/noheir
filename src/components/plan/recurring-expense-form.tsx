@@ -179,7 +179,7 @@ export function RecurringExpenseForm({
       className="space-y-4"
       aria-label={isEdit ? "编辑周期支出" : "新建周期支出"}
     >
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
         <InputField
           id="rx-name"
           label="名称"
@@ -370,7 +370,7 @@ export function RecurringExpenseForm({
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
         <FinanceDateField
           id="rx-start"
           label="开始日期"

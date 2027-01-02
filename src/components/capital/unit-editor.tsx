@@ -173,7 +173,7 @@ function CreateUnitForm({
 
   return (
     <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-4">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
         <InputField
           id="unitCode"
           label="编号"

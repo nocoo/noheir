@@ -292,7 +292,7 @@ export default function AnalysesPage() {
       )}
 
       <LayerCard>
-        <LayerCard.Header className="flex-wrap">
+        <LayerCard.Header>
           <div className="flex items-center gap-2 text-basalt-sm font-medium text-basalt-foreground">
             <FileText className="size-basalt-icon text-basalt-muted-foreground" />
             <span>本页 {result.meta.returned ?? result.data.length} 份报告</span>

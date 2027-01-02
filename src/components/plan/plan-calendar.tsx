@@ -308,9 +308,7 @@ export function PlanCalendar({
                               />
                               <span className="min-w-0 truncate">{rule.name}</span>
                             </span>
-                            <span className="shrink-0 whitespace-nowrap tabular-nums">
-                              {compactAmt}
-                            </span>
+                            <span className="tabular-nums">{compactAmt}</span>
                           </button>
                         );
                       })}

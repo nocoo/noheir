@@ -20,6 +20,9 @@ import {
 import { routes } from "./routes";
 
 function RouterLinkAdapter({ href, ...props }: ComponentProps<"a"> & { href: string }) {
+  if (/^(https?:|\/\/|mailto:|tel:)/.test(href)) {
+    return <a href={href} {...props} />;
+  }
   return <Link to={href} {...props} />;
 }
 
@@ -37,7 +40,7 @@ function EnvironmentStartupError({ message }: { message: string }) {
     }
   };
   return (
-    <main className="grid min-h-screen place-content-center gap-4 bg-basalt-background p-6 text-basalt-foreground">
+    <main className="grid min-h-dvh min-w-0 grid-cols-1 place-content-center gap-4 bg-basalt-background p-6 text-basalt-foreground">
       <h1 className="text-basalt-xl font-semibold">环境启动失败</h1>
       <p role="alert" className="max-w-lg text-basalt-sm">
         {error}
