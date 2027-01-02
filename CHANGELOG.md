@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.0.13] - 2027-01-02
+
+### Chores
+
+- **ui** — upgrade @nocoo/basalt to ^3.10.5 and polish mobile Safari shell (#789)
+
 ## [4.0.12] - 2027-01-01
 
 ### Features
