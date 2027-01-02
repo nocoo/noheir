@@ -411,7 +411,7 @@ export default function OverviewPage() {
         />
       </SectionCard>
 
-      <div className="grid grid-cols-1 gap-basalt-layout lg:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-basalt-layout lg:grid-cols-2">
         <SectionCard
           icon={TrendingDown}
           title="支出分类 Top 6"

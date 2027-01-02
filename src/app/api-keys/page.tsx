@@ -166,7 +166,7 @@ function ScopeMatrixEditor({
           <ShieldCheck className="size-basalt-icon text-basalt-muted-foreground" />
           明确授权（{scopes.length} 项）
         </legend>
-        <div className="grid gap-basalt-layout xl:grid-cols-2">
+        <div className="grid min-w-0 grid-cols-1 gap-basalt-layout xl:grid-cols-2">
           {RESOURCE_GROUPS.map(([groupTitle, items]) => (
             <LayerCard.Well
               key={groupTitle}
@@ -215,7 +215,7 @@ function ScopeMatrixEditor({
             </LayerCard.Well>
           ))}
         </div>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {EXTRA_SCOPES.map(([s, title, Icon, isDangerous]) => {
             const inputId = `${idPrefix}-${s}`;
             return (
@@ -712,7 +712,7 @@ export default function ApiKeysPage() {
             description="仅授予当前任务所需的最小权限，明文 Token 仅在创建后展示一次。"
           >
             <form onSubmit={onCreate} className="space-y-4">
-              <div className="grid gap-basalt-layout sm:grid-cols-2">
+              <div className="grid min-w-0 grid-cols-1 gap-basalt-layout sm:grid-cols-2">
                 <InputField
                   id="key-label"
                   label="密钥名称"

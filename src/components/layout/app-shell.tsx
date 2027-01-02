@@ -68,18 +68,6 @@ const CNY_SUMMARY_ROUTES = new Set(
   ),
 );
 
-function useIsMobile() {
-  const [mobile, setMobile] = useState(false);
-  useEffect(() => {
-    const mql = window.matchMedia("(max-width: 767px)");
-    const sync = () => setMobile(window.innerWidth < 768);
-    mql.addEventListener("change", sync);
-    sync();
-    return () => mql.removeEventListener("change", sync);
-  }, []);
-  return mobile;
-}
-
 function extractDynamicTitle(matches: ReturnType<typeof useMatches>): string | null {
   for (let i = matches.length - 1; i >= 0; i--) {
     const data = matches[i]?.loaderData as Record<string, unknown> | null | undefined;
@@ -219,12 +207,7 @@ export function RouteErrorBoundary() {
 
 export function ShellHydrateFallback() {
   return (
-    <div
-      role="status"
-      className="flex min-h-dvh w-full bg-basalt-background"
-      aria-busy="true"
-      aria-label="正在加载财务工作区"
-    >
+    <BasaltAppShell role="status" aria-busy="true" aria-label="正在加载财务工作区">
       <aside className="hidden w-60 shrink-0 flex-col justify-between border-r border-basalt-border/70 bg-basalt-background p-4 md:flex">
         <div className="space-y-6">
           <div className="flex items-center justify-between px-1">
@@ -263,7 +246,7 @@ export function ShellHydrateFallback() {
           </div>
         </div>
       </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <AppMain>
         <header className="flex h-14 shrink-0 items-center justify-between px-6">
           <Skeleton variant="line" width={104} height={14} />
           <div className="flex items-center gap-2">
@@ -272,18 +255,15 @@ export function ShellHydrateFallback() {
             <Skeleton variant="circle" width={28} height={28} />
           </div>
         </header>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col px-basalt-space-lg pb-basalt-space-lg md:px-basalt-layout-sm md:pb-basalt-layout-sm">
-          <ContentIsland>
-            <DashboardSkeleton />
-          </ContentIsland>
-        </div>
-      </div>
-    </div>
+        <ContentIsland>
+          <DashboardSkeleton />
+        </ContentIsland>
+      </AppMain>
+    </BasaltAppShell>
   );
 }
 
 function AppShellInner() {
-  const isMobile = useIsMobile();
   const [mobileOpen, setMobileOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const drawerId = useId();
@@ -295,9 +275,6 @@ function AppShellInner() {
   const dynamicTitle = extractDynamicTitle(matches);
 
   useEffect(() => setMobileOpen(false), [pathname]);
-  useEffect(() => {
-    if (!isMobile) setMobileOpen(false);
-  }, [isMobile]);
 
   const breadcrumbs = useMemo(
     () => buildBreadcrumbsForPath(pathname, dynamicTitle),
@@ -306,29 +283,26 @@ function AppShellInner() {
 
   return (
     <TooltipProvider delayDuration={150}>
-      <BasaltAppShell layout="responsive">
+      <BasaltAppShell>
         <AppSkipLink>跳到主要内容</AppSkipLink>
-        {isMobile ? (
-          <SidebarDrawer
-            id={drawerId}
-            open={mobileOpen}
-            onOpenChange={setMobileOpen}
-            returnFocusRef={menuButton}
-            title="导航菜单"
-            description="浏览 noheir 页面"
-          >
-            <Sidebar
-              ariaLabel="主导航抽屉"
-              variant="mobile"
-              onNavigate={() => setMobileOpen(false)}
-              onDismiss={() => setMobileOpen(false)}
-            />
-          </SidebarDrawer>
-        ) : (
-          <SidebarProvider storageKey="noheir:sidebar-collapsed">
-            <Sidebar ariaLabel="主导航" />
-          </SidebarProvider>
-        )}
+        <SidebarProvider storageKey="noheir:sidebar-collapsed">
+          <Sidebar ariaLabel="主导航" className="hidden md:flex" />
+        </SidebarProvider>
+        <SidebarDrawer
+          id={drawerId}
+          open={mobileOpen}
+          onOpenChange={setMobileOpen}
+          returnFocusRef={menuButton}
+          title="导航菜单"
+          description="浏览 noheir 页面"
+        >
+          <Sidebar
+            ariaLabel="主导航抽屉"
+            variant="mobile"
+            onNavigate={() => setMobileOpen(false)}
+            onDismiss={() => setMobileOpen(false)}
+          />
+        </SidebarDrawer>
         <AppMain className="relative">
           {isBusy && (
             <div
@@ -340,22 +314,22 @@ function AppShellInner() {
             </div>
           )}
           <AppHeader
+            titleAs="span"
             leading={
-              isMobile ? (
-                <AppHeaderMenuButton
-                  ref={menuButton}
-                  label="打开导航"
-                  aria-controls={drawerId}
-                  aria-expanded={mobileOpen}
-                  onClick={() => setMobileOpen(true)}
-                />
-              ) : null
+              <AppHeaderMenuButton
+                ref={menuButton}
+                className="md:hidden"
+                label="打开导航"
+                aria-controls={drawerId}
+                aria-expanded={mobileOpen}
+                onClick={() => setMobileOpen(true)}
+              />
             }
             breadcrumbs={breadcrumbs}
             breadcrumbsLabel="面包屑导航"
             actions={
               <>
-                {CNY_SUMMARY_ROUTES.has(pathname) && !isMobile && (
+                {CNY_SUMMARY_ROUTES.has(pathname) && (
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
@@ -363,7 +337,7 @@ function AppShellInner() {
                         variant="ghost"
                         size="sm"
                         aria-label="币种汇总口径：仅统计 CNY"
-                        className="font-mono text-basalt-xs text-basalt-muted-foreground"
+                        className="hidden font-mono text-basalt-xs text-basalt-muted-foreground md:inline-flex"
                       >
                         CNY
                       </Button>
@@ -373,7 +347,7 @@ function AppShellInner() {
                     </TooltipContent>
                   </Tooltip>
                 )}
-                {!isMobile && <EnvironmentSwitch />}
+                <EnvironmentSwitch className="hidden md:inline-flex" />
                 <Suspense>
                   <GlobalYearSelector />
                 </Suspense>
@@ -388,21 +362,19 @@ function AppShellInner() {
               </>
             }
           />
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col px-basalt-space-lg pb-basalt-space-lg md:px-basalt-layout-sm md:pb-basalt-layout-sm">
-            <ContentIsland>
-              <div
-                aria-busy={isBusy}
-                className={cn(
-                  "animate-route-enter transition-opacity duration-150",
-                  isBusy && "opacity-70",
-                )}
-              >
-                <Suspense fallback={<DashboardSkeleton />}>
-                  <Outlet />
-                </Suspense>
-              </div>
-            </ContentIsland>
-          </div>
+          <ContentIsland>
+            <div
+              aria-busy={isBusy}
+              className={cn(
+                "animate-route-enter min-w-0 transition-opacity duration-150",
+                isBusy && "opacity-70",
+              )}
+            >
+              <Suspense fallback={<DashboardSkeleton />}>
+                <Outlet />
+              </Suspense>
+            </div>
+          </ContentIsland>
         </AppMain>
       </BasaltAppShell>
     </TooltipProvider>

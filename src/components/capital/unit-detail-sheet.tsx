@@ -2,6 +2,7 @@ import { Badge, Button, LayerCard, Meter } from "@nocoo/basalt";
 import { Separator } from "@nocoo/basalt/components/separator";
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -16,7 +17,7 @@ import {
   Sparkles,
   Trash2,
 } from "@nocoo/basalt/icons";
-import { useCallback, useEffect, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 
 import { UnitLogTimeline } from "@/components/capital/unit-log-timeline";
 import {
@@ -55,6 +56,7 @@ export function UnitDetailSheet({
   product,
   open,
   onOpenChange,
+  returnFocusRef,
   onEdit,
   onDelete,
   onMutated,
@@ -63,12 +65,25 @@ export function UnitDetailSheet({
   product: DomainProduct | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   onEdit: (unit: EnrichedUnitRow) => void;
   onDelete: (unit: EnrichedUnitRow) => void;
   onMutated: () => void;
 }) {
   const [logs, setLogs] = useState<DomainContributionLog[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
+  const suppressReturnFocusRef = useRef(false);
+  const [cached, setCached] = useState<{
+    unit: EnrichedUnitRow | null;
+    product: DomainProduct | null;
+  }>({ unit, product });
+
+  if (unit && (unit !== cached.unit || product !== cached.product)) {
+    setCached({ unit, product });
+  }
+
+  const activeUnit = unit ?? cached.unit;
+  const activeProduct = unit ? product : cached.product;
 
   const loadLogs = useCallback(async (unitId: string) => {
     setLoadingLogs(true);
@@ -84,23 +99,25 @@ export function UnitDetailSheet({
 
   useEffect(() => {
     if (open && unit) void loadLogs(unit.id);
-    else setLogs([]);
+    else if (!open) setLogs([]);
   }, [open, unit, loadLogs]);
 
-  if (!unit) return null;
+  if (!activeUnit) return <Sheet open={open} onOpenChange={onOpenChange} />;
 
-  const strategyToken = getStrategyToken(unit.strategy);
-  const availabilityToken = getAvailabilityToken(unit.daysUntilAvailable, unit.status);
-  const phase = computeUnlockPhase(unit, product);
-  const productName = unit.productName ?? product?.name ?? null;
-  const channel = unit.productChannel ?? product?.channel ?? null;
-  const category = product?.category ?? unit.productCategory ?? null;
+  const strategyToken = getStrategyToken(activeUnit.strategy);
+  const availabilityToken = getAvailabilityToken(activeUnit.daysUntilAvailable, activeUnit.status);
+  const phase = computeUnlockPhase(activeUnit, activeProduct);
+  const productName = activeUnit.productName ?? activeProduct?.name ?? null;
+  const channel = activeUnit.productChannel ?? activeProduct?.channel ?? null;
+  const category = activeProduct?.category ?? activeUnit.productCategory ?? null;
   const annual =
-    product?.annualReturnRate != null ? `${(product.annualReturnRate * 100).toFixed(2)}%` : null;
+    activeProduct?.annualReturnRate != null
+      ? `${(activeProduct.annualReturnRate * 100).toFixed(2)}%`
+      : null;
   const meta = [
-    product?.lockPeriodDays != null ? `锁定 ${product.lockPeriodDays}天` : null,
-    product?.openDays != null ? `开放 ${product.openDays}天` : null,
-    product?.cycleDays != null ? `周期 ${product.cycleDays}天` : null,
+    activeProduct?.lockPeriodDays != null ? `锁定 ${activeProduct.lockPeriodDays}天` : null,
+    activeProduct?.openDays != null ? `开放 ${activeProduct.openDays}天` : null,
+    activeProduct?.cycleDays != null ? `周期 ${activeProduct.cycleDays}天` : null,
   ].filter(Boolean);
 
   const unlockLabel =
@@ -123,157 +140,181 @@ export function UnitDetailSheet({
 
   const fmt = (d: string | null | undefined) => (d ? formatDate(d) : "—");
   const timelineRows: [string, string, string][] = [
-    ["起始日期", fmt(unit.startDate), withAlpha(strategyToken, 0.9)],
-    ["最近投入", fmt(unit.latestInvestDate), withAlpha(getTacticsToken(unit.tactics), 0.9)],
-    ["预计解禁", fmt(unit.availableDate), withAlpha(availabilityToken, 0.9)],
-    ["归档日期", fmt(unit.endDate), withAlpha(getStatusToken(unit.status), 0.9)],
+    ["起始日期", fmt(activeUnit.startDate), withAlpha(strategyToken, 0.9)],
+    [
+      "最近投入",
+      fmt(activeUnit.latestInvestDate),
+      withAlpha(getTacticsToken(activeUnit.tactics), 0.9),
+    ],
+    ["预计解禁", fmt(activeUnit.availableDate), withAlpha(availabilityToken, 0.9)],
+    ["归档日期", fmt(activeUnit.endDate), withAlpha(getStatusToken(activeUnit.status), 0.9)],
   ];
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
-        <SheetHeader className="space-y-3 text-left">
-          <div className="flex items-center justify-between gap-2 pr-8">
+      <SheetContent
+        side="right"
+        className="w-full sm:max-w-lg"
+        onCloseAutoFocus={(event) => {
+          if (suppressReturnFocusRef.current) {
+            suppressReturnFocusRef.current = false;
+            return;
+          }
+          const opener = returnFocusRef?.current;
+          if (opener?.isConnected) {
+            event.preventDefault();
+            opener.focus();
+          }
+        }}
+      >
+        <SheetHeader className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <UnitCodeBadge unitCode={unit.unitCode} />
-              <StatusBadge status={unit.status} />
+              <UnitCodeBadge unitCode={activeUnit.unitCode} />
+              <StatusBadge status={activeUnit.status} />
             </div>
-            <CurrencyBadge currency={unit.currency} />
+            <CurrencyBadge currency={activeUnit.currency} />
           </div>
           <SheetTitle className="font-basalt-display text-basalt-3xl leading-basalt-tight font-semibold tabular-nums">
-            {formatMoney(unit.amount, unit.currency)}
+            {formatMoney(activeUnit.amount, activeUnit.currency)}
           </SheetTitle>
           <SheetDescription className="flex flex-wrap items-center gap-2">
-            <StrategyBadge strategy={unit.strategy} />
-            <TacticsBadge tactics={unit.tactics} />
+            <StrategyBadge strategy={activeUnit.strategy} />
+            <TacticsBadge tactics={activeUnit.tactics} />
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex items-center gap-2">
-          <Button
-            className="flex-1"
-            onClick={() => {
-              onOpenChange(false);
-              onEdit(unit);
-            }}
-          >
-            <Pencil className="size-4" />
-            编辑 / 提交变更
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label={`删除 ${unit.unitCode}`}
-            className="text-basalt-danger hover:text-basalt-danger"
-            onClick={() => {
-              onOpenChange(false);
-              onDelete(unit);
-            }}
-          >
-            <Trash2 className="size-4" />
-          </Button>
-        </div>
-
-        {unit.decision && (
-          <LayerCard.Well className="space-y-2">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="size-4 text-basalt-warning" />
-              <Badge tone={URGENCY_BADGE[unit.decision.urgency].tone} variant="soft">
-                {URGENCY_BADGE[unit.decision.urgency].label}
-              </Badge>
-              <span className="text-basalt-sm font-medium">{unit.decision.reason}</span>
-            </div>
-            <p className="text-basalt-xs text-basalt-muted-foreground">{unit.decision.details}</p>
-          </LayerCard.Well>
-        )}
-
-        <div className="space-y-2">
-          <SectionTitle icon={<Activity className="size-3" />} label="解禁进度" />
-          <div className="flex items-center justify-between text-basalt-xs">
-            <span className="font-medium text-basalt-foreground">{unlockLabel}</span>
-            {phase.ratio != null && (
-              <span className="font-mono tabular-nums text-basalt-muted-foreground">
-                {Math.round(phase.ratio * 100)}%
-              </span>
-            )}
+        <SheetBody className="space-y-basalt-layout">
+          <div className="flex items-center gap-2">
+            <Button
+              className="flex-1"
+              onClick={() => {
+                suppressReturnFocusRef.current = true;
+                onOpenChange(false);
+                onEdit(activeUnit);
+              }}
+            >
+              <Pencil className="size-4" />
+              编辑 / 提交变更
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label={`删除 ${activeUnit.unitCode}`}
+              className="text-basalt-danger hover:text-basalt-danger"
+              onClick={() => {
+                suppressReturnFocusRef.current = true;
+                onOpenChange(false);
+                onDelete(activeUnit);
+              }}
+            >
+              <Trash2 className="size-4" />
+            </Button>
           </div>
-          {phase.ratio != null && (
-            <Meter
-              hideValue
-              value={phase.ratio * 100}
-              tone={meterTone}
-              size="md"
-              aria-label="解禁进度"
-            />
-          )}
-        </div>
 
-        <Separator />
-
-        <div className="space-y-2">
-          <SectionTitle icon={<Package2 className="size-3" />} label="配置产品" />
-          {productName ? (
-            <div className="space-y-2">
-              <ProductBadge productName={productName} category={category} />
-              <div className="flex flex-wrap items-center gap-2 text-basalt-xs">
-                {channel && <ChannelBadge channel={channel} />}
-                {category && <CategoryBadge category={category} />}
-                {annual && (
-                  <span className="font-mono tabular-nums text-basalt-muted-foreground">
-                    预期年化 <strong className="text-basalt-foreground">{annual}</strong>
-                  </span>
-                )}
+          {activeUnit.decision && (
+            <LayerCard.Well className="space-y-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="size-4 text-basalt-warning" />
+                <Badge tone={URGENCY_BADGE[activeUnit.decision.urgency].tone} variant="soft">
+                  {URGENCY_BADGE[activeUnit.decision.urgency].label}
+                </Badge>
+                <span className="text-basalt-sm font-medium">{activeUnit.decision.reason}</span>
               </div>
-              {meta.length > 0 && (
-                <p className="font-mono text-basalt-xs tabular-nums text-basalt-muted-foreground">
-                  {meta.join(" · ")}
-                </p>
+              <p className="text-basalt-xs text-basalt-muted-foreground">
+                {activeUnit.decision.details}
+              </p>
+            </LayerCard.Well>
+          )}
+
+          <div className="space-y-2">
+            <SectionTitle icon={<Activity className="size-3" />} label="解禁进度" />
+            <div className="flex items-center justify-between text-basalt-xs">
+              <span className="font-medium text-basalt-foreground">{unlockLabel}</span>
+              {phase.ratio != null && (
+                <span className="font-mono tabular-nums text-basalt-muted-foreground">
+                  {Math.round(phase.ratio * 100)}%
+                </span>
               )}
             </div>
-          ) : (
-            <p className="text-basalt-xs text-basalt-muted-foreground">尚未绑定投资产品</p>
-          )}
-        </div>
-
-        <Separator />
-
-        <div className="space-y-2">
-          <SectionTitle icon={<CalendarClock className="size-3" />} label="关键日期" />
-          <div className="space-y-2">
-            {timelineRows.map(([label, value, dot]) => (
-              <div key={label} className="flex items-center justify-between text-basalt-xs">
-                <span className="flex items-center gap-2 text-basalt-muted-foreground">
-                  <span className="size-1.5 rounded-full" style={{ backgroundColor: dot }} />
-                  {label}
-                </span>
-                <span className="font-mono tabular-nums text-basalt-foreground">{value}</span>
-              </div>
-            ))}
+            {phase.ratio != null && (
+              <Meter
+                hideValue
+                value={phase.ratio * 100}
+                tone={meterTone}
+                size="md"
+                aria-label="解禁进度"
+              />
+            )}
           </div>
-        </div>
 
-        {unit.note && (
-          <>
-            <Separator />
+          <Separator />
+
+          <div className="space-y-2">
+            <SectionTitle icon={<Package2 className="size-3" />} label="配置产品" />
+            {productName ? (
+              <div className="space-y-2">
+                <ProductBadge productName={productName} category={category} />
+                <div className="flex flex-wrap items-center gap-2 text-basalt-xs">
+                  {channel && <ChannelBadge channel={channel} />}
+                  {category && <CategoryBadge category={category} />}
+                  {annual && (
+                    <span className="font-mono tabular-nums text-basalt-muted-foreground">
+                      预期年化 <strong className="text-basalt-foreground">{annual}</strong>
+                    </span>
+                  )}
+                </div>
+                {meta.length > 0 && (
+                  <p className="font-mono text-basalt-xs tabular-nums text-basalt-muted-foreground">
+                    {meta.join(" · ")}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="text-basalt-xs text-basalt-muted-foreground">尚未绑定投资产品</p>
+            )}
+          </div>
+
+          <Separator />
+
+          <div className="space-y-2">
+            <SectionTitle icon={<CalendarClock className="size-3" />} label="关键日期" />
             <div className="space-y-2">
-              <SectionTitle icon={<Sparkles className="size-3" />} label="备注" />
-              <p className="whitespace-pre-line text-basalt-xs leading-basalt-relaxed text-basalt-muted-foreground">
-                {unit.note}
-              </p>
+              {timelineRows.map(([label, value, dot]) => (
+                <div key={label} className="flex items-center justify-between text-basalt-xs">
+                  <span className="flex items-center gap-2 text-basalt-muted-foreground">
+                    <span className="size-1.5 rounded-full" style={{ backgroundColor: dot }} />
+                    {label}
+                  </span>
+                  <span className="font-mono tabular-nums text-basalt-foreground">{value}</span>
+                </div>
+              ))}
             </div>
-          </>
-        )}
+          </div>
 
-        <Separator />
+          {activeUnit.note && (
+            <>
+              <Separator />
+              <div className="space-y-2">
+                <SectionTitle icon={<Sparkles className="size-3" />} label="备注" />
+                <p className="whitespace-pre-line text-basalt-xs leading-basalt-relaxed text-basalt-muted-foreground">
+                  {activeUnit.note}
+                </p>
+              </div>
+            </>
+          )}
 
-        <UnitLogTimeline
-          logs={logs}
-          loading={loadingLogs}
-          onRefresh={() => {
-            void loadLogs(unit.id);
-            onMutated();
-          }}
-        />
+          <Separator />
+
+          <UnitLogTimeline
+            logs={logs}
+            loading={loadingLogs}
+            onRefresh={() => {
+              void loadLogs(activeUnit.id);
+              onMutated();
+            }}
+          />
+        </SheetBody>
       </SheetContent>
     </Sheet>
   );

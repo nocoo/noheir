@@ -296,17 +296,17 @@ export default function CapitalOverviewPage() {
       <KpiStrip items={kpis} columns={4} />
 
       {foreignCurrencies.length > 0 && (
-        <div className="grid grid-cols-1 gap-basalt-layout sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid min-w-0 grid-cols-1 gap-basalt-layout sm:grid-cols-2 lg:grid-cols-3">
           {foreignCurrencies.map((cur) => (
-            <LayerCard key={cur}>
-              <LayerCard.Body className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
+            <LayerCard key={cur} className="min-w-0">
+              <LayerCard.Body className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
                   <CurrencyBadge currency={cur} />
-                  <span className="text-basalt-xs text-basalt-muted-foreground">
+                  <span className="truncate text-basalt-xs text-basalt-muted-foreground">
                     独立外币存量（不折算入 CNY）
                   </span>
                 </div>
-                <span className="text-basalt-base font-semibold tabular-nums">
+                <span className="shrink-0 text-basalt-base font-semibold tabular-nums">
                   {formatMoney(totalsByCurrency[cur], cur)}
                 </span>
               </LayerCard.Body>
@@ -323,7 +323,7 @@ export default function CapitalOverviewPage() {
         </TabsList>
 
         <TabsContent value="structure" className="space-y-basalt-layout">
-          <div className="grid grid-cols-1 gap-basalt-layout lg:grid-cols-12">
+          <div className="grid min-w-0 grid-cols-1 gap-basalt-layout lg:grid-cols-12">
             <SectionCard
               className="lg:col-span-5"
               icon={BarChart3}
@@ -375,7 +375,7 @@ export default function CapitalOverviewPage() {
                 当前所有已成立 CNY 资金单元均已配置至目标产品。
               </p>
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {idleCnyUnits.slice(0, 9).map((u) => (
                   <LayerCard.Well key={u.id} outlined>
                     <Link
@@ -565,7 +565,7 @@ export default function CapitalOverviewPage() {
             ]}
           />
 
-          <div className="grid grid-cols-1 gap-basalt-layout lg:grid-cols-2">
+          <div className="grid min-w-0 grid-cols-1 gap-basalt-layout lg:grid-cols-2">
             <SectionCard title="渠道规模排行" description="已成立 CNY 资金按托管渠道聚合">
               <RankedBarPanel
                 ariaLabel="资金托管渠道规模排行"

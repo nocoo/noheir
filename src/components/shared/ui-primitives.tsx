@@ -233,7 +233,7 @@ export function SectionCard({
   empty?: ComponentProps<typeof LayerCard.Empty>;
 }) {
   return (
-    <LayerCard {...(className ? { className } : {})}>
+    <LayerCard className={cn("min-w-0", className)}>
       <LayerCard.Header
         className={cn(
           actions

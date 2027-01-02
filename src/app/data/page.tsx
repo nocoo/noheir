@@ -317,7 +317,7 @@ function CsvImportPanel({ onImported }: { onImported: () => void }) {
       }
       bodyClassName="space-y-4"
     >
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4">
         {STEP_ORDER.map((s, idx) => {
           const completed = currentRank > idx;
           const active = currentRank === idx;
@@ -394,7 +394,7 @@ function CsvImportPanel({ onImported }: { onImported: () => void }) {
       {step === "confirming" && (
         <div className="space-y-3">
           <LayerCard.Well className="flex flex-wrap items-center gap-3">
-            <Badge variant="outline" className="gap-1 tabular-nums">
+            <Badge variant="outline" className="tabular-nums">
               <Calendar className="size-3.5" />
               {csvYear}
             </Badge>
@@ -921,7 +921,7 @@ function DataHealthPanel({
           )}
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2">
           {(
             [
               ["日期完整性", health.dateCompleteness, Calendar],

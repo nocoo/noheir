@@ -48,7 +48,7 @@ export function ThemeToggle({
   );
 }
 
-export function EnvironmentSwitch() {
+export function EnvironmentSwitch({ className }: { className?: string } = {}) {
   const environment = currentEnvironment();
   const [pending, setPending] = useState(false);
   if (!environment?.visible) return null;
@@ -70,6 +70,7 @@ export function EnvironmentSwitch() {
       onValueChange={select}
       aria-label="环境"
       disabled={environment.locked || pending}
+      {...(className ? { className } : {})}
     >
       <ToggleGroupItem value="demo">Demo</ToggleGroupItem>
       <ToggleGroupItem value="e2e">E2E</ToggleGroupItem>
@@ -81,6 +82,7 @@ export function EnvironmentSwitch() {
 interface SidebarProps {
   ariaLabel: string;
   variant?: "desktop" | "mobile";
+  className?: string;
   onNavigate?: () => void;
   onDismiss?: () => void;
 }
@@ -174,9 +176,15 @@ function NoheirSidebarBody({
   );
 }
 
-export function Sidebar({ ariaLabel, variant = "desktop", onNavigate, onDismiss }: SidebarProps) {
+export function Sidebar({
+  ariaLabel,
+  variant = "desktop",
+  className,
+  onNavigate,
+  onDismiss,
+}: SidebarProps) {
   return (
-    <BasaltSidebar aria-label={ariaLabel} resizable={false}>
+    <BasaltSidebar aria-label={ariaLabel} resizable={false} {...(className ? { className } : {})}>
       <NoheirSidebarBody
         variant={variant}
         {...(onNavigate ? { onNavigate } : {})}

@@ -218,7 +218,7 @@ export function UnitLogTimeline({
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="shrink-0 font-normal"
+                      className="font-normal"
                       onClick={() => {
                         setEditing(log);
                         setDraftPnl(log.pnl != null ? String(log.pnl) : "");

@@ -32,7 +32,7 @@ export function DashboardSkeleton() {
         </LayerCard.Body>
       </LayerCard>
 
-      <div className="grid grid-cols-1 gap-basalt-layout lg:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-basalt-layout lg:grid-cols-2">
         {[0, 1].map((card) => (
           <LayerCard key={card}>
             <LayerCard.Header className="flex-col items-start gap-2">

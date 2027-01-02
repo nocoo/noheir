@@ -398,14 +398,14 @@ export default function HealthPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-5 gap-3 lg:max-w-md lg:flex-1">
+          <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-5 lg:max-w-md lg:flex-1">
             {radarData.map((item) => {
               const tone = item.pct >= 80 ? "success" : item.pct >= 50 ? "warning" : "danger";
               return (
-                <div key={item.key} className="space-y-1">
-                  <div className="flex items-baseline justify-between text-basalt-xs">
-                    <span className="text-basalt-muted-foreground">{item.dimension}</span>
-                    <span className="font-medium tabular-nums">{item.pct}%</span>
+                <div key={item.key} className="min-w-0 space-y-1">
+                  <div className="flex items-baseline justify-between gap-1 text-basalt-xs">
+                    <span className="truncate text-basalt-muted-foreground">{item.dimension}</span>
+                    <span className="shrink-0 font-medium tabular-nums">{item.pct}%</span>
                   </div>
                   <Meter
                     hideValue
@@ -421,7 +421,7 @@ export default function HealthPage() {
         </LayerCard.Body>
       </LayerCard>
 
-      <div className="grid grid-cols-1 gap-basalt-layout lg:grid-cols-12">
+      <div className="grid min-w-0 grid-cols-1 gap-basalt-layout lg:grid-cols-12">
         <SectionCard
           className="lg:col-span-5"
           title="五维归一化雷达图"
@@ -534,7 +534,7 @@ export default function HealthPage() {
           </ChartFrame>
         </SectionCard>
 
-        <div className="grid grid-cols-1 gap-basalt-layout sm:grid-cols-2 lg:col-span-7">
+        <div className="grid min-w-0 grid-cols-1 gap-basalt-layout sm:grid-cols-2 lg:col-span-7">
           {dimensionCards.map((dim, idx) => {
             const pct = Math.round((dim.result.score / dim.result.maxScore) * 100);
             const level = pct >= 80 ? 2 : pct >= 50 ? 1 : 0;
@@ -570,7 +570,7 @@ export default function HealthPage() {
                     {dim.result.details.interpretation}
                   </p>
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3">
                   {dim.metrics.map((m) => (
                     <LayerCard.Well key={m.label}>
                       <p className="text-basalt-xs text-basalt-muted-foreground">{m.label}</p>
@@ -609,7 +609,7 @@ export default function HealthPage() {
         />
       </SectionCard>
 
-      <div className="grid grid-cols-1 gap-basalt-layout lg:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-basalt-layout lg:grid-cols-2">
         <SectionCard
           icon={TrendingDown}
           title="情景 A：削减支出模拟"
@@ -713,7 +713,7 @@ export default function HealthPage() {
         </SectionCard>
       </div>
 
-      <div className="grid grid-cols-1 gap-basalt-layout lg:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-basalt-layout lg:grid-cols-2">
         {incomeGroups.map((group) => (
           <SectionCard
             key={group.title}

@@ -106,11 +106,7 @@ export function KpiStrip({
           item.delta || (item.sparkline && item.sparkline.length >= 2) ? (
             <div className="flex flex-wrap items-center gap-2">
               {item.delta && (
-                <Badge
-                  tone={deltaTone}
-                  variant="soft"
-                  className="shrink-0 whitespace-nowrap tabular-nums"
-                >
+                <Badge tone={deltaTone} variant="soft" className="tabular-nums">
                   {item.delta.value}
                 </Badge>
               )}

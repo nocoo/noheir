@@ -269,7 +269,7 @@ export default function SettingsPage() {
             description="统一配置长期预期年化收益率与产品风控上下限；财务规划假设不代表投资承诺"
             bodyClassName="space-y-6"
           >
-            <div className="grid gap-5 md:grid-cols-3">
+            <div className="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-3">
               <RateControl
                 id="min-return-rate"
                 label="保底收益率 (%)"
@@ -336,7 +336,7 @@ export default function SettingsPage() {
                 <span>0%</span>
                 <span>15%</span>
               </div>
-              <div className="grid grid-cols-2 gap-2 text-basalt-xs tabular-nums sm:grid-cols-4">
+              <div className="grid min-w-0 grid-cols-2 gap-2 text-basalt-xs tabular-nums sm:grid-cols-4">
                 {(
                   [
                     ["bg-basalt-warning", `偏低：<${form.minReturnRate.toFixed(2)}%`],
@@ -604,7 +604,7 @@ function CategoryGroupCard({
             />
           </InputGroup>
           <ScrollArea className="h-60 pr-4">
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+            <div className="grid min-w-0 grid-cols-2 gap-2 md:grid-cols-3">
               {visibleCategories.map((cat, i) => (
                 <Label
                   key={cat}

@@ -105,7 +105,7 @@ export function AnalysisEditor({
               required
               maxLength={200}
             />
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
               <FinanceDateField
                 id="report-start"
                 label="期间开始"
@@ -187,7 +187,7 @@ export function AnalysisEditor({
                 />
               </Field>
             )}
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
               {(
                 [
                   [

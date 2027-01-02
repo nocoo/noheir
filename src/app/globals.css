@@ -30,6 +30,23 @@
   --expense: 160 100% 50%;
 }
 
+@layer base {
+  html {
+    background-color: hsl(var(--basalt-background));
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    background-color: hsl(var(--basalt-background));
+    color: hsl(var(--basalt-foreground));
+  }
+}
+
 @theme inline {
   --breakpoint-xs: 480px;
   --breakpoint-3xl: 1800px;

@@ -405,7 +405,7 @@ export default function CashflowPage() {
 
       <SectionRule title="分类与账户明细" />
 
-      <div className="grid grid-cols-1 items-start gap-basalt-layout lg:grid-cols-12">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-basalt-layout lg:grid-cols-12">
         <SectionCard
           className="min-w-0 lg:col-span-5"
           title={dimension === "category" ? `${word}分类排行` : `${word}账户排行`}
@@ -444,7 +444,7 @@ export default function CashflowPage() {
                 <Badge
                   tone={isIncome ? "success" : "danger"}
                   variant="soft"
-                  className="shrink-0 whitespace-nowrap tabular-nums"
+                  className="tabular-nums"
                 >
                   {formatCurrencyFull(selectedCategoryDetail.total)}
                 </Badge>
@@ -516,7 +516,7 @@ export default function CashflowPage() {
                 <Badge
                   tone={isIncome ? "success" : "danger"}
                   variant="soft"
-                  className="shrink-0 whitespace-nowrap tabular-nums"
+                  className="tabular-nums"
                 >
                   {formatCurrencyFull(selectedAccountDetail.total)}
                 </Badge>

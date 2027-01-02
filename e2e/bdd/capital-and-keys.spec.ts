@@ -140,10 +140,13 @@ test("a scoped key writes an external report, safe UI edits it, and revocation t
     expect((await machine.get("/api/v1/analyses")).status()).toBe(403);
     await page.getByRole("button", { name: `撤销 ${keyName}`, exact: true }).click();
     await page.getByRole("button", { name: "确认撤销", exact: true }).click();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(page.getByRole("button", { name: `撤销 ${keyName}`, exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: `删除 ${keyName}`, exact: true })).toBeVisible();
     expect((await machine.get("/api/v1/me")).status()).toBe(401);
     await page.getByRole("button", { name: `删除 ${keyName}`, exact: true }).click();
     await page.getByRole("button", { name: "确认删除", exact: true }).click();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(page.getByText(keyName, { exact: true })).toHaveCount(0);
   } finally {
     await machine.dispose();
